@@ -1236,10 +1236,13 @@ class TestDiadems(unittest.TestCase):
         counts = [0, 0, 0, 0]
         for seed in range(1, 1001):
             draws = ru.draw_diadems(seed, ru.diadem_idents(None))
-            self.assertEqual(list(draws), ru.POOL + [ru.DIADEM_BOSS])
+            self.assertEqual(list(draws), ru.POOL + ["Ism", ru.DIADEM_BOSS])
             self.assertEqual(draws, ru.draw_diadems(seed, ru.diadem_idents(None)))
+            self.assertEqual(draws["Ism"], draws["Sol"])
             for ident, ds in draws.items():
                 self.assertEqual(len(ds), len(set(ds)))
+                if ident == "Ism":
+                    continue
                 if ident == ru.DIADEM_BOSS:
                     self.assertEqual(len(ds), 3)
                     self.assertEqual(ds[0], ru.TREASURE_DIADEM + ru.DISPLAY_SUFFIX)
@@ -1253,7 +1256,7 @@ class TestDiadems(unittest.TestCase):
         total = sum(counts)
         for n, want in enumerate(ru.DIADEM_ODDS):
             self.assertAlmostEqual(100 * counts[n] / total, want, delta=1.0)
-        self.assertEqual(list(ru.draw_diadems(5, ru.diadem_idents(object())))[-2:], [ru.KASUMI_SLOT, ru.DIADEM_BOSS])
+        self.assertEqual(list(ru.draw_diadems(5, ru.diadem_idents(object())))[-3:], [ru.KASUMI_SLOT, "Ism", ru.DIADEM_BOSS])
 
     def test_lines(self):
         lines = ru.diadem_lines(7, {"Kai": ["SID_大地の天冠"], "Tia": [], "Bal": ["SID_魂魄の天冠[バロール]"]})
@@ -1289,8 +1292,9 @@ class TestDiademsInGame(unittest.TestCase):
         for key, (ident, skills) in before.items():
             new = after[key][1]
             if ident in draws:
-                self.assertEqual([s for s in new if "の天冠" in s], draws[ident], key)
-                self.assertEqual([s for s in new if "の天冠" not in s], [s for s in skills if "の天冠" not in s], key)
+                own = ru.DIADEM_ARTIFACTS.get(ident, [])
+                self.assertEqual([s for s in new if "の天冠" in s and s not in own], draws[ident], key)
+                self.assertEqual([s for s in new if "の天冠" not in s or s in own], [s for s in skills if "の天冠" not in s or s in own], key)
                 changed += new != skills
             else:
                 self.assertEqual(new, skills, key)      # Eshmel, the beasts and the generic units keep theirs
@@ -1311,7 +1315,7 @@ class TestDiademsInGame(unittest.TestCase):
         with open(os.path.join(ROMFS, "GameData", "Growth.bin"), "rb") as fh:
             data = fh.read()
         out, n = ru.apply_growth_diadems(data)
-        self.assertEqual(n, 2)
+        self.assertEqual(n, 1)          # enemy Orhel's Apostle; Theodora's artifact Duality stays
         g0, g1 = gb.GameDataBin(data), gb.GameDataBin(out)
         for t0, t1 in zip(g0.tables(), g1.tables()):
             rows0 = {g: [g0.record(t0, r) for r in rs] for g, rs in t0.groups}
@@ -1320,7 +1324,8 @@ class TestDiademsInGame(unittest.TestCase):
                 self.assertEqual(rows0, rows1)
                 continue
             for g in rows0:
-                self.assertEqual([r for r in rows0[g] if "の天冠" not in (r["スキル"] or "")], rows1[g], g)
+                self.assertEqual([r for r in rows0[g] if "の天冠" not in (r["スキル"] or "") or r["スキル"] == "SID_魂魄の天冠[セオドラ]"],
+                                 rows1[g], g)
 
     def test_skill(self):
         with open(os.path.join(ROMFS, "GameData", "Skill.bin"), "rb") as fh:

@@ -98,7 +98,8 @@ FOOT_CLASS_TERMS = ("SID_歩兵", "デモ", "拠点")      # and any JID_ term
 # Diadems ([fefw] randomize_diadems, its own switch). A Diadem is a skill SID_<x>の天冠 in a character's forced skills (Person.bin
 # 強制スキル), base and story records alike; the game also has variants (Cai's, Theodora's, Beltran's, Orhel's, a "fixed" one on story
 # bosses, Eshmel's, Balor's), and a few levels-up rows that teach one (Growth.bin 技能習得: LID_セオドラ, LID_オルヘル_敵). Every Diadem
-# of a pool character (any skill whose key has DIADEM_MARK) is randomised away, the Growth.bin rows too, and each character (one draw
+# of a pool character or Eshmel (any skill whose key has DIADEM_MARK; not the lords' artifact Duality, DIADEM_ARTIFACTS) is
+# randomised away, the Growth.bin rows too, and each character (one draw
 # per identifier, the same on every record of it) gets 0-3 of DIADEMS (DIADEM_ODDS, in percent; no repeats), at the place of its first
 # vanilla one. A character may draw the one it had. The draw leaves out TREASURE_DIADEM, the one the Drake's treasures give: the 96
 # relic weapons (装備スキル SID_遺骸) all grant Duality (the weapons step will make that one random). Dagda's slot always gets 3 (his
@@ -113,6 +114,13 @@ DIADEM_MARK = "の天冠"
 TREASURE_DIADEM = "SID_魂魄の天冠"
 DIADEM_ODDS = (35, 35, 20, 10)          # 0, 1, 2, 3 Diadems
 DIADEM_FULL = {"Dag": 3}
+# The lords' Duality comes from their artifacts, Drake's treasures in the story (owner): it stays (the weapons step will make it the
+# treasures' random Diadem). Their 同時習得 [固定] stays with it; Theodora's level-up row for hers too.
+DIADEM_ARTIFACTS = {"Kai": ["SID_魂魄の天冠[カイ]", "SID_魂魄の天冠[固定]"], "Seo": ["SID_魂魄の天冠[セオドラ]", "SID_魂魄の天冠[固定]"],
+                    "Bel": ["SID_魂魄の天冠[ベルトラン]", "SID_魂魄の天冠[固定]"], "Orh": ["SID_魂魄の天冠[オルヘル]", "SID_魂魄の天冠[固定]"]}
+# Eshmel (the protagonist, not in the unit pool): his Diadem (Augur, in three story-flag variants) is randomised too, to the Diadems
+# of Solel's slot (owner: he inherits Solel's in the story); a copy, no draw of its own
+DIADEM_COPY = {"Ism": "Sol"}
 DIADEM_BOSS = "Bal"
 DISPLAY_SUFFIX = "[バロール]"
 DISPLAY_TEMPLATE = "SID_使徒の天冠[バロール]"
@@ -599,7 +607,8 @@ def mapping_lines(seed, mapping):
 
 
 def draw_diadems(seed, idents):
-    """{identifier: [Diadem keys]} for the characters `idents` (in this order) and Balor (last; his are display-only variants)."""
+    """{identifier: [Diadem keys]} for the characters `idents` (in this order), DIADEM_COPY's (copies) and Balor (last; his are
+    display-only variants)."""
     rng = SplitMix64(seed ^ DIADEM_SALT)
     pool = [d for d in DIADEMS if d != TREASURE_DIADEM]
 
@@ -620,6 +629,9 @@ def draw_diadems(seed, idents):
                 r -= DIADEM_ODDS[n]
                 n += 1
         out[ident] = pick(n)
+    for ident, src in DIADEM_COPY.items():
+        if src in out:
+            out[ident] = list(out[src])
     out[DIADEM_BOSS] = [d + DISPLAY_SUFFIX for d in [TREASURE_DIADEM] + pick(2)]
     return out
 
@@ -650,8 +662,9 @@ def diadem_lines(seed, draws):
 
 def apply_diadems(data, draws):
     """Person.bin with each drawn character's Diadems: on every record of it, the forced skills (強制スキル, data[]: 16-byte elements,
-    a pointer to the key string and 8 bytes the game fills in) lose every Diadem and get the draw where the first one was (else at
-    the end). Changed lists are written anew at the end of the data. Returns (bytes, records changed)."""
+    a pointer to the key string and 8 bytes the game fills in) lose every Diadem but its artifact's (DIADEM_ARTIFACTS) and get the
+    draw where the first one removed was (else at the end). Changed lists are written anew at the end of the data. Returns (bytes,
+    records changed)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = next(iter(b.tables()))
     f_ident, f_forced = t.field(F_IDENT).off, t.field(F_FORCED).off
@@ -662,8 +675,10 @@ def apply_diadems(data, draws):
             continue
         word, arr = b.u32(rec + f_forced), b.ptr(rec + f_forced + 8)
         skills = [] if arr is None else [b.string(arr + (word >> 16) * i) for i in range(word & 0xFFFF)]
-        kept = [s for s in skills if DIADEM_MARK not in (s or "")]
-        at = next((i for i, s in enumerate(skills) if DIADEM_MARK in (s or "")), len(skills))
+        own = DIADEM_ARTIFACTS.get(b.string(rec + f_ident), ())
+        gone = [DIADEM_MARK in (s or "") and s not in own for s in skills]
+        kept = [s for s, g in zip(skills, gone) if not g]
+        at = sum(1 for g in gone[:gone.index(True)] if not g) if True in gone else len(kept)
         new = kept[:at] + list(ds) + kept[at:]
         if new != skills:
             lists.append((rec, new))
@@ -686,18 +701,19 @@ def apply_diadems(data, draws):
 
 
 def apply_growth_diadems(data):
-    """Growth.bin without the level-up rows (技能習得) that teach a Diadem: the rows after one move up and the list's count drops.
-    Returns (bytes, rows removed)."""
+    """Growth.bin without the level-up rows (技能習得) that teach a Diadem (but a lord's artifact one, DIADEM_ARTIFACTS): the rows
+    after one move up and the list's count drops. Returns (bytes, rows removed)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = next((t for t in b.tables() if t.name == "技能習得"), None)
     if t is None or t.depth != 2:
         return bytes(data), 0
     f_skill = t.field("スキル").off
+    artifacts = {k for ks in DIADEM_ARTIFACTS.values() for k in ks}
     first = b.ptr(next(at for at, name in b.labels if name == "技能習得") + 0x28)
     e = gamedata_edit.Editor(bytes(data))
     removed = 0
     for g, (_, recs) in enumerate(t.groups):
-        keep = [r for r in recs if DIADEM_MARK not in (b.string(r + f_skill) or "")]
+        keep = [r for r in recs if DIADEM_MARK not in (b.string(r + f_skill) or "") or b.string(r + f_skill) in artifacts]
         if len(keep) == len(recs):
             continue
         copies, clears = [], []

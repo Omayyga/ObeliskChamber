@@ -215,7 +215,7 @@ const char* const kFootGuard[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "!\xe9\x87\x8d
 const char* const kFootClassTerms[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};   // SID_歩兵, デモ, 拠点
 constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";                                    // アニメ
 // Diadems ([fefw] randomize_diadems; randomize_units.py DIADEMS etc., which says why): every Diadem (a skill whose key has kDiademMark)
-// of a pool character is randomised away and 0-3 of kDiadems drawn instead (kDiademOdds, percent), the same on every record of the
+// of a pool character (not the lords' artifact Duality, kDiademArtifacts) is randomised away and 0-3 of kDiadems drawn instead (kDiademOdds, percent), the same on every record of the
 // character; never kTreasureDiadem (the Drake's treasures' one). Dagda's slot always 3. Balor: kTreasureDiadem and 2 drawn, as
 // display-only variants (key + kDisplaySuffix), which Skill.bin gains from kDisplayTemplate where missing. Growth.bin loses the rows
 // that teach a Diadem.
@@ -235,6 +235,20 @@ constexpr uint64_t kDiademOdds[] = {35, 35, 20, 10};
 constexpr const char* kDiademFullIdent = "Dag";
 constexpr size_t kDiademFull = 3;
 constexpr const char* kDiademBoss = "Bal";
+// The lords' artifact Duality (a Drake's treasure in the story) stays, with its 同時習得 [固定]; Theodora's level-up row for hers too
+struct DiademArtifact {
+    const char* ident;
+    const char* keys[2];
+};
+const DiademArtifact kDiademArtifacts[] = {
+    {"Kai", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe3\x82\xab\xe3\x82\xa4]", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe5\x9b\xba\xe5\xae\x9a]"},   // SID_魂魄の天冠[カイ], [固定]
+    {"Seo", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe3\x82\xbb\xe3\x82\xaa\xe3\x83\x89\xe3\x83\xa9]", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe5\x9b\xba\xe5\xae\x9a]"},   // SID_魂魄の天冠[セオドラ], [固定]
+    {"Bel", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe3\x83\x99\xe3\x83\xab\xe3\x83\x88\xe3\x83\xa9\xe3\x83\xb3]", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe5\x9b\xba\xe5\xae\x9a]"},   // SID_魂魄の天冠[ベルトラン], [固定]
+    {"Orh", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe3\x82\xaa\xe3\x83\xab\xe3\x83\x98\xe3\x83\xab]", "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe5\x9b\xba\xe5\xae\x9a]"},   // SID_魂魄の天冠[オルヘル], [固定]
+};
+// Eshmel (not in the pool) gets the Diadems of Solel's slot: a copy, no draw of its own
+constexpr const char* kDiademCopyIdent = "Ism";
+constexpr const char* kDiademCopyFrom = "Sol";
 constexpr const char* kDisplaySuffix = "[\xe3\x83\x90\xe3\x83\xad\xe3\x83\xbc\xe3\x83\xab]";                      // [バロール]
 constexpr const char* kDisplayTemplate =
     "SID_\xe4\xbd\xbf\xe5\xbe\x92\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe3\x83\x90\xe3\x83\xad\xe3\x83\xbc\xe3\x83\xab]";   // SID_使徒の天冠[バロール]
@@ -965,6 +979,8 @@ Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents) {
         }
         out.push_back({ident, pick(n)});
     }
+    for (const auto& [ident, ds] : Draws(out))
+        if (ident == kDiademCopyFrom) out.push_back({kDiademCopyIdent, ds});
     std::vector<std::string> boss = {kTreasureDiadem};
     for (const std::string& d : pick(2)) boss.push_back(d);
     for (std::string& d : boss) d += kDisplaySuffix;
@@ -1031,11 +1047,17 @@ std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& d
                 skills.push_back(sk ? sk : "");
             }
         }
-        size_t at = skills.size();
+        auto artifact = [&](const std::string& sk) {
+            for (const DiademArtifact& a : kDiademArtifacts)
+                if (std::strcmp(a.ident, ident) == 0 && (sk == a.keys[0] || sk == a.keys[1])) return true;
+            return false;
+        };
+        size_t at = std::string::npos;   // where the first Diadem removed was, among the skills kept
         for (size_t k = 0; k < skills.size(); ++k) {
-            if (skills[k].find(kDiademMark) == std::string::npos) kept.push_back(skills[k]);
-            else if (at == skills.size()) at = k;
+            if (skills[k].find(kDiademMark) == std::string::npos || artifact(skills[k])) kept.push_back(skills[k]);
+            else if (at == std::string::npos) at = kept.size();
         }
+        if (at == std::string::npos) at = kept.size();
         std::vector<std::string> now(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(std::min(at, kept.size())));
         now.insert(now.end(), it->second->begin(), it->second->end());
         now.insert(now.end(), kept.begin() + static_cast<std::ptrdiff_t>(std::min(at, kept.size())), kept.end());
@@ -1095,7 +1117,10 @@ void edit_growth(const NxModFile* file, void*) {
         std::vector<uint64_t> keep;
         for (uint32_t i = 0; i < n; ++i) {
             const char* sk = b.string(child + uint64_t(t.rec_size) * i + f_skill);
-            if (!sk || !std::strstr(sk, kDiademMark)) keep.push_back(child + uint64_t(t.rec_size) * i);
+            bool artifact = false;
+            for (const DiademArtifact& a : kDiademArtifacts)
+                artifact = artifact || (sk && (std::strcmp(sk, a.keys[0]) == 0 || std::strcmp(sk, a.keys[1]) == 0));
+            if (!sk || !std::strstr(sk, kDiademMark) || artifact) keep.push_back(child + uint64_t(t.rec_size) * i);
         }
         if (keep.size() == n) continue;
         std::vector<std::pair<uint64_t, uint64_t>> copies;
