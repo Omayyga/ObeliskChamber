@@ -70,7 +70,8 @@ const char* frame_group_name(int g);
 void detail_install();
 std::string detail_summary();      // "" when nothing is changed
 
-// ObeliskChamber_randomizer.cpp: [fefw] randomize_units / randomize_seed / randomize_force, the unit randomizer: an edit of GameData/Person.bin
+// ObeliskChamber_randomizer.cpp: [fefw] randomize_units / randomize_seed / randomize_force / randomize_eshmel / randomize_diadems, the unit
+// randomizer (and Diadems): edits of GameData/Person.bin (and others)
 // as the RomFS is set up (play mode install, before the game starts; applies at the next start)
 void randomizer_install();
 

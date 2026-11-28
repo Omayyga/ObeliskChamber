@@ -214,6 +214,48 @@ const FootSets kFootSets[] = {
 const char* const kFootGuard[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "!\xe9\x87\x8d\xe8\xa3\x85\xe7\xa7\xbb\xe5\x8b\x95"};   // SID_歩兵, !重装移動
 const char* const kFootClassTerms[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};   // SID_歩兵, デモ, 拠点
 constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";                                    // アニメ
+// Diadems ([fefw] randomize_diadems; randomize_units.py DIADEMS etc., which says why): every Diadem (a skill whose key has kDiademMark)
+// of a pool character is randomised away and 0-3 of kDiadems drawn instead (kDiademOdds, percent), the same on every record of the
+// character; never kTreasureDiadem (the Drake's treasures' one). Dagda's slot always 3. Balor: kTreasureDiadem and 2 drawn, as
+// display-only variants (key + kDisplaySuffix), which Skill.bin gains from kDisplayTemplate where missing. Growth.bin loses the rows
+// that teach a Diadem.
+const char* const kDiadems[] = {
+    "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe4\xbd\xbf\xe5\xbe\x92\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0",
+    "SID_\xe5\xa4\xa7\xe5\x9c\xb0\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe5\x8b\x9d\xe8\x80\x85\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0",
+    "SID_\xe5\x8b\x87\xe6\xb0\x97\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe5\xa4\xa9\xe7\xa7\xa4\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0",
+    "SID_\xe6\xb0\xb8\xe9\x81\xa0\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe5\x86\x8d\xe7\x94\x9f\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0",
+    "SID_\xe6\x9d\x9f\xe7\xb8\x9b\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe5\xad\xa4\xe9\xab\x98\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0",
+    "SID_\xe7\x8c\xae\xe8\xba\xab\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe9\xa0\x90\xe8\xa8\x80\xe8\x80\x85\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0",
+    "SID_\xe7\x84\xa1\xe6\x98\x8e\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0", "SID_\xe8\xb3\xa2\xe8\x80\x85\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0"};
+const char* const kDiademNames[] = {"Duality", "Apostle", "Earth", "Victor", "Valor", "Balance", "Endless", "Revival", "Fetters",
+                                    "Reflection", "Constancy", "Augur", "Fanatic", "Sagacity"};
+constexpr const char* kDiademMark = "\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0";                                       // の天冠
+constexpr const char* kTreasureDiadem = "SID_\xe9\xad\x82\xe9\xad\x84\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0";        // SID_魂魄の天冠
+constexpr uint64_t kDiademOdds[] = {35, 35, 20, 10};
+constexpr const char* kDiademFullIdent = "Dag";
+constexpr size_t kDiademFull = 3;
+constexpr const char* kDiademBoss = "Bal";
+constexpr const char* kDisplaySuffix = "[\xe3\x83\x90\xe3\x83\xad\xe3\x83\xbc\xe3\x83\xab]";                      // [バロール]
+constexpr const char* kDisplayTemplate =
+    "SID_\xe4\xbd\xbf\xe5\xbe\x92\xe3\x81\xae\xe5\xa4\xa9\xe5\x86\xa0[\xe3\x83\x90\xe3\x83\xad\xe3\x83\xbc\xe3\x83\xab]";   // SID_使徒の天冠[バロール]
+constexpr const char* kDisplayIcon = "IconBlood_";
+const char* const kDisplayFromBase[] = {
+    "\xe5\x90\x8d\xe5\x89\x8d", "\xe3\x83\x98\xe3\x83\xab\xe3\x83\x97", "\xe5\xbc\x95\xe6\x95\xb0""0",
+    "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\x90\xe3\x83\x83\xe3\x83\x88\xe5\xb0\x8e\xe5\x85\xa5\xe9\x9f\xb3",
+    "\xe7\x99\xba\xe5\x8b\x95\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88",
+    "\xe8\xa1\x80\xe5\x8d\xb0\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88",
+    "\xe5\x91\xbd\xe4\xb8\xad\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88",
+    "\xe7\x99\xba\xe5\xb0\x84(\xe7\xa7\xbb\xe5\x8b\x95)\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88",
+    "\xe7\x9d\x80\xe5\xbc\xbe\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88",
+    "\xe7\x8a\xb6\xe6\x85\x8b\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88",
+    "\xe6\xbc\x94\xe5\x87\xba\xe8\xad\x98\xe5\x88\xa5\xe5\xad\x90", "\xe6\xbc\x94\xe5\x87\xba\xe3\x83\x9c\xe3\x82\xa4\xe3\x82\xb9",
+    "\xe7\x99\xba\xe5\x8b\x95\xe3\x82\xb5\xe3\x82\xa6\xe3\x83\xb3\xe3\x83\x89"};
+// 名前 ヘルプ 引数0 コンバット導入音 発動エフェクト 血印エフェクト 命中エフェクト 発射(移動)エフェクト 着弾エフェクト 状態エフェクト 演出識別子 演出ボイス 発動サウンド
+constexpr const char* kFieldIcon = "\xe8\xa1\xa8\xe7\xa4\xba\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb3\xe3\x83\xb3";   // 表示アイコン
+constexpr const char* kFieldForced = "\xe5\xbc\xb7\xe5\x88\xb6\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";           // 強制スキル
+constexpr const char* kTableSkill = "\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";                                     // スキル (and the field)
+constexpr const char* kTableLearn = "\xe6\x8a\x80\xe8\x83\xbd\xe7\xbf\x92\xe5\xbe\x97";                         // 技能習得
+constexpr uint64_t kDiademSalt = 0x44494144454Dull;                                                              // "DIADEM"
 
 // The second Eshmel ([fefw] randomize_eshmel, experimental; randomize_units.py KASUMI_*). Eshmel's own slot is never replaced (the game
 // hands the player's avatar settings to a look only through Eshmel's own record): a second Eshmel joins the pool as a look only, its
@@ -317,6 +359,7 @@ struct Settings {
     uint64_t seed = 0;
     std::string force;
     int eshmel = 0;   // randomize_eshmel: 0 off, 1 on, 2 hood (always the easter egg)
+    bool diadems = false;   // randomize_diadems
 };
 Settings g_set;
 // The second Eshmel's look, drawn from the seed at install when randomize_eshmel is on (edit_person and edit_assets both use it)
@@ -652,7 +695,12 @@ Mapping make_mapping(const std::vector<Character>& cs, uint64_t seed, const std:
 // ---- the edit ---------------------------------------------------------------------------------------------------------------------------
 // The file with these pointer fields pointing at strings, appended to its pool when new (Grow, below)
 std::vector<uint8_t> with_strings(const std::vector<uint8_t>& d, const std::vector<std::pair<uint64_t, std::string>>& fields);
+using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn
+Draws g_diadems;   // drawn at install when randomize_diadems is on
+std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& draws, size_t* changed);
+void log_diadems(uint64_t seed, const Draws& draws);
 
+void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>* out, int* changed);
 void edit_person(const NxModFile* file, void*) {
     Bin b;
     PersonTable t;
@@ -663,6 +711,22 @@ void edit_person(const NxModFile* file, void*) {
         NXLOG_W(kTag, "randomizer: %s: %s: left as it is, units are not randomized", file->path, why.c_str());
         return;
     }
+    std::vector<uint8_t> out(file->data, file->data + file->size);
+    int changed = 0;
+    if (g_set.on) edit_person_units(b, t, &out, &changed);
+    if (g_set.diadems) {
+        log_diadems(g_set.seed, g_diadems);
+        size_t n = 0;
+        out = apply_diadems(out, g_diadems, &n);
+        NXLOG_I(kTag, "randomizer: Person.bin: Diadems on %zu records (fnv1a64 %016" PRIx64 ")", n, fnv1a64(out));
+        changed += static_cast<int>(n);
+    }
+    if (changed) file->replace(file, out.data(), out.size());
+}
+
+// the unit swap's part of edit_person: the mapping, logged, and every replaced character's records
+void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>* out_p, int* changed_p) {
+    std::vector<uint8_t>& out = *out_p;
     const std::vector<Character> cs = characters(b, t);
     Character kasumi;   // the second Eshmel, when randomize_eshmel is on
     kasumi.ident = kKasumiIdent, kasumi.mpid = g_kasumi.mpid(), kasumi.aid = kKasumiAid, kasumi.gender = g_kasumi.gender(), kasumi.kasumi = true;
@@ -684,7 +748,6 @@ void edit_person(const NxModFile* file, void*) {
     }
     if (g_set.eshmel) NXLOG_I(kTag, "randomizer: second Eshmel %s: %s", kasumi.label().c_str(), g_kasumi.describe().c_str());
 
-    std::vector<uint8_t> out(file->data, file->data + file->size);
     auto put = [&](uint64_t off, uint64_t v) { std::memcpy(out.data() + kHeader + off, &v, 8); };   // only on fields is_ptr() vouched for
     std::vector<std::pair<uint64_t, std::string>> new_strings;   // the second Eshmel's name and model
     int changed = 0, dragons = 0;
@@ -719,7 +782,7 @@ void edit_person(const NxModFile* file, void*) {
     if (!new_strings.empty()) out = with_strings(out, new_strings);
     NXLOG_I(kTag, "randomizer: Person.bin: %d records changed, %d dragon forms left as they are (fnv1a64 %016" PRIx64 ")", changed, dragons,
             fnv1a64(out));
-    if (changed) file->replace(file, out.data(), out.size());
+    *changed_p += changed;
 }
 
 bool match_person(const std::string& key) { return key == "/gamedata/person.bin"; }
@@ -800,6 +863,7 @@ public:
     void clear_ptr(uint64_t at) {
         if (vals_.erase(at)) order_.erase(std::find(order_.begin(), order_.end(), at));
     }
+    bool is_ptr(uint64_t at) const { return vals_.count(at) != 0; }   // the u64 at `at` is a pointer now
     void add_label(uint64_t at, const std::string& text) {
         string_ref(text);
         new_labels_.push_back({at, text});
@@ -876,6 +940,246 @@ std::vector<uint8_t> with_strings(const std::vector<uint8_t>& d, const std::vect
     for (const auto& [at, text] : fields) e.set_ptr(at, text);
     return e.build();
 }
+
+// ---- Diadems: Person.bin, Growth.bin, Skill.bin --------------------------------------------------------------------------------------
+// randomize_units.py draw_diadems(): the characters `idents` in order, then Balor (display-only variants)
+Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents) {
+    uint64_t s = seed ^ kDiademSalt;
+    std::vector<std::string> pool;
+    for (const char* d : kDiadems)
+        if (std::strcmp(d, kTreasureDiadem) != 0) pool.push_back(d);
+    auto pick = [&](size_t n) {
+        std::vector<std::string> p = pool;
+        for (size_t i = 0; i < n; ++i) std::swap(p[i], p[i + static_cast<size_t>(splitmix64(s) % (p.size() - i))]);
+        p.resize(n);
+        return p;
+    };
+    Draws out;
+    for (const std::string& ident : idents) {
+        size_t n = 0;
+        if (ident == kDiademFullIdent) {
+            n = kDiademFull;
+        } else {
+            uint64_t r = splitmix64(s) % 100;
+            while (n < 3 && r >= kDiademOdds[n]) r -= kDiademOdds[n], ++n;
+        }
+        out.push_back({ident, pick(n)});
+    }
+    std::vector<std::string> boss = {kTreasureDiadem};
+    for (const std::string& d : pick(2)) boss.push_back(d);
+    for (std::string& d : boss) d += kDisplaySuffix;
+    out.push_back({kDiademBoss, boss});
+    return out;
+}
+
+std::string diadem_name(const std::string& key) {
+    const std::string suffix = kDisplaySuffix;
+    const std::string base = key.size() >= suffix.size() && key.compare(key.size() - suffix.size(), suffix.size(), suffix) == 0
+                                 ? key.substr(0, key.size() - suffix.size())
+                                 : key;
+    for (size_t i = 0; i < std::size(kDiadems); ++i)
+        if (base == kDiadems[i]) return kDiademNames[i];
+    return key;
+}
+
+// randomize_units.py diadem_lines()
+void log_diadems(uint64_t seed, const Draws& draws) {
+    size_t counts[4] = {};
+    for (const auto& [ident, ds] : draws)
+        if (ident != kDiademBoss) ++counts[std::min<size_t>(ds.size(), 3)];
+    NXLOG_I(kTag, "randomizer: diadems: seed %" PRIu64 ": %zu characters (0: %zu, 1: %zu, 2: %zu, 3: %zu), the treasures' %s left out of "
+            "the draw", seed, counts[0] + counts[1] + counts[2] + counts[3], counts[0], counts[1], counts[2], counts[3],
+            diadem_name(kTreasureDiadem).c_str());
+    for (size_t i = 0; i < draws.size(); i += kPairsPerLine) {
+        std::string line;
+        for (size_t j = i; j < std::min(i + kPairsPerLine, draws.size()); ++j) {
+            std::string names;
+            for (const std::string& d : draws[j].second) names += (names.empty() ? "" : "+") + diadem_name(d);
+            line += (j == i ? "" : ", ") + draws[j].first + " " + (names.empty() ? "-" : names);
+        }
+        NXLOG_I(kTag, "randomizer: diadems:   %s", line.c_str());
+    }
+}
+
+// randomize_units.py apply_diadems(): on every record of a drawn character, the forced skills lose every Diadem and get the draw where
+// the first one was (else at the end); changed lists are written anew at the end of the data
+std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& draws, size_t* changed) {
+    *changed = 0;
+    Bin b;
+    PersonTable t;
+    std::string why;
+    uint32_t f_forced = 0;
+    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldForced, 16, &f_forced)) {
+        NXLOG_W(kTag, "randomizer: Person.bin: no forced skills field: the Diadems are left as they are");
+        return d;
+    }
+    std::unordered_map<std::string, const std::vector<std::string>*> by;
+    for (const auto& [ident, ds] : draws) by.emplace(ident, &ds);
+    std::vector<std::pair<uint64_t, std::vector<std::string>>> lists;
+    size_t total = 0;
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const uint64_t rec = t.rec(i);
+        const char* ident = b.string(rec + t.f_ident);
+        const auto it = ident ? by.find(ident) : by.end();
+        if (it == by.end()) continue;
+        const uint32_t word = b.u32(rec + f_forced);
+        std::vector<std::string> skills, kept;
+        if (b.is_ptr(rec + f_forced + 8)) {
+            const uint64_t arr = b.u64(rec + f_forced + 8);
+            for (uint32_t k = 0; k < (word & 0xFFFF); ++k) {
+                const char* sk = b.string(arr + uint64_t(word >> 16) * k);
+                skills.push_back(sk ? sk : "");
+            }
+        }
+        size_t at = skills.size();
+        for (size_t k = 0; k < skills.size(); ++k) {
+            if (skills[k].find(kDiademMark) == std::string::npos) kept.push_back(skills[k]);
+            else if (at == skills.size()) at = k;
+        }
+        std::vector<std::string> now(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(std::min(at, kept.size())));
+        now.insert(now.end(), it->second->begin(), it->second->end());
+        now.insert(now.end(), kept.begin() + static_cast<std::ptrdiff_t>(std::min(at, kept.size())), kept.end());
+        if (now == skills) continue;
+        total += now.size();
+        lists.push_back({rec, std::move(now)});
+    }
+    if (lists.empty()) return d;
+    Grow e(d.data(), d.size());
+    uint64_t end = b.data_size();
+    e.insert(end, std::vector<uint8_t>(16 * total, 0));
+    for (const auto& [rec, now] : lists) {
+        e.set_u32(rec + f_forced, uint32_t(now.size()) | 16u << 16);
+        if (!now.empty()) {
+            e.set_ptr(rec + f_forced + 8, end);
+        } else {
+            e.clear_ptr(rec + f_forced + 8);
+            std::memset(e.data().data() + rec + f_forced + 8, 0, 8);
+        }
+        for (size_t k = 0; k < now.size(); ++k) e.set_ptr(end + 16 * k, now[k]);
+        end += 16 * now.size();
+    }
+    *changed = lists.size();
+    return e.build();
+}
+
+// randomize_units.py apply_growth_diadems(): the level-up rows (技能習得, a table of groups) that teach a Diadem go: the rows after
+// one move up and the group's count drops
+void edit_growth(const NxModFile* file, void*) {
+    Bin b;
+    if (!b.open(file->data, file->size)) return;
+    const Bin::Label* label = nullptr;
+    for (const Bin::Label& l : b.labels())
+        if (std::strcmp(l.name, kTableLearn) == 0) {
+            label = &l;
+            break;
+        }
+    Table t;
+    uint32_t f_skill = 0;
+    if (label && label->at >= 0x20) {
+        const uint64_t desc = label->at - 0x20;
+        t.rec_size = b.u32(desc + 16), t.nfields = b.u32(desc + 20), t.schema = b.u64(desc + 24);
+        t.obj = label->at, t.count = b.u32(label->at + 0x10) >> 16, t.first = b.u64(label->at + 0x28);
+        if (b.u32(desc) != kTableVersion || b.u32(desc + 4) != 2 || !find_field(b, t, kTableSkill, 16, &f_skill)) label = nullptr;
+    }
+    if (!label) {
+        NXLOG_W(kTag, "randomizer: %s: no level-up skill table: the Diadem rows are left as they are", file->path);
+        return;
+    }
+    Grow e(file->data, file->size);
+    size_t removed = 0;
+    for (uint32_t g = 0; g < t.count; ++g) {
+        const uint64_t go = t.first + 0x30ull * g;
+        const uint32_t n = b.u32(go + 0x10) >> 16;
+        if (!b.is_ptr(go + 0x20)) continue;
+        const uint64_t child = b.u64(go + 0x20);
+        std::vector<uint64_t> keep;
+        for (uint32_t i = 0; i < n; ++i) {
+            const char* sk = b.string(child + uint64_t(t.rec_size) * i + f_skill);
+            if (!sk || !std::strstr(sk, kDiademMark)) keep.push_back(child + uint64_t(t.rec_size) * i);
+        }
+        if (keep.size() == n) continue;
+        std::vector<std::pair<uint64_t, uint64_t>> copies;
+        std::vector<uint64_t> clears;
+        for (size_t j = 0; j < keep.size(); ++j) {
+            const uint64_t dst = child + uint64_t(t.rec_size) * j, src = keep[j];
+            if (dst == src) continue;
+            std::memcpy(e.data().data() + dst + 0x20, file->data + kHeader + src + 0x20, t.rec_size - 0x20);
+            for (uint32_t o = 0x20; o < t.rec_size; o += 8)
+                if (b.is_ptr(src + o)) copies.push_back({dst + o, src + o});
+                else if (b.is_ptr(dst + o)) clears.push_back(dst + o);
+        }
+        e.copy_ptrs(copies);   // every source read before any is written (a row is the source of the one before it)
+        for (uint64_t at : clears) e.clear_ptr(at);
+        e.set_u32(go + 0x10, (e.u32(go + 0x10) & 0xFFFF) | uint32_t(keep.size()) << 16);
+        removed += n - keep.size();
+    }
+    const std::vector<uint8_t> out = removed ? e.build() : std::vector<uint8_t>(file->data, file->data + file->size);
+    NXLOG_I(kTag, "randomizer: Growth.bin: %zu Diadem rows removed (fnv1a64 %016" PRIx64 ")", removed, fnv1a64(out));
+    if (removed) file->replace(file, out.data(), out.size());
+}
+bool match_growth(const std::string& key) { return key == "/gamedata/growth.bin"; }
+
+// randomize_units.py apply_skill_diadems(): a display-only variant (key + kDisplaySuffix) of every Diadem that has none, a copy of
+// kDisplayTemplate with the Diadem's own kDisplayFromBase fields and its IconBlood_ icon, after the last skill record (labelled)
+void edit_skill(const NxModFile* file, void*) {
+    Bin b;
+    Table t;
+    uint32_t f_icon = 0;
+    if (!b.open(file->data, file->size) || !find_table(b, kTableSkill, &t) || !t.count || !find_field(b, t, kFieldIcon, 8, &f_icon)) {
+        NXLOG_W(kTag, "randomizer: %s: not the skill table the randomizer knows: Balor's Diadems stay as they are", file->path);
+        return;
+    }
+    std::unordered_map<std::string, uint64_t> recs;
+    uint32_t row = 0;
+    for (uint32_t i = 0; i < t.count; ++i) {
+        if (const char* k = b.string(t.rec(i) + 8)) recs[k] = t.rec(i);
+        row = std::max(row, b.u32(t.rec(i) + 0x14) >> 16);
+    }
+    const auto tpl_it = recs.find(kDisplayTemplate);
+    std::vector<std::string> want;
+    for (const char* d : kDiadems)
+        if (recs.count(d) && !recs.count(std::string(d) + kDisplaySuffix)) want.push_back(d);
+    if (tpl_it == recs.end() || want.empty()) {
+        NXLOG_I(kTag, "randomizer: Skill.bin: 0 display-only Diadems added (fnv1a64 %016" PRIx64 ")",
+                fnv1a64(std::vector<uint8_t>(file->data, file->data + file->size)));
+        return;
+    }
+    const uint64_t tpl = tpl_it->second, end = t.rec(t.count - 1) + t.rec_size;
+    std::vector<std::pair<uint32_t, uint32_t>> from_base;   // (offset, size), in schema order
+    for (uint32_t i = 0; i < t.nfields; ++i) {
+        const uint64_t f = t.schema + 0x20ull * i;
+        const char* n = b.string(f);
+        for (const char* want_name : kDisplayFromBase)
+            if (n && std::strcmp(n, want_name) == 0) from_base.push_back({b.u32(f + 28), b.u32(f + 24)});
+    }
+    Grow e(file->data, file->size);
+    e.set_u32(t.obj + 0x10, uint32_t(t.count + want.size()) << 16);
+    std::vector<uint8_t> raw;
+    for (size_t i = 0; i < want.size(); ++i) raw.insert(raw.end(), file->data + kHeader + tpl, file->data + kHeader + tpl + t.rec_size);
+    e.insert(end, raw);
+    for (size_t i = 0; i < want.size(); ++i) {
+        const uint64_t rec = end + uint64_t(t.rec_size) * i, base = recs.at(want[i]);
+        std::vector<std::pair<uint64_t, uint64_t>> copies;
+        for (uint32_t o = 0; o < t.rec_size; o += 8)
+            if (b.is_ptr(tpl + o)) copies.push_back({rec + o, tpl + o});
+        e.copy_ptrs(copies);
+        e.set_u32(rec + 0x10, 0x10000u | uint32_t(t.count + i));
+        e.set_u32(rec + 0x14, uint32_t(row + 1 + i) << 16 | (b.u32(tpl + 0x14) & 0xFFFF));
+        e.set_ptr(rec + 8, want[i] + kDisplaySuffix);
+        for (const auto& [off, size] : from_base) {
+            std::memcpy(e.data().data() + rec + off, file->data + kHeader + base + off, size);
+            for (uint32_t o = off - off % 8; o < off + size; o += 8)
+                if (b.is_ptr(base + o)) e.copy_ptr(rec + o, base + o);
+                else if (e.is_ptr(rec + o)) e.clear_ptr(rec + o);
+        }
+        e.set_ptr(rec + f_icon, kDisplayIcon + want[i]);
+        e.add_label(rec, want[i] + kDisplaySuffix);
+    }
+    const std::vector<uint8_t> out = e.build();
+    NXLOG_I(kTag, "randomizer: Skill.bin: %zu display-only Diadems added (fnv1a64 %016" PRIx64 ")", want.size(), fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+}
+bool match_skill(const std::string& key) { return key == "/gamedata/skill.bin"; }
 
 // ---- living and Underworld forms: AssetTable.bin ---------------------------------------------------------------------------------------
 // randomize_units.py apply_assets(), step for step (its docstring says what and why):
@@ -2696,7 +3000,8 @@ uint64_t new_seed() {
 
 void randomizer_install() {
     g_set.on = config_get_bool("fefw", "randomize_units", false);
-    if (!g_set.on) return;
+    g_set.diadems = config_get_bool("fefw", "randomize_diadems", false);
+    if (!g_set.on && !g_set.diadems) return;
     const std::string seed = trim(config_get_str("fefw", "randomize_seed", "0"));
     char* end = nullptr;
     g_set.seed = std::strtoull(seed.c_str(), &end, 10);
@@ -2720,7 +3025,23 @@ void randomizer_install() {
     else if (eshmel == "hood") g_set.eshmel = 2;
     else if (!(eshmel.empty() || eshmel == "off" || eshmel == "false" || eshmel == "0" || eshmel == "no"))
         NXLOG_W(kTag, "randomizer: randomize_eshmel = \"%s\" is not off, on or hood: off", eshmel.c_str());
+    if (!g_set.on) g_set.eshmel = 0;   // the second Eshmel is part of the unit swap
     if (g_set.eshmel) g_kasumi = draw_kasumi(g_set.seed, g_set.eshmel == 2);
+    if (g_set.diadems) {
+        // the Diadems (randomize_units.py diadem_idents): the pool, then Kumos's slot while the second Eshmel is in
+        std::vector<std::string> idents(std::begin(kPool), std::end(kPool));
+        if (g_set.eshmel) idents.push_back(kKasumiSlot);
+        g_diadems = draw_diadems(g_set.seed, idents);
+        const bool ok = services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth, nullptr) &&
+                        services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill, nullptr);
+        if (!ok) NXLOG_W(kTag, "randomizer: too late to edit Growth.bin and Skill.bin for the Diadems");
+    }
+    if (!g_set.on) {
+        const bool ok = services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr);
+        NXLOG_I(kTag, "randomizer: Diadems only (randomize_units off), seed %" PRIu64 "%s", g_set.seed,
+                ok ? " (GameData/Person.bin, Growth.bin and Skill.bin are edited as they load)" : ": too late to edit the files, applies at the next start");
+        return;
+    }
     msg_names_install();   // Katarina's name (a name ID but no text) and the second Eshmel's, Eshmel and Kasumi (ObeliskChamber_msg.cpp)
     if (!services::modapi::add_runtime_edit("randomizer", &match_eye_rig, &edit_eye_rig, nullptr))
         NXLOG_W(kTag, "randomizer: too late to rename the portrait rigs' eye slots");
@@ -2741,8 +3062,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");
     const bool ok = services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr) &&
                     services::modapi::add_runtime_edit("randomizer", &match_assets, &edit_assets, nullptr, true);
-    NXLOG_I(kTag, "randomizer: on, seed %" PRIu64 "%s%s%s%s", g_set.seed, g_set.force.empty() ? "" : ", forced ", g_set.force.c_str(),
-            g_set.eshmel == 2 ? ", second Eshmel (hood)" : g_set.eshmel ? ", second Eshmel" : "",
+    NXLOG_I(kTag, "randomizer: on, seed %" PRIu64 "%s%s%s%s%s", g_set.seed, g_set.force.empty() ? "" : ", forced ", g_set.force.c_str(),
+            g_set.eshmel == 2 ? ", second Eshmel (hood)" : g_set.eshmel ? ", second Eshmel" : "", g_set.diadems ? ", Diadems" : "",
             ok ? " (GameData/Person.bin and AssetTable.bin are edited as they load)" : ": too late to edit the files, applies at the next start");
 }
 
