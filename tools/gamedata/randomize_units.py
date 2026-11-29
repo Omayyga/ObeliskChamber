@@ -782,17 +782,56 @@ def diadems_main(a, person_data, look):
     print("\n".join(diadem_lines(a.seed, draws)))
     edited, n = apply_diadems(person_data, draws)
     print("randomizer: Person.bin: Diadems on %d records (fnv1a64 %016x)" % (n, fnv1a64(edited)))
-    if a.no_units and a.o:
-        with open(a.o, "wb") as fh:
-            fh.write(edited)
     for name, fn, out in (("Growth", apply_growth_diadems, a.o_growth), ("Skill", apply_skill_diadems, a.o_skill)):
         with open(os.path.join(a.romfs, "GameData", name + ".bin"), "rb") as fh:
             d, what = fn(fh.read())
         print("randomizer: %s.bin: %s (fnv1a64 %016x)" % (
             name, "%d Diadem rows removed" % what if name == "Growth" else "%d display-only Diadems added" % len(what), fnv1a64(d)))
-        if out:
+        if name == "Growth":
+            a.growth_data = d           # the spells edit it further (spells_main writes --o-growth then)
+        if out and not (name == "Growth" and a.spells):
             with open(out, "wb") as fh:
                 fh.write(d)
+    return edited
+
+
+def spells_main(a, person_data, look):
+    """--spells / --spell-uses: print what Growth.bin, Person.bin, Item.bin and the maps get (as the runtime logs it); write
+    --o-growth, --o-item and --o-dispos. Returns the edited Person.bin."""
+    import randomize_spells as rs
+    kasumi = look is not None
+    edited = person_data
+    if a.spells:
+        growth = getattr(a, "growth_data", None)
+        if growth is None:
+            with open(os.path.join(a.romfs, "GameData", "Growth.bin"), "rb") as fh:
+                growth = fh.read()
+        growth, lines = rs.apply_growth(growth, a.seed, a.spells, kasumi)
+        print("\n".join(lines))
+        if a.o_growth:
+            with open(a.o_growth, "wb") as fh:
+                fh.write(growth)
+        edited, lines = rs.apply_person(person_data, a.seed, kasumi)
+        print("\n".join(lines))
+        bosses = rs.boss_pids(person_data, kasumi)
+        root = os.path.join(a.romfs, "GameData", "Dispos")
+        for name in sorted(os.listdir(root)):
+            with open(os.path.join(root, name), "rb") as fh:
+                d = fh.read()
+            out, n = rs.apply_dispos(d, a.seed, bosses)
+            if not n:
+                continue
+            print(rs.dispos_line("Dispos/" + name, n, out))
+            if a.o_dispos:
+                os.makedirs(a.o_dispos, exist_ok=True)
+                with open(os.path.join(a.o_dispos, name), "wb") as fh:
+                    fh.write(out)
+    with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+        item, lines = rs.apply_item(fh.read(), a.seed, a.spells, a.spell_uses)
+    print("\n".join(lines))
+    if a.o_item:
+        with open(a.o_item, "wb") as fh:
+            fh.write(item)
     return edited
 
 
@@ -1942,6 +1981,11 @@ def main(argv=None):
     ap.add_argument("--no-units", action="store_true", help="as [fefw] randomize_units = off (with --diadems: the Diadems only)")
     ap.add_argument("--o-skill", help="with --diadems: write the edited Skill.bin here")
     ap.add_argument("--o-growth", help="with --diadems: write the edited Growth.bin here")
+    ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
+                                                                   "Full Rand.)")
+    ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
+    ap.add_argument("--o-item", help="with --spells or --spell-uses: write the edited Item.bin here")
+    ap.add_argument("--o-dispos", help="with --spells: write each edited Dispos/*.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -1949,8 +1993,14 @@ def main(argv=None):
         data = fh.read()
     person = Person(data)
     if a.no_units:
+        edited = data
         if a.diadems:
-            diadems_main(a, data, None)
+            edited = diadems_main(a, edited, None)
+        if a.spells or a.spell_uses:
+            edited = spells_main(a, edited, None)
+        if a.o:
+            with open(a.o, "wb") as fh:
+                fh.write(edited)
         return 0
     force, warn = parse_force(a.force)
     look = draw_kasumi(a.seed, a.eshmel == "hood") if a.eshmel != "off" else None
@@ -1971,6 +2021,8 @@ def main(argv=None):
         show_placements(a.romfs, a.show, person, edited)
     if a.diadems:
         edited = diadems_main(a, edited, look)
+    if a.spells or a.spell_uses:
+        edited = spells_main(a, edited, look)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:
