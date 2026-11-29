@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Spell randomization, in Python: the test oracle for the spell part of runtime/games/ObeliskChamber/ObeliskChamber_randomizer.cpp
-([fefw] randomize_spells, randomize_spell_uses). randomize_units.py calls it (--spells shuffle|full, --spell-uses).
+"""Spell randomization, in Python: the test oracle for runtime/games/ObeliskChamber/randomizer/randomizer_spells.cpp ([fefw]
+randomize_spells, randomize_spell_uses). The command line runs it (--spells shuffle|full, --spell-uses).
 
 How spells work. A spell is a skill (SID_ファイアー) whose 強制装備 is the spell item (IID_ファイアー, Item.bin 種類 5 black magic, 6 white);
 the item's 耐久 is its cast limit, one value for the whole game. Units learn spells from learning lists (Growth.bin, table 技能習得, one
@@ -30,13 +30,11 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 4):
 None of it depends on the unit swap or the Diadems (generators of their own), and every draw depends only on the seed and what it
 replaces, so each file can be edited on its own.
 """
-import os
-import struct
-import sys
+import gamedata_bin
+import gamedata_edit
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gamedata_bin  # noqa: E402
-import gamedata_edit  # noqa: E402
+from .common import SplitMix64, fnv1a64
+from .units import KASUMI_SLOT, POOL
 
 BLACK, WHITE = 5, 6
 LOW, HIGH = 0, 1
@@ -95,26 +93,6 @@ T_ITEM, F_USES, F_GRANT = "アイテム", "耐久", "付与スキル"
 T_PLACE, F_PERSON = "配置", "個人"
 F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
 H = gamedata_bin.HEADER
-MASK64 = (1 << 64) - 1
-
-
-class SplitMix64:
-    def __init__(self, seed):
-        self.s = seed & MASK64
-
-    def next(self):
-        self.s = (self.s + 0x9E3779B97F4A7C15) & MASK64
-        z = self.s
-        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
-        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK64
-        return z ^ (z >> 31)
-
-
-def fnv1a64(data):
-    h = 0xCBF29CE484222325
-    for b in data:
-        h = ((h ^ b) * 0x100000001B3) & MASK64
-    return h
 
 
 def rng_for(seed, key):
@@ -219,13 +197,11 @@ def new_list_name(ident):
 
 
 def new_list_idents(kasumi):
-    from randomize_units import KASUMI_SLOT
     return list(NEW_LIST_IDENTS) + ([KASUMI_SLOT] if kasumi else [])
 
 
 def person_idents(kasumi):
     """The characters whose Person.bin records and map inventories change: the pool, Kumos's slot while the second Eshmel is in."""
-    from randomize_units import POOL, KASUMI_SLOT
     return list(POOL) + ([KASUMI_SLOT] if kasumi else [])
 
 

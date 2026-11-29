@@ -48,7 +48,8 @@ const Msg kMsgs[] = {
     {kQuitMid, "Quit the game?\nProgress since your last save will be lost.", "要退出游戏吗？\n上次存档之后的进度将会丢失。"},
 };
 // The randomizer's names (msg_names_install): Katarina is in its pool, and has a name ID but no text in any language; the second
-// Eshmel's name IDs are new (randomize_units.py KASUMI_MPID / ESHMEL_MPID: Kasumi for the hooded easter egg, Eshmel otherwise)
+// Eshmel's name IDs are new (tools/gamedata/randomizer/units.py KASUMI_MPID / ESHMEL_MPID: Kasumi for the hooded easter egg, Eshmel
+// otherwise)
 const Msg kNames[] = {
     {"MPID_Katarina", "Katarina", "卡塔琳娜", "カタリナ", "카타리나"},
     {"MPID_Kasumi", "Kasumi", "霞", "かすみ", "카스미"},

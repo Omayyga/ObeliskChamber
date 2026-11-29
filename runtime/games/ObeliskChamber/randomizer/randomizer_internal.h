@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The randomizer's parts (randomizer/randomizer*.cpp) share these: the constants more than one part uses, the second Eshmel's look,
+// the settings and the state one file's edit leaves for another's, the GameData container reader (Bin) and grower (Grow), and the
+// functions one part calls in another. randomizer.cpp says what the randomizer does and in which order the files are edited.
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cinttypes>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <random>
+#include <set>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+#include "ObeliskChamber_game.h"
+#include "nxrt/config.h"
+#include "nxrt/log.h"
+#include "nxrt/mod_api.h"
+#include "nxrt/services_api.h"
+
+namespace nxrt::games::ObeliskChamber::randomizer {
+
+constexpr const char* kTag = "fefw";
+
+// The pool, by 識別子: the characters shuffled among themselves (randomizer/units.py POOL, which says how it was chosen). Every one has a
+// model and a portrait of its own (numbered under 300; 3xx are the generic class portraits). Of the 140 with a human model: the 82 placed
+// on some map, then 31 never placed (14 that look playable, the 8 gods, 8 NPCs with a unique look, Katarina). Left out: Eshmel (Ism),
+// Balor and Oktar (no model), and the generic-looking. "Ma\xef\xbd\x84" is Maｄ (Mandalan): the identifier really ends in a full-width ｄ.
+const char* const kPool[] = {
+    "Kai", "Tia", "Pet", "Hur", "Bel", "Gat", "Max", "Gol", "Dan", "Dit", "Fab", "Esm", "Mic", "Orh", "Die", "Lor", "Set", "Nin", "Seo",
+    "Bon", "Tob", "Lil", "Lys", "Tal", "Urs", "Lou", "Sim", "Fia", "Led", "Buc", "Sci", "Oly", "Moo", "Anh", "Naz", "Sar", "Dai", "Hal",
+    "Kou", "Tro", "Sot", "Fot", "Juf", "Dag", "Lyr", "Ish", "Mna", "Sol", "Jun", "Mar", "Smi", "Cla", "Car", "Aur", "Guj", "Yan", "Iio",
+    "Pep", "Noc", "Sop", "Cat", "Ned", "Zac", "Maj", "Ven", "Ini", "Jas", "Ale", "Nuz", "Cen", "Asw", "Cle", "Mys", "Nat", "Hri", "Kir",
+    "Ann", "Gra", "Kra", "Tah", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa",
+    "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat",
+    "Han"};
+
+// How many pairs each log line names: a log line is cut at 4096 bytes.
+constexpr size_t kPairsPerLine = 10;
+
+// Table and field names (UTF-8), as Person.bin's schema spells them
+constexpr const char* kTablePerson = "\xe5\x80\x8b\xe4\xba\xba";                                          // 個人
+constexpr const char* kFieldName = "\xe5\x90\x8d\xe5\x89\x8d";                                            // 名前
+constexpr const char* kFieldIdent = "\xe8\xad\x98\xe5\x88\xa5\xe5\xad\x90";                                // 識別子
+constexpr const char* kFieldGender = "\xe6\x80\xa7\xe5\x88\xa5";                                          // 性別
+constexpr const char* kFieldReuse = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\x88\xe6\xb5\x81\xe7\x94\xa8";   // アセット流用
+constexpr const char* kFieldAid = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\x88\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xb0";   // アセットフラグ
+
+constexpr const char* kTableSkill = "\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";                                     // スキル (and the field)
+constexpr const char* kTableLearn = "\xe6\x8a\x80\xe8\x83\xbd\xe7\xbf\x92\xe5\xbe\x97";                         // 技能習得
+
+// The second Eshmel ([fefw] randomize_eshmel, experimental; randomizer/units.py KASUMI_*). Eshmel's own slot is never replaced (the game
+// hands the player's avatar settings to a look only through Eshmel's own record): a second Eshmel joins the pool as a look only, its
+// parts drawn from the seed, under a look key of its own; every look entry with an AID_イシュマール alternative gets one for it beside
+// it, the drawn parts already satisfied. Kumos (never placed on a map) joins as a slot only, so the pool stays one-to-one.
+constexpr const char* kKasumiIdent = "Ksm";
+constexpr const char* kKasumiMpid = "MPID_Kasumi";   // the hooded easter egg's name ID (Kasumi)
+constexpr const char* kEshmelMpid = "MPID_Eshmel";   // a random draw's: each language's vanilla MPID_Ishmal text (ObeliskChamber_msg.cpp)
+constexpr const char* kKasumiAid = "AID_\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x9f";                              // AID_カスミ
+constexpr const char* kKasumiSlot = "Kon";
+// Kumos's asset key (コン・ムー): he has no Underworld form, and gets one (as kUnderworldForms) while he is in. His own look is never
+// handed out, but randomize_force may put it on someone (Lin=Kon).
+constexpr const char* kKasumiSlotForm = "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc";
+constexpr const char* kEshmelAid = "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";   // AID_イシュマール
+constexpr const char* kEshmel = "\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";         // イシュマール
+constexpr const char* kEshmelHood =
+    "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab\xe3\x83\x95\xe3\x83\xbc\xe3\x83\x89";   // AID_イシュマールフード
+const char* const kEshmelStory[] = {
+    "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab\xe6\xb5\xae\xe9\x81\x8a",   // AID_イシュマール浮遊 (floating)
+    "!\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab\xe6\x94\xaf\xe6\x8f\xb4",       // !イシュマール支援 (no shadow)
+};
+constexpr const char* kMale = "\xe7\x94\xb7";                // 男
+constexpr const char* kFemale = "\xe5\xa5\xb3";              // 女
+constexpr const char* kHead = "\xe9\xa0\xad\xe9\x83\xa8";    // 頭部 A-D (the creator's hairstyle)
+constexpr const char* kBody = "\xe8\xba\xab\xe4\xbd\x93";    // 身体 A-E (outfit)
+constexpr const char* kSkin = "\xe8\x82\x8c\xe8\x89\xb2";    // 肌色 1-12
+constexpr const char* kHair = "\xe9\xab\xaa\xe8\x89\xb2";    // 髪色 1-16
+constexpr const char* kHeads = "ABCD";
+constexpr const char* kBodies = "ABCDE";
+constexpr int kSkins = 12, kHairs = 16;
+constexpr const char* kHoodWord = "\xe3\x83\x95\xe3\x83\xbc\xe3\x83\x89";                                   // フード
+// The easter egg: 1 draw in kKasumiEggOdds is hooded, with the owner's own Eshmel (female, hairstyle B, outfit B, skin 2, hair 3)
+constexpr uint64_t kKasumiEggOdds = 50;
+constexpr uint64_t kKasumiSalt = 0x4B4153554D49ull;                                                         // "KASUMI"
+// Its portraits (randomizer/rigs.py KASUMI_LOOK...). The game tints a portrait's ..._Skin, ..._Lip, ..._Hair slots only in Eshmel's rigs
+// (a face name containing 015 or 016) and with the save's avatar colours, so Kasumi has a rig of her own: a copy of 015 or 016 in
+// UI/Face/900 (add_runtime_copy) with her colours written into those slots, and portrait entries FID_カスミ, FID_カスミ冥闘士 using it.
+constexpr const char* kKasumiLook = "\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x9f";                                 // カスミ
+constexpr const char* kKasumiFace = "900";
+// The Underworld portrait (FID_カスミ冥闘士) has a rig of its own, UI/Face/901: her colours baked into its texture, the tinted slots white.
+// Only Eshmel's rigs clip (Hood_Clipping clips the head to the hood), and the game never draws them with an effect.
+constexpr const char* kKasumiFaceUw = "901";
+
+const char* const kRigFiles[] = {"atlas.zst", "bntx.zst", "skel.zst", "spdb"};
+
+struct KasumiLook {
+    std::string sex;         // 男 or 女
+    char head = 'A', body = 'A';
+    int skin = 1, hair = 1;
+    bool hood = false;
+    std::vector<std::string> terms() const {   // the avatar conditions it satisfies
+        std::vector<std::string> t = {sex, std::string(kHead) + head, std::string(kBody) + body, kSkin + std::to_string(skin),
+                                      kHair + std::to_string(hair)};
+        if (hood) t.push_back(kEshmelHood);
+        return t;
+    }
+    uint8_t gender() const { return sex == kMale ? 1 : 2; }
+    std::string portrait() const { return std::string(kEshmel) + sex + head + (hood ? kHoodWord : ""); }   // the entry its own copies
+    const char* mpid() const { return hood ? kKasumiMpid : kEshmelMpid; }   // Kasumi for the easter egg, Eshmel otherwise
+    std::string voice() const { return std::string("Ism0") + (sex == kMale ? "M" : "F"); }
+    std::string rig() const { return sex == kMale ? "015" : "016"; }
+    // the skin of the rig its portrait shows: the Eshmel entry's face is <rig>_<head>HoodOff, or HoodOn with the hood
+    std::string face_skin() const { return std::string(1, head) + (hood ? "HoodOn" : "HoodOff"); }
+    std::string describe() const {
+        return sex + " " + kHead + head + " " + kBody + body + " " + kSkin + std::to_string(skin) + " " + kHair + std::to_string(hair) +
+               (hood ? std::string(" ") + kHoodWord : std::string());
+    }
+};
+
+constexpr size_t kHeader = 0x20;
+constexpr uint32_t kTableVersion = 0x20251201;
+
+struct Settings {
+    bool on = false;
+    uint64_t seed = 0;
+    std::string force;
+    int eshmel = 0;   // randomize_eshmel: 0 off, 1 on, 2 hood (always the easter egg)
+    bool diadems = false;   // randomize_diadems
+    int spells = 0;         // randomize_spells: 0 off, 1 shuffle, 2 full (Full Rand.)
+    bool spell_uses = false;   // randomize_spell_uses
+};
+
+// ---- the state one file's edit leaves for another's (defined in randomizer.cpp) ------------------------------------------------------
+// The files are edited one at a time on the thread that builds the RomFS image, in path order, the late edits' files last
+// (services/mods_dll.cpp add_runtime_edit): Person.bin (edit_person) makes the mapping and the bosses before AssetTable.bin, the quotes
+// and the maps (late edits) read them; AssetTable.bin (edit_assets) works out the second Eshmel's colours before its rig's late files.
+extern Settings g_set;
+// The second Eshmel's look, drawn from the seed at install when randomize_eshmel is on (edit_person and edit_assets both use it)
+extern KasumiLook g_kasumi;
+// Its portrait colours [skin, lip, hair] (RGBA, 4 bytes; empty: none), read by edit_assets for its rig's skeleton (a later late edit)
+extern std::string g_kasumi_colours[3];
+extern bool g_kasumi_coloured;
+// The mapping by asset key (AID_リンド -> AID_ソレル), made by edit_person for edit_assets (randomizer/units.py asset_swaps). Both run on
+// the thread that builds the RomFS image, Person.bin first (edit_assets is a late edit).
+extern std::unordered_map<std::string, std::string> g_swaps;
+// Level-up speakers (randomizer/units.py speaker_renames): a replacement's lines name the slot that wears its look (クラプカ -> ライラー)
+extern std::unordered_map<std::string, std::string> g_speakers;
+extern bool g_mapped;
+
+// ---- the container ----------------------------------------------------------------------------------------------------------------------
+// Offsets are data offsets (from 0x20), as the file's pointers are. Every read is bounds-checked: a file that does not look right is left alone.
+class Bin {
+public:
+    bool open(const uint8_t* d, size_t n) {
+        d_ = d, n_ = n;
+        if (n < kHeader) return false;
+        const uint32_t size = rd32(0), dsz = rd32(4), nptr = rd32(8), nlab = rd32(12);
+        const uint64_t rel = kHeader + uint64_t(dsz), strings = rel + 8ull * nptr + 8ull * nlab;
+        if (size != n || strings > n) return false;
+        dsz_ = dsz;
+        strings_ = static_cast<size_t>(strings);
+        ptrs_.resize(nptr);
+        for (uint32_t i = 0; i < nptr; ++i) std::memcpy(&ptrs_[i], d + rel + 8ull * i, 8);
+        std::sort(ptrs_.begin(), ptrs_.end());
+        labels_.clear();
+        for (uint32_t i = 0; i < nlab; ++i) {
+            const size_t at = static_cast<size_t>(rel + 8ull * nptr + 8ull * i);
+            labels_.push_back({rd32(at), cstr(strings_ + rd32(at + 4))});
+        }
+        return true;
+    }
+    bool has(uint64_t off, size_t len) const { return off + len <= dsz_; }   // inside the data
+    uint32_t u32(uint64_t off) const { return has(off, 4) ? rd32(kHeader + static_cast<size_t>(off)) : 0; }
+    uint64_t u64(uint64_t off) const {
+        uint64_t v = 0;
+        if (has(off, 8)) std::memcpy(&v, d_ + kHeader + off, 8);
+        return v;
+    }
+    uint8_t u8(uint64_t off) const { return has(off, 1) ? d_[kHeader + off] : 0; }
+    bool is_ptr(uint64_t off) const { return std::binary_search(ptrs_.begin(), ptrs_.end(), off); }
+    // The string a pointer field points to; nullptr when the field is null or points elsewhere.
+    const char* string(uint64_t off) const {
+        if (!is_ptr(off)) return nullptr;
+        const uint64_t t = u64(off) + kHeader;
+        return t >= strings_ && t < n_ ? cstr(static_cast<size_t>(t)) : nullptr;
+    }
+    struct Label {
+        uint32_t at;
+        const char* name;
+    };
+    const std::vector<Label>& labels() const { return labels_; }
+    uint32_t data_size() const { return dsz_; }
+
+private:
+    uint32_t rd32(size_t at) const {
+        uint32_t v = 0;
+        if (at + 4 <= n_) std::memcpy(&v, d_ + at, 4);
+        return v;
+    }
+    // NUL-terminated inside the file, or ""
+    const char* cstr(size_t at) const {
+        if (at >= n_ || !std::memchr(d_ + at, 0, n_ - at)) return "";
+        return reinterpret_cast<const char*>(d_ + at);
+    }
+    const uint8_t* d_ = nullptr;
+    size_t n_ = 0, strings_ = 0;
+    uint32_t dsz_ = 0;
+    std::vector<uint64_t> ptrs_;
+    std::vector<Label> labels_;
+};
+
+// A flat table (depth 1) found by its label: its records and its schema
+struct Table {
+    uint64_t obj = 0, first = 0, schema = 0;   // the table object (its label's offset), its first record, its schema
+    uint32_t rec_size = 0, count = 0, nfields = 0;
+    uint64_t rec(uint32_t i) const { return first + uint64_t(rec_size) * i; }
+};
+
+bool find_table(const Bin& b, const char* name, Table* t);
+// A field's offset in the record, when the schema has it with this size
+bool find_field(const Bin& b, const Table& t, const char* name, uint32_t size, uint32_t* off);
+
+struct PersonTable : Table {
+    uint32_t f_name = 0, f_ident = 0, f_gender = 0, f_reuse = 0, f_aid = 0;
+};
+
+bool find_person(const Bin& b, PersonTable* t, std::string* why);
+
+// ---- growing a container: tools/gamedata/gamedata_edit.py Editor, step for step (both must give the same bytes) -------------------------
+// insert() puts raw bytes into the data at a data offset; every pointer-list entry, pointer value and label at or after it moves.
+// set_ptr() makes a u64 a pointer, to a data offset or to a string (reused from the pool when there, else appended in first-use order);
+// new pointers go after the file's own in the pointer list (which the files keep unsorted). build() lays it all out again: pointers
+// into the strings move with the pool.
+class Grow {
+public:
+    // `d` is a file Bin::open accepted
+    Grow(const uint8_t* d, size_t n) {
+        uint32_t dsz = 0, nptr = 0, nlab = 0;
+        std::memcpy(&dsz, d + 4, 4), std::memcpy(&nptr, d + 8, 4), std::memcpy(&nlab, d + 12, 4);
+        head_.assign(d, d + kHeader);
+        data_.assign(d + kHeader, d + kHeader + dsz);
+        const size_t rel = kHeader + dsz, strings = rel + 8ull * nptr + 8ull * nlab;
+        pool_.assign(d + strings, d + n);
+        for (uint32_t i = 0; i < nptr; ++i) {
+            uint64_t p = 0, v = 0;
+            std::memcpy(&p, d + rel + 8ull * i, 8);
+            std::memcpy(&v, data_.data() + p, 8);
+            Val val;
+            if (v < dsz) val.kind = Val::Data, val.v = v;
+            else val.kind = Val::Pool, val.v = v + kHeader - strings;
+            put(p, val);
+        }
+        for (uint32_t i = 0; i < nlab; ++i) {
+            uint32_t at = 0, name = 0;
+            std::memcpy(&at, d + rel + 8ull * nptr + 8ull * i, 4), std::memcpy(&name, d + rel + 8ull * nptr + 8ull * i + 4, 4);
+            labels_.push_back({at, name});
+        }
+        for (size_t i = 0; i < pool_.size();) {
+            const size_t end = static_cast<size_t>(std::find(pool_.begin() + static_cast<std::ptrdiff_t>(i), pool_.end(), uint8_t(0)) -
+                                                   pool_.begin());
+            index_.emplace(std::string(reinterpret_cast<const char*>(pool_.data() + i), end - i), i);
+            i = end + 1;
+        }
+    }
+    std::vector<uint8_t>& data() { return data_; }
+    uint32_t u32(uint64_t at) const {
+        uint32_t v = 0;
+        std::memcpy(&v, data_.data() + at, 4);
+        return v;
+    }
+    void set_u32(uint64_t at, uint32_t v) { std::memcpy(data_.data() + at, &v, 4); }
+
+    void insert(uint64_t at, const std::vector<uint8_t>& raw) {
+        const uint64_t n = raw.size();
+        data_.insert(data_.begin() + static_cast<std::ptrdiff_t>(at), raw.begin(), raw.end());
+        auto mv = [&](uint64_t o) { return o >= at ? o + n : o; };
+        std::unordered_map<uint64_t, Val> vals;
+        for (uint64_t& p : order_) {
+            Val v = vals_.at(p);
+            if (v.kind == Val::Data) v.v = mv(v.v);
+            p = mv(p);
+            vals.emplace(p, std::move(v));
+        }
+        vals_ = std::move(vals);
+        for (auto& l : labels_) l.first = static_cast<uint32_t>(mv(l.first));
+        for (auto& l : new_labels_) l.first = mv(l.first);
+    }
+    void set_ptr(uint64_t at, uint64_t target) {
+        Val v;
+        v.kind = Val::Data, v.v = target;
+        put(at, v);
+    }
+    void set_ptr(uint64_t at, const std::string& text) { put(at, string_ref(text)); }
+    void copy_ptr(uint64_t at, uint64_t from) { put(at, vals_.at(from)); }
+    // copy_ptr for each (at, from), every source read before any is written
+    void copy_ptrs(const std::vector<std::pair<uint64_t, uint64_t>>& pairs) {
+        std::vector<Val> vals;
+        for (const auto& p : pairs) vals.push_back(vals_.at(p.second));
+        for (size_t i = 0; i < pairs.size(); ++i) put(pairs[i].first, vals[i]);
+    }
+    // the u64 at `at` is no longer a pointer (it leaves the pointer list; its bytes stay)
+    void clear_ptr(uint64_t at) {
+        if (vals_.erase(at)) order_.erase(std::find(order_.begin(), order_.end(), at));
+    }
+    bool is_ptr(uint64_t at) const { return vals_.count(at) != 0; }   // the u64 at `at` is a pointer now
+    void add_label(uint64_t at, const std::string& text) {
+        string_ref(text);
+        new_labels_.push_back({at, text});
+    }
+
+    std::vector<uint8_t> build() {
+        std::vector<uint8_t> pool = pool_;
+        std::unordered_map<std::string, size_t> new_at;
+        for (const std::string& t : new_strings_) {
+            new_at.emplace(t, pool.size());
+            pool.insert(pool.end(), t.begin(), t.end());
+            pool.push_back(0);
+        }
+        std::vector<std::pair<uint64_t, uint32_t>> labels;
+        for (const auto& l : labels_) labels.push_back({l.first, l.second});
+        for (const auto& l : new_labels_) {
+            const Val v = string_ref(l.second);
+            labels.push_back({l.first, static_cast<uint32_t>(v.kind == Val::Pool ? v.v : new_at.at(v.text))});
+        }
+        std::stable_sort(labels.begin(), labels.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+        const uint64_t dsz = data_.size(), strings = kHeader + dsz + 8ull * order_.size() + 8ull * labels.size();
+        std::vector<uint8_t> out(head_);
+        out.insert(out.end(), data_.begin(), data_.end());
+        for (uint64_t p : order_) {
+            const Val& v = vals_.at(p);
+            const uint64_t value = v.kind == Val::Data ? v.v : v.kind == Val::Pool ? strings - kHeader + v.v : strings - kHeader + new_at.at(v.text);
+            std::memcpy(out.data() + kHeader + p, &value, 8);
+        }
+        for (uint64_t p : order_) out.insert(out.end(), reinterpret_cast<const uint8_t*>(&p), reinterpret_cast<const uint8_t*>(&p) + 8);
+        for (const auto& l : labels) {
+            const uint32_t at = static_cast<uint32_t>(l.first);
+            out.insert(out.end(), reinterpret_cast<const uint8_t*>(&at), reinterpret_cast<const uint8_t*>(&at) + 4);
+            out.insert(out.end(), reinterpret_cast<const uint8_t*>(&l.second), reinterpret_cast<const uint8_t*>(&l.second) + 4);
+        }
+        out.insert(out.end(), pool.begin(), pool.end());
+        const uint32_t hdr[4] = {static_cast<uint32_t>(out.size()), static_cast<uint32_t>(dsz), static_cast<uint32_t>(order_.size()),
+                                 static_cast<uint32_t>(labels.size())};
+        std::memcpy(out.data(), hdr, sizeof hdr);
+        return out;
+    }
+
+private:
+    struct Val {
+        enum Kind { Data, Pool, New } kind = Data;
+        uint64_t v = 0;      // a data offset (Data) or an offset into the pool (Pool)
+        std::string text;    // New: a string appended to the pool
+    };
+    void put(uint64_t at, const Val& v) {
+        if (vals_.find(at) == vals_.end()) order_.push_back(at);
+        vals_[at] = v;
+    }
+    Val string_ref(const std::string& text) {
+        Val v;
+        const auto it = index_.find(text);
+        if (it != index_.end()) {
+            v.kind = Val::Pool, v.v = it->second;
+            return v;
+        }
+        if (std::find(new_strings_.begin(), new_strings_.end(), text) == new_strings_.end()) new_strings_.push_back(text);
+        v.kind = Val::New, v.text = text;
+        return v;
+    }
+    std::vector<uint8_t> head_, data_, pool_;
+    std::vector<uint64_t> order_;                          // pointer offsets, in pointer-list order
+    std::unordered_map<uint64_t, Val> vals_;
+    std::vector<std::pair<uint32_t, uint32_t>> labels_;    // the file's: (data offset, name offset in the pool)
+    std::vector<std::pair<uint64_t, std::string>> new_labels_;
+    std::unordered_map<std::string, size_t> index_;        // text -> its first occurrence in the pool
+    std::vector<std::string> new_strings_;
+};
+
+// ---- shared helpers (randomizer_bin.cpp) -----------------------------------------------------------------------------------------------
+std::string lower_nospace(const std::string& s);
+std::string trim(const std::string& s);
+uint64_t splitmix64(uint64_t& s);
+uint64_t fnv1a64(const std::vector<uint8_t>& d);
+// The file with these pointer fields pointing at strings, appended to its pool when new (Grow)
+std::vector<uint8_t> with_strings(const std::vector<uint8_t>& d, const std::vector<std::pair<uint64_t, std::string>>& fields);
+
+// ---- what one part calls in another --------------------------------------------------------------------------------------------------
+// randomizer.cpp: the unit swap and the second Eshmel
+KasumiLook draw_kasumi(uint64_t seed, bool hood);
+std::vector<std::vector<std::string>> kasumi_alternatives(const std::vector<std::vector<std::string>>& alts, const KasumiLook& look);
+bool match_person(const std::string& key);
+void edit_person(const NxModFile* file, void*);
+// randomizer_diadems.cpp
+using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn
+extern Draws g_diadems;   // drawn at install when randomize_diadems is on
+Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents);
+void log_diadems(uint64_t seed, const Draws& draws);
+std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& draws, size_t* changed);
+bool match_growth(const std::string& key);
+void edit_growth(const NxModFile* file, void*);
+bool match_skill(const std::string& key);
+void edit_skill(const NxModFile* file, void*);
+// randomizer_spells.cpp
+std::string spell_mode_name(int mode);
+std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed);
+std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+bool match_item(const std::string& key);
+void edit_item(const NxModFile* file, void*);
+bool match_dispos(const std::string& key);
+void edit_dispos(const NxModFile* file, void*);
+// randomizer_assets.cpp
+bool match_assets(const std::string& key);
+void edit_assets(const NxModFile* file, void*);
+// randomizer_rigs.cpp
+bool ends_with(const std::string& name, const std::string& end);
+bool match_eye_rig(const std::string& key);
+void edit_eye_rig(const NxModFile* file, void*);
+bool match_kasumi_rig(const std::string& key);
+bool match_kasumi_late(const std::string& key);
+void edit_kasumi_rig(const NxModFile* file, void*);
+// randomizer_quotes.cpp
+bool match_quotes(const std::string& key);
+void edit_quotes(const NxModFile* file, void*);
+
+}  // namespace nxrt::games::ObeliskChamber::randomizer

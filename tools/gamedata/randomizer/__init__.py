@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The randomizer in Python: the test oracle for runtime/games/ObeliskChamber/randomizer/ (each module names its runtime file), and the
+starting point for Fortuna. tools/gamedata/randomize_units.py runs its command line (cli.py).
+
+    common.py    the seeded generator and the checksum
+    units.py     the unit swap (Person.bin) and the second Eshmel's draw
+    diadems.py   Diadems: Person.bin, Growth.bin, Skill.bin
+    spells.py    spells: Growth.bin, Person.bin, Item.bin, the maps
+    assets.py    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
+    rigs.py      the portrait rigs: red eyes, the second Eshmel's rigs and their texture
+    quotes.py    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
+    cli.py       the command line
+    tests/       the tests (python -I tools/gamedata/test_randomize_units.py runs them all)
+    oracle/      the runtime's edits built on Linux and compared with this, byte for byte
+"""
+import os
+import sys
+
+# gamedata_bin, gamedata_edit and inspect_romfs live one folder up (tools/gamedata), as plain modules
+_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)

@@ -5,7 +5,7 @@
     python -I tools/gamedata/inspect_romfs.py find <romfs> Anatolia Troy    (which files contain these words)
     python -I tools/gamedata/inspect_romfs.py dump <file> [-o out.json]     (decode one file)
 
-Written for the unit randomizer (runtime/games/ObeliskChamber/ObeliskChamber_randomizer.cpp; randomize_units.py is its oracle), which
+Written for the unit randomizer (runtime/games/ObeliskChamber/randomizer/; tools/gamedata/randomizer/ is its oracle), which
 needs to know where the game keeps its characters and its map placements. Nothing here writes to the RomFS.
 
 Formats it understands, after taking off zstd (magic 28 B5 2F FD) when a file has it:

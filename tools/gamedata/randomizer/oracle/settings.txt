@@ -1,0 +1,15 @@
+1||off|on|off|off|off
+1||off|on|on|off|off
+777||off|off|off|shuffle|on
+777||off|off|off|full|off
+5||off|off|off|off|on
+5||off|off|on|off|off
+3||on|on|on|shuffle|on
+42||on|on|on|full|on
+88||on|on|off|shuffle|off
+6676896312784197342|Kou=Ksm|hood|on|on|shuffle|on
+777|Kai=Kasumi,Lin=Sol|on|on|on|full|off
+832958234852|Lin=Ksm|hood|on|off|full|on
+1|Lin=Kon|on|on|on|shuffle|off
+12345||off|off|on|full|on
+12014832595964741610||on|on|on|full|on

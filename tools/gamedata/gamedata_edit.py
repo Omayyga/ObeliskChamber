@@ -15,8 +15,8 @@ name offset into the strings) sorted by data offset, and the strings come last. 
                          order, the strings
 
 Pointers into the strings move with the pool, which starts later once the data, the pointer list or the labels grow. Nothing else in
-these files holds an offset, so nothing else needs fixing. The runtime does the same in ObeliskChamber_randomizer.cpp (Grow), step for
-step: both must give the same bytes.
+these files holds an offset, so nothing else needs fixing. The runtime does the same in runtime/games/ObeliskChamber/randomizer/
+randomizer_internal.h (Grow), step for step: both must give the same bytes.
 """
 import struct
 

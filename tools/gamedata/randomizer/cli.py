@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The randomizer's command line (tools/gamedata/randomize_units.py runs it): given the seed and settings the game logged, it prints
+the same randomizer lines and checksums as the runtime's log and writes the edited files.
+
+    python -I tools/gamedata/randomize_units.py <romfs> --seed 1234 [--force Anh=Tro,Lin=Kou] [-o Person.bin] [--show SC00_04 SC00_05]
+"""
+import argparse
+import hashlib
+import os
+import sys
+
+from .common import fnv1a64
+from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, kasumi_character, kasumi_line, make_mapping,
+                    mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
+from .diadems import apply_diadems, apply_growth_diadems, apply_skill_diadems, diadem_idents, diadem_lines, draw_diadems
+from .assets import apply_assets, assets_line, foot_line
+from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
+from .quotes import QUOTE_FILES, rewrite_speakers
+
+
+def diadems_main(a, person_data, look):
+    """--diadems: print the draw and what the three files get; write -o (Person.bin) when there is no unit swap, --o-growth and
+    --o-skill. Returns the edited Person.bin."""
+    draws = draw_diadems(a.seed, diadem_idents(look))
+    print("\n".join(diadem_lines(a.seed, draws)))
+    edited, n = apply_diadems(person_data, draws)
+    print("randomizer: Person.bin: Diadems on %d records (fnv1a64 %016x)" % (n, fnv1a64(edited)))
+    for name, fn, out in (("Growth", apply_growth_diadems, a.o_growth), ("Skill", apply_skill_diadems, a.o_skill)):
+        with open(os.path.join(a.romfs, "GameData", name + ".bin"), "rb") as fh:
+            d, what = fn(fh.read())
+        print("randomizer: %s.bin: %s (fnv1a64 %016x)" % (
+            name, "%d Diadem rows removed" % what if name == "Growth" else "%d display-only Diadems added" % len(what), fnv1a64(d)))
+        if name == "Growth":
+            a.growth_data = d           # the spells edit it further (spells_main writes --o-growth then)
+        if out and not (name == "Growth" and a.spells):
+            with open(out, "wb") as fh:
+                fh.write(d)
+    return edited
+
+
+def spells_main(a, person_data, look):
+    """--spells / --spell-uses: print what Growth.bin, Person.bin, Item.bin and the maps get (as the runtime logs it); write
+    --o-growth, --o-item and --o-dispos. Returns the edited Person.bin."""
+    from . import spells as rs
+    kasumi = look is not None
+    edited = person_data
+    if a.spells:
+        growth = getattr(a, "growth_data", None)
+        if growth is None:
+            with open(os.path.join(a.romfs, "GameData", "Growth.bin"), "rb") as fh:
+                growth = fh.read()
+        growth, lines = rs.apply_growth(growth, a.seed, a.spells, kasumi)
+        print("\n".join(lines))
+        if a.o_growth:
+            with open(a.o_growth, "wb") as fh:
+                fh.write(growth)
+        edited, lines = rs.apply_person(person_data, a.seed, kasumi)
+        print("\n".join(lines))
+        bosses = rs.boss_pids(person_data, kasumi)
+        root = os.path.join(a.romfs, "GameData", "Dispos")
+        for name in sorted(os.listdir(root)):
+            with open(os.path.join(root, name), "rb") as fh:
+                d = fh.read()
+            out, n = rs.apply_dispos(d, a.seed, bosses)
+            if not n:
+                continue
+            print(rs.dispos_line("Dispos/" + name, n, out))
+            if a.o_dispos:
+                os.makedirs(a.o_dispos, exist_ok=True)
+                with open(os.path.join(a.o_dispos, name), "wb") as fh:
+                    fh.write(out)
+    with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+        item, lines = rs.apply_item(fh.read(), a.seed, a.spells, a.spell_uses)
+    print("\n".join(lines))
+    if a.o_item:
+        with open(a.o_item, "wb") as fh:
+            fh.write(item)
+    return edited
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("romfs", help="the RomFS folder (with GameData/Person.bin)")
+    ap.add_argument("--seed", type=int, required=True, help="the [fefw] randomize_seed the game logged")
+    ap.add_argument("--force", default="", help="as [fefw] randomize_force, e.g. Anh=Tro,Lin=Kou")
+    ap.add_argument("--eshmel", choices=["off", "on", "hood"], default="off",
+                    help="as [fefw] randomize_eshmel: the second Eshmel in the pool (hood: always the easter egg)")
+    ap.add_argument("-o", help="write the edited Person.bin here")
+    ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
+    ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
+    ap.add_argument("--o-msg", help="write each language's Levelup.msbt and Die.msbt with the speakers rewritten here, as "
+                                    "<language>_<name>.msbt, uncompressed")
+    ap.add_argument("--o-rigs", help="write the portrait rigs with their eye slots renamed (EYE_RIGS) here, as <n>.skel, uncompressed")
+    ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
+                                       "900.skel, 900.spdb and the same for 901, uncompressed")
+    ap.add_argument("--diadems", action="store_true", help="as [fefw] randomize_diadems = on")
+    ap.add_argument("--no-units", action="store_true", help="as [fefw] randomize_units = off (with --diadems: the Diadems only)")
+    ap.add_argument("--o-skill", help="with --diadems: write the edited Skill.bin here")
+    ap.add_argument("--o-growth", help="with --diadems: write the edited Growth.bin here")
+    ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
+                                                                   "Full Rand.)")
+    ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
+    ap.add_argument("--o-item", help="with --spells or --spell-uses: write the edited Item.bin here")
+    ap.add_argument("--o-dispos", help="with --spells: write each edited Dispos/*.bin here")
+    ap.add_argument("-v", action="store_true", help="list every record changed")
+    a = ap.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
+    with open(os.path.join(a.romfs, "GameData", "Person.bin"), "rb") as fh:
+        data = fh.read()
+    person = Person(data)
+    if a.no_units:
+        edited = data
+        if a.diadems:
+            edited = diadems_main(a, edited, None)
+        if a.spells or a.spell_uses:
+            edited = spells_main(a, edited, None)
+        if a.o:
+            with open(a.o, "wb") as fh:
+                fh.write(edited)
+        return 0
+    force, warn = parse_force(a.force)
+    look = draw_kasumi(a.seed, a.eshmel == "hood") if a.eshmel != "off" else None
+    mapping, warn2 = make_mapping(person, a.seed, POOL, force, kasumi_character(look) if look else None)
+    for w in warn + warn2:
+        print("warning: " + w, file=sys.stderr)
+    edited, changed, skipped = apply(data, mapping)
+    print("\n".join(mapping_lines(a.seed, mapping)))
+    if look:
+        print(kasumi_line(look))
+    print(summary_line(changed, skipped, edited))
+    if a.v:
+        for key, what in changed:
+            print("  %s: %s" % (key, ", ".join(what)))
+        for key in skipped:
+            print("  %s: left as it is (no model of its own)" % key)
+    if a.show:
+        show_placements(a.romfs, a.show, person, edited)
+    if a.diadems:
+        edited = diadems_main(a, edited, look)
+    if a.spells or a.spell_uses:
+        edited = spells_main(a, edited, look)
+    assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
+    if os.path.exists(assets):
+        with open(assets, "rb") as fh:
+            vanilla_assets = fh.read()
+        edited_assets, changes = apply_assets(vanilla_assets, swaps=asset_swaps(mapping), kasumi=look)
+        print(foot_line(changes))
+        print(assets_line(changes, edited_assets))
+        if a.o_assets:
+            with open(a.o_assets, "wb") as fh:
+                fh.write(edited_assets)
+    renames = speaker_renames(mapping)
+    msg_dir = os.path.join(a.romfs, "Msg")
+    for lang in sorted(os.listdir(msg_dir)) if os.path.isdir(msg_dir) else []:
+        for name in QUOTE_FILES:
+            path = os.path.join(msg_dir, lang, name + ".msbt.zst")
+            if not os.path.exists(path):
+                continue
+            import inspect_romfs
+            with open(path, "rb") as fh:
+                msbt = inspect_romfs.unzstd(fh.read())
+            edited_msbt, n_lines = rewrite_speakers(msbt, renames)
+            print("randomizer: Msg/%s/%s.msbt.zst: %d quote lines name the unit that wears their look" % (lang, name, n_lines))
+            if a.o_msg:
+                os.makedirs(a.o_msg, exist_ok=True)
+                with open(os.path.join(a.o_msg, "%s_%s.msbt" % (lang, name)), "wb") as fh:
+                    fh.write(edited_msbt)
+    if look and os.path.exists(assets):
+        import inspect_romfs
+        colours = kasumi_colours(vanilla_assets, look)
+        src = look.rig()
+        rig = {}
+        for kind in RIG_FILES:
+            with open(os.path.join(a.romfs, "UI", "Face", src, src + "." + kind), "rb") as fh:
+                rig[kind] = inspect_romfs.unzstd(fh.read()) if kind.endswith(".zst") else fh.read()
+        for dst, uw in ((KASUMI_FACE, False), (KASUMI_FACE_UW, True)):
+            for kind in RIG_FILES:
+                # the Underworld rig: her colours in the texture, the tinted slots white, the clip end markers collapsed
+                if uw and kind == "skel.zst":
+                    edited_file, note = kasumi_rig_file(kind, rig[kind], src, [WHITE] * 3, dst, True)
+                else:
+                    edited_file, note = kasumi_rig_file(kind, rig[kind], src, colours, dst, False,
+                                                        (rig["atlas.zst"], rig["skel.zst"], ("default", look.face_skin()))
+                                                        if uw and kind == "bntx.zst" else None)
+                print("randomizer: UI/Face/%s/%s.%s: from %s: %s" % (dst, dst, kind, src, note))
+                if a.o_kasumi and edited_file is not None:
+                    os.makedirs(a.o_kasumi, exist_ok=True)
+                    with open(os.path.join(a.o_kasumi, dst + "." + kind.replace(".zst", "")), "wb") as fh:
+                        fh.write(edited_file)
+    for n in EYE_RIGS:
+        path = os.path.join(a.romfs, "UI", "Face", n, n + ".skel.zst")
+        if not os.path.exists(path):
+            continue
+        import inspect_romfs
+        with open(path, "rb") as fh:
+            skel = inspect_romfs.unzstd(fh.read())
+        edited_skel, renames = rename_eye_slots(skel)
+        print("randomizer: UI/Face/%s/%s.skel.zst: %s" % (n, n, ", ".join("%s -> %s" % x for x in renames) or "left as it is"))
+        if a.o_rigs:
+            os.makedirs(a.o_rigs, exist_ok=True)
+            with open(os.path.join(a.o_rigs, n + ".skel"), "wb") as fh:
+                fh.write(edited_skel)
+    if a.o:
+        with open(a.o, "wb") as fh:
+            fh.write(edited)
+        print("wrote %s (sha256 %s)" % (a.o, hashlib.sha256(edited).hexdigest()))
+
+
+if __name__ == "__main__":
+    main()
