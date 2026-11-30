@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The randomizer's runtime edits, run on a RomFS dump the way the RomFS image build runs them (services/fs_romfs.cpp): the copies
 // first, then every matching file in path order, the late edits' files last. Usage:
-//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses>
+//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes>]
 // Every file an edit replaced is written to <outdir>/<its path>; the log goes to stdout.
 #include <algorithm>
 #include <cctype>
@@ -40,13 +40,14 @@ std::vector<uint8_t> read(const fs::path& p) {
 
 int main(int argc, char** argv) {
     if (argc < 10) {
-        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses>\n");
+        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes>]\n");
         return 2;
     }
     const fs::path romfs = argv[1], outdir = argv[5];
     auto& c = nxrt::cfg();
     c["randomize_seed"] = argv[2], c["randomize_force"] = argv[3], c["randomize_eshmel"] = argv[4];
     c["randomize_units"] = argv[6], c["randomize_diadems"] = argv[7], c["randomize_spells"] = argv[8], c["randomize_spell_uses"] = argv[9];
+    c["randomize_classes"] = argc > 10 ? argv[10] : "off";
     nxrt::games::ObeliskChamber::randomizer_install();
     const auto& edits = nxrt::services::modapi::edits();
     // the image's files (path -> source on disk): the folders the randomizer edits, then the copies

@@ -227,8 +227,10 @@ def _learn_table(b):
     return at, t
 
 
-def apply_growth(data, seed, mode, kasumi=False):
-    """Growth.bin with every spell list drawn again and the new lists (NEW_LIST_IDENTS) added. Returns (bytes, log lines)."""
+def apply_growth(data, seed, mode, kasumi=False, new_only=False):
+    """Growth.bin with every spell list drawn again and the new lists (NEW_LIST_IDENTS) added; new_only (the classes, with
+    randomize_spells off: a magic class must have spells to attack with): only the new lists, drawn as "shuffle". Returns (bytes, log
+    lines)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     at, t = _learn_table(b)
     if t is None:
@@ -236,7 +238,7 @@ def apply_growth(data, seed, mode, kasumi=False):
     f = {n: t.field(n).off for n in (F_LEVEL, F_KIND, F_RANK, F_SKILL)}
     e = gamedata_edit.Editor(bytes(data))
     lines, redrawn, spells_n = [], 0, 0
-    for name, recs in t.groups:
+    for name, recs in [] if new_only else t.groups:
         slots, rows = [], []
         for r in recs:
             s = spell_by_sid(b.string(r + f[F_SKILL]))
@@ -304,7 +306,7 @@ def apply_growth(data, seed, mode, kasumi=False):
             lines.append(_spell_line("%s: %s" % (name, _short(slots, new))))
     out = e.build() if (redrawn or idents) else bytes(data)
     head = "randomizer: spells: seed %d, %s: %d lists drawn again (%d spells), %d new lists" % (
-        seed, mode, redrawn, spells_n, len(idents))
+        seed, "new lists for the classes" if new_only else mode, redrawn, spells_n, len(idents))
     return out, [head] + lines + ["randomizer: Growth.bin: spells (fnv1a64 %016x)" % fnv1a64(out)]
 
 
@@ -359,9 +361,10 @@ def main_lists(b, t, idents):
     return out
 
 
-def apply_person(data, seed, kasumi=False):
+def apply_person(data, seed, kasumi=False, new_only=False):
     """Person.bin: the new lists on their characters' records (and a character's main list on a record of it that teaches no spell),
-    forced and excluded magic drawn again. Returns (bytes, log lines)."""
+    forced and excluded magic drawn again; new_only (see apply_growth): the new lists on their characters' records only. Returns
+    (bytes, log lines)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table("個人")
     f_ident, f_lists = t.field(F_IDENT).off, t.field(F_LISTS).off
@@ -374,7 +377,7 @@ def apply_person(data, seed, kasumi=False):
     arrays, appended, forced, excluded = [], 0, 0, 0
     for rec in t.records():
         ident = b.string(rec + f_ident)
-        if ident not in idents:
+        if ident not in idents or (new_only and ident not in new_idents):
             continue
         pid = b.key(rec)
         lists = _array(b, rec + f_lists)
@@ -382,7 +385,7 @@ def apply_person(data, seed, kasumi=False):
         if ident not in NO_FILL_IDENTS and ident in main and (ident in new_idents or not own) and main[ident] not in lists:
             arrays.append((rec + f_lists, lists + [main[ident]]))
             appended += 1
-        for fld, key, allow in ((f_force, "強制魔法|", False), (f_excl, "除外魔法|", True)):
+        for fld, key, allow in () if new_only else ((f_force, "強制魔法|", False), (f_excl, "除外魔法|", True)):
             items = _array(b, rec + fld)
             if not any(spell_by_iid(i) for i in items):
                 continue

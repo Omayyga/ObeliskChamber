@@ -255,9 +255,10 @@ bool growth_diadems(const NxModFile* file, std::vector<uint8_t>* out_p) {
 void edit_growth(const NxModFile* file, void*) {
     std::vector<uint8_t> out(file->data, file->data + file->size);
     bool changed = g_set.diadems && growth_diadems(file, &out);
-    if (g_set.spells) {
+    if (g_set.spells || g_set.classes) {
+        // with randomize_classes and no randomize_spells: the new lists only (a magic class must have spells to attack with)
         bool spells = false;
-        out = apply_growth_spells(out, g_set.seed, g_set.spells, g_set.eshmel != 0, &spells);
+        out = apply_growth_spells(out, g_set.seed, g_set.spells ? g_set.spells : 1, g_set.eshmel != 0, &spells, !g_set.spells);
         changed = changed || spells;
     }
     if (changed) file->replace(file, out.data(), out.size());

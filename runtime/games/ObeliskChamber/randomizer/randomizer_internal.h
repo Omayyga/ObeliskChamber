@@ -139,6 +139,7 @@ struct Settings {
     bool diadems = false;   // randomize_diadems
     int spells = 0;         // randomize_spells: 0 off, 1 shuffle, 2 full (Full Rand.)
     bool spell_uses = false;   // randomize_spell_uses
+    bool classes = false;      // randomize_classes
 };
 
 // ---- the state one file's edit leaves for another's (defined in randomizer.cpp) ------------------------------------------------------
@@ -230,6 +231,33 @@ struct Table {
 bool find_table(const Bin& b, const char* name, Table* t);
 // A field's offset in the record, when the schema has it with this size
 bool find_field(const Bin& b, const Table& t, const char* name, uint32_t size, uint32_t* off);
+// A field's offset by name and type ("u8", "s8": Job.bin and Person.bin name a rank and an aptitude the same)
+bool find_typed_field(const Bin& b, const Table& t, const char* name, const char* type, uint32_t* off);
+
+// A table of groups (depth 2) found by its label: its object, its schema and its groups (name, first row, rows)
+struct GroupTable : Table {
+    struct Group {
+        std::string name;
+        uint64_t child = 0;
+        uint32_t n = 0;
+        bool has_child = false;
+    };
+    uint32_t depth = 0;
+    std::vector<Group> groups;
+    std::vector<uint64_t> records() const {
+        std::vector<uint64_t> out;
+        for (const Group& g : groups)
+            for (uint32_t i = 0; g.has_child && i < g.n; ++i) out.push_back(g.child + uint64_t(rec_size) * i);
+        return out;
+    }
+};
+// gamedata_bin.py tables(): a table of depth 1 or 2 by its label (randomizer_spells.cpp)
+bool find_any_table(const Bin& b, const char* name, GroupTable* t);
+
+// Tables and fields more than one part reads (UTF-8)
+constexpr const char* kTableItem = "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // アイテム
+constexpr const char* kTablePlace = "\xe9\x85\x8d\xe7\xbd\xae";                          // 配置 (a map's placements)
+const char* const kFieldCarry[] = {"\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x91", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x92", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x93", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x94", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x95"};   // アイテム１ アイテム２ アイテム３ アイテム４ アイテム５
 
 struct PersonTable : Table {
     uint32_t f_name = 0, f_ident = 0, f_gender = 0, f_reuse = 0, f_aid = 0;
@@ -411,12 +439,27 @@ bool match_skill(const std::string& key);
 void edit_skill(const NxModFile* file, void*);
 // randomizer_spells.cpp
 std::string spell_mode_name(int mode);
-std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed);
-std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+// new_only (the classes, with randomize_spells off): only the new lists, drawn as shuffle, on their characters' records
+std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed,
+                                         bool new_only = false);
+std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed, bool new_only = false);
 bool match_item(const std::string& key);
 void edit_item(const NxModFile* file, void*);
 bool match_dispos(const std::string& key);
 void edit_dispos(const NxModFile* file, void*);
+uint64_t fnv1a64_str(const std::string& s);
+bool ends_with_str(const std::string& s, const std::string& end);
+// A data[] field's strings ("" for a null element)
+std::vector<std::string> str_array(const Bin& b, uint64_t at);
+// randomizer/spells.py write_arrays(): each (field, strings) points at a new data[] array at the end of the data, `end`
+void write_arrays(Grow& e, uint64_t end, const std::vector<std::pair<uint64_t, std::vector<std::string>>>& arrays);
+// randomizer_classes.cpp
+bool match_job(const std::string& key);
+void edit_job(const NxModFile* file, void*);
+void read_class_weapons(const uint8_t* d, size_t n);   // edit_item hands it Item.bin as it loads
+std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+extern bool g_class_records_known;
+std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3]);
 // randomizer_assets.cpp
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);

@@ -25,6 +25,7 @@
 //   randomizer_bin.cpp       reading and growing a GameData container; the shared helpers
 //   randomizer_diadems.cpp   Diadems: Person.bin, Growth.bin, Skill.bin ([fefw] randomize_diadems)
 //   randomizer_spells.cpp    spells: Growth.bin, Person.bin, Item.bin, the maps ([fefw] randomize_spells, randomize_spell_uses)
+//   randomizer_classes.cpp   classes, boons and banes, starting and boss weapons: Job.bin, Person.bin, the maps ([fefw] randomize_classes)
 //   randomizer_assets.cpp    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
 //   randomizer_quotes.cpp    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
@@ -251,6 +252,14 @@ void edit_person(const NxModFile* file, void*) {
         out = apply_person_spells(out, g_set.seed, g_set.eshmel != 0, &spells);
         changed += spells;
     }
+    if (g_set.classes) {
+        bool c = false;
+        // a magic class must have spells to attack with: with randomize_spells off, the characters with no list get one
+        if (!g_set.spells) out = apply_person_spells(out, g_set.seed, g_set.eshmel != 0, &c, true);
+        changed += c;
+        out = apply_person_classes(out, g_set.seed, g_set.eshmel != 0, &c);
+        changed += c;
+    }
     if (changed) file->replace(file, out.data(), out.size());
 }
 
@@ -338,7 +347,8 @@ void randomizer_install() {
     else if (!(spells.empty() || spells == "off" || spells == "false" || spells == "0" || spells == "no"))
         NXLOG_W(kTag, "randomizer: randomize_spells = \"%s\" is not off, shuffle or full: off", spells.c_str());
     g_set.spell_uses = config_get_bool("fefw", "randomize_spell_uses", false);
-    if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses) return;
+    g_set.classes = config_get_bool("fefw", "randomize_classes", false);
+    if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes) return;
     const std::string seed = trim(config_get_str("fefw", "randomize_seed", "0"));
     char* end = nullptr;
     g_set.seed = std::strtoull(seed.c_str(), &end, 10);
@@ -372,18 +382,24 @@ void randomizer_install() {
         if (!services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill, nullptr))
             NXLOG_W(kTag, "randomizer: too late to edit Skill.bin for the Diadems");
     }
-    if ((g_set.diadems || g_set.spells) && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth, nullptr))
+    if ((g_set.diadems || g_set.spells || g_set.classes) &&
+        !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin");
-    if ((g_set.spells || g_set.spell_uses) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
+    // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
+    if ((g_set.spells || g_set.spell_uses || g_set.classes) &&
+        !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
+    if (g_set.classes && !services::modapi::add_runtime_edit("randomizer", &match_job, &edit_job, nullptr))
+        NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
     // the bosses' map inventories: after Person.bin, which names the bosses (a late edit)
-    if (g_set.spells && !services::modapi::add_runtime_edit("randomizer", &match_dispos, &edit_dispos, nullptr, true))
-        NXLOG_W(kTag, "randomizer: too late to edit the maps' bosses' spells");
+    if ((g_set.spells || g_set.classes) && !services::modapi::add_runtime_edit("randomizer", &match_dispos, &edit_dispos, nullptr, true))
+        NXLOG_W(kTag, "randomizer: too late to edit the maps' bosses");
     const std::string extras = std::string(g_set.diadems ? ", Diadems" : "") +
                                (g_set.spells ? ", spells (" + spell_mode_name(g_set.spells) + ")" : "") +
-                               (g_set.spell_uses ? ", spell cast limits" : "");
+                               (g_set.spell_uses ? ", spell cast limits" : "") + (g_set.classes ? ", classes" : "");
     if (!g_set.on) {
-        const bool ok = (!g_set.diadems && !g_set.spells) || services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr);
+        const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes) ||
+                        services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr);
         NXLOG_I(kTag, "randomizer: units off, seed %" PRIu64 "%s%s", g_set.seed, extras.c_str(),
                 ok ? " (the GameData files are edited as they load)" : ": too late to edit the files, applies at the next start");
         return;

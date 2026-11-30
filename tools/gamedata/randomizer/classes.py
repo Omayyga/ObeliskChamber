@@ -1,0 +1,532 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Class randomization, in Python: the test oracle for runtime/games/ObeliskChamber/randomizer/randomizer_classes.cpp ([fefw]
+randomize_classes). The command line runs it (--classes).
+
+How classes work. Job.bin (table 兵種) holds every class: its tier (ランク 1 Beginner, 2 Intermediate, 3 Advanced, 4 Master, 5 Divine;
+0 for Commoner/Noble/God, JID_無職, and for monsters, mounts and dragons), its lower class (下級職: one each, so the classes form a
+tree), its higher class (上級職), its dismounted twin (下馬先, a class of the same tier and name), the sex it is locked to (性別 2:
+female only), its default mount (乗り物), its own weapons (専用装備: the Elephant Rider's), per type (TYPES) an aptitude (s8, +N where
+the class is strong) and the least rank a unit needs (u8: 1 E, 3 D, 5 C, 7 B, 9 A, 11 S), and the characters it bans (CC禁止キャラ).
+Person.bin (table 個人) gives each record its class (兵種), the classes the game's auto-levelling may give it (前期デフォルト兵種 /
+後期デフォルト兵種), its starting items (初期アイテム), per type a starting rank (u8) and a boon (s8 +1) or bane (-1), and the types
+the auto-levelling trains (自動成長適用技能, one bit per type). Maps (Dispos/*.bin, 配置) give each placement up to five items
+(アイテム１-５), each with a drop mark (落下１-５), and sometimes a mount (乗り物).
+
+What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
+  - each character (CLASS_IDENTS: the pool, Eshmel, Kumos's slot while the second Eshmel is in) gets one draw, with a generator of
+    its own (the seed, CLASS_SALT and "class|<identifier>"), carried through all its records:
+      1. its boons and banes: a count of each (BOON_COUNTS, BANE_COUNTS: about vanilla's odds), the types drawn from BOON_TYPES;
+      2. its class line: a Master class (or the Elephant Rider, whose line has no Master), weighted by how its strong types match the
+         boons (weight()), then down the tree one tier at a time (a class's lower class, or a class whose higher class it is),
+         weighted the same way, and a Divine class above the Master (or above the Advanced class: the Apsara is above the Dancer;
+         "above" by either link, as below), any Divine class when none is. A class locked to women only for a woman's look (the sex of the look the slot wears; Eshmel's
+         record says "the player's choice", 3, and never gets one); when that leaves a tier empty, a class of the same family (系統).
+  - every record of the character with a class: the class of its tier on the line (Commoner/Noble/God: the Beginner one; a
+    dismounted twin: the new class's twin); the boons and banes; each starting rank raised to the new class's least; the
+    auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay.
+  - starting items: each weapon becomes a random weapon the unit can wield (any type its class uses and it has a rank in, a boon type
+    twice as likely, any weapon whose ranks it meets); a signature weapon (SIGNATURE_FLAGS, or one that needs a skill: Answerer)
+    stays, and the unit gets a weapon it can wield when it cannot wield that one. The base record (the recruit) gets a weapon when it
+    had none and its class uses one. The Elephant Rider gets its own weapons (専用装備).
+  - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
+    for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
+    A placement's own mount goes when the new class rides another kind (or none).
+  - Job.bin: no class bans anyone (Orhel and Goliath could not ride, owner: "part of the fun").
+  - Growth.bin and Person.bin: with randomize_spells off, the characters with no spell list get one (spells.py, new lists only), so
+    a magic class can always attack.
+None of it depends on the unit swap, the Diadems or the spells (generators of their own), but the sex comes from the look the slot
+wears: the unit swap's edit of Person.bin comes first.
+"""
+import gamedata_bin
+import gamedata_edit
+
+from .common import SplitMix64, fnv1a64
+from .units import KASUMI_SLOT, POOL
+from .spells import write_arrays, _array
+
+# The types, in the files' order: Job.bin's names (aptitude s8 and least rank u8) and Person.bin's (its rank u8 says 騎馬)
+TYPES = ["剣", "槍", "斧", "弓", "格闘", "黒魔", "白魔", "特殊", "歩兵", "騎兵", "重装", "飛行", "指揮"]
+PERSON_RANKS = ["剣", "槍", "斧", "弓", "格闘", "黒魔", "白魔", "特殊", "歩兵", "騎馬", "重装", "飛行", "指揮"]
+TYPE_NAMES = ["Sword", "Lance", "Axe", "Bow", "Gauntlets", "Black", "White", "Special", "Infantry", "Cavalry", "Armor", "Flying",
+              "Command"]
+SPECIAL = 7
+BOON_TYPES = [i for i in range(len(TYPES)) if i != SPECIAL]   # vanilla gives no boon or bane in 特殊
+WEAPON_KINDS = 5                                             # Item.bin 種類 0-4: sword, lance, axe, bow, gauntlets (= TYPES 0-4)
+# (count, weight): about the vanilla characters' odds (boons mostly 2-4, banes mostly 0-1)
+BOON_COUNTS = [(1, 10), (2, 25), (3, 45), (4, 15), (5, 4), (6, 1)]
+BANE_COUNTS = [(0, 50), (1, 30), (2, 15), (3, 5)]
+WEIGHT_BASE, WEIGHT_MATCH = 1, 2          # weight(): 1 + 2 x (boons' aptitude) - 2 x (banes' aptitude), at least 1
+BOON_WEAPON_WEIGHT = 2                    # a weapon type the unit has a boon in is this much more likely
+COMMONER = "JID_無職"
+ELEPHANT = "JID_戦象兵"                    # the Elephant Rider: an Advanced class with no Master, a line of its own
+DISMOUNT_SUFFIX = "下馬"
+FEMALE = 2
+MASTER, DIVINE = 4, 5
+# Item.bin フラグ bits: 0x4 demo and monster weapons, 0x100 a story's copy, 0x4000 a lord's own weapon; 0x400 a unique weapon
+NOT_DRAWN_FLAGS = 0x4 | 0x100 | 0x4000
+SIGNATURE_FLAGS = 0x400 | 0x4000
+DROP_ODDS = 20                            # an enemy with no droppable weapon drops its weapon 1 time in 20 (owner: 5%)
+PLAYER_ARMY = 0
+ESHMEL = "Ism"
+CLASS_SALT = 0x434C4153534553             # "CLASSES"
+CLASS_NAMES = dict([
+    ("無職", "Commoner"), ("闘士", "Gladiator"), ("兵士", "Soldier"), ("猟兵", "Hunter"), ("呪い師", "Diviner"), ("飛駝兵", "Ornius Rider"),
+    ("剣士", "Myrmidon"), ("アーチャー", "Archer"), ("ローグ", "Rogue"), ("重装歩兵", "Armored Knight"), ("ブリガンド", "Brigand"),
+    ("セスタス", "Pugilist"), ("シャーマン", "Shaman"), ("プリースト", "Priest"), ("騎甲駝兵", "Armored Ornius Rider"),
+    ("軽騎兵", "Light Cavalry"), ("天翼兵", "Wing Soldier"), ("戦車兵", "Charioteer"), ("シドー", "Shido"), ("スナイパー", "Sniper"),
+    ("フォレストナイト", "Forest Knight"), ("レンジャー", "Ranger"), ("踊り子", "Dancer"), ("ガーディアン", "Guardian"),
+    ("ヘヴィアーマー", "Dreadnought"), ("ウォーリアー", "Warrior"), ("鍛冶師", "Blacksmith"), ("ウァテス", "Ovate"), ("ビショップ", "Bishop"),
+    ("バーディンガー", "Bardinger"), ("カタフラクト", "Cataphract"), ("トルバドール", "Troubadour"), ("カラドリオス", "Caladrius"),
+    ("ドラグーン", "Dragoon"), ("戦象兵", "Elephant Rider"), ("ソードマスター", "Swordmaster"), ("マスターアーチ", "Bow Adept"),
+    ("ホーリーランサー", "Sentinel"), ("ハイエピタフ", "High Savant"), ("ボウナイト", "Bow Knight"), ("シャドーシーカー", "Shadow Seeker"),
+    ("トリックスター", "Trickster"), ("バトルマスター", "Battlemaster"), ("フォートレス", "Castle Knight"), ("バトルモンク", "War Monk"),
+    ("ドルイド", "Druid"), ("ワイズマン", "Wiseman"), ("覚者", "Awakened"), ("オリハルディア", "Orichaldia"),
+    ("グレートナイト", "Great Knight"), ("セーレ", "Seere"), ("ヴァルキュリウム", "Valkyrium"), ("バイヴ・カハ", "Badhbh Cath"),
+    ("聖天翼兵", "Celestial Trooper"), ("ドラゴンマスター", "Bau Lord"), ("ザ・ブレイド", "The Blade"), ("ザ・カラミティ", "The Calamity"),
+    ("ザ・トライデント", "The Trident"), ("ジ・アプサラス", "The Apsara"), ("ジ・エターナル", "The Eternal"),
+    ("ザ・ゴッドハンド", "The Godhand"), ("ジ・アヴァタール", "The Avatar"), ("ザ・キャバリアー", "The Cavalier"),
+])
+
+T_JOB, T_RIDE, T_PERSON, T_ITEM, T_PLACE = "兵種", "乗り物", "個人", "アイテム", "配置"
+F_IDENT, F_GENDER, F_AID, F_REUSE = "識別子", "性別", "アセットフラグ", "アセット流用"
+F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS = "兵種", "前期デフォルト兵種", "後期デフォルト兵種", "初期アイテム", "自動成長適用技能"
+F_PERSON, F_ARMY, F_MOUNT = "個人", "軍", "乗り物"
+F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
+F_DROP = ["落下１", "落下２", "落下３", "落下４", "落下５"]
+H = gamedata_bin.HEADER
+
+
+def rng_for(seed, key):
+    """The generator of one draw: the seed, CLASS_SALT and the draw's key ("class|Kai", "items|PID_カイ", "carry|...")."""
+    return SplitMix64(seed ^ CLASS_SALT ^ fnv1a64(key.encode()))
+
+
+def typed_field(t, name, typ):
+    """A field by name and type (Job.bin and Person.bin name an aptitude and a rank the same)."""
+    return next(f for f in t.fields if f.name == name and f.type == typ)
+
+
+def class_name(key):
+    return CLASS_NAMES.get(key[4:] if key and key.startswith("JID_") else key, key)
+
+
+# ---- Job.bin -------------------------------------------------------------------------------------------------------------------------
+class Job:
+    __slots__ = ("key", "rec", "tier", "sex", "lower", "upper", "twin", "mount", "family", "apt", "least", "own")
+
+
+class Jobs:
+    """Job.bin's classes (file order) and mounts: what every draw reads."""
+
+    def __init__(self, data):
+        b = gamedata_bin.GameDataBin(bytes(data))
+        t = b.table(T_JOB)
+        by_rec = {r: b.key(r) for r in t.records()}
+        f = {n: t.field(n).off for n in ("ランク", "性別", "下級職", "上級職", "下馬先", "乗り物", "系統", "専用装備")}
+        apt = [typed_field(t, n, "s8").off for n in TYPES]
+        least = [typed_field(t, n, "u8").off for n in TYPES]
+        self.list, self.by_key = [], {}
+        for r in t.records():
+            j = Job()
+            j.key, j.rec = b.key(r), r
+            j.tier, j.sex, j.family = b.d[H + r + f["ランク"]], b.d[H + r + f["性別"]], b.d[H + r + f["系統"]]
+            j.lower, j.upper, j.twin = (by_rec.get(b.ptr(r + f[n])) for n in ("下級職", "上級職", "下馬先"))
+            j.mount = b.string(r + f["乗り物"])
+            j.apt = [b.d[H + r + o] - 256 if b.d[H + r + o] > 127 else b.d[H + r + o] for o in apt]
+            j.least = [b.d[H + r + o] for o in least]
+            j.own = [x for x in _array(b, r + f["専用装備"]) if x]
+            self.list.append(j)
+            self.by_key[j.key] = j
+        rt = b.table(T_RIDE)
+        fk = rt.field("種類").off
+        self.ride_kind = {b.key(r): b.d[H + r + fk] for r in rt.records()}
+        self.own_weapons = {k for j in self.list for k in j.own}
+
+    def drawable(self, k):
+        j = self.by_key.get(k)
+        return j is not None and 1 <= j.tier <= DIVINE and not j.key.endswith(DISMOUNT_SUFFIX)
+
+    def tier_of(self, k):
+        """The tier a record's class stands for: 0 for Commoner/Noble/God, its own for a drawable class or a dismounted twin, None
+        for anything else (no class, monsters, dragons)."""
+        if k == COMMONER:
+            return 0
+        j = self.by_key.get(k)
+        if j is None or not 1 <= j.tier <= DIVINE:
+            return None
+        return j.tier
+
+    def mount_kind(self, k):
+        """The kind of mount a class rides (乗り物 種類), None when it rides none."""
+        j = self.by_key.get(k)
+        return self.ride_kind.get(j.mount) if j is not None and j.mount else None
+
+
+def apply_job(data):
+    """Job.bin with every class-change ban (CC禁止キャラ) lifted. Returns (bytes, log lines)."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = b.table(T_JOB)
+    fb = t.field("CC禁止キャラ").off
+    e = gamedata_edit.Editor(bytes(data))
+    lifted = 0
+    for r in t.records():
+        at = r + fb
+        if not b.u32(at) & 0xFFFF:
+            continue
+        e.u32(at, b.u32(at) & 0xFFFF0000)           # count 0, the element size kept (as a vanilla empty array)
+        e.data[at + 8:at + 16] = bytes(8)
+        e.clear_ptr(at + 8)
+        lifted += 1
+    out = e.build() if lifted else bytes(data)
+    return out, ["randomizer: Job.bin: class-change bans lifted on %d classes (fnv1a64 %016x)" % (lifted, fnv1a64(out))]
+
+
+# ---- Item.bin ------------------------------------------------------------------------------------------------------------------------
+class Weapon:
+    __slots__ = ("key", "kind", "need", "flags", "skill")
+
+    def drawn(self):
+        return self.kind < WEAPON_KINDS and not self.skill and not self.flags & NOT_DRAWN_FLAGS
+
+    def signature(self):
+        return bool(self.skill or self.flags & SIGNATURE_FLAGS)
+
+    def wieldable(self, ranks):
+        return all(ranks[i] >= n for i, n in enumerate(self.need) if n)
+
+
+class Weapons:
+    """Item.bin's weapons (種類 0-4 and 7, 用途 1: a unit's attacks), file order."""
+
+    def __init__(self, data):
+        b = gamedata_bin.GameDataBin(bytes(data))
+        t = b.table(T_ITEM)
+        fk, fu, ff, fs = (t.field(n).off for n in ("種類", "用途", "フラグ", "必要スキル"))
+        need = [t.field(n).off for n in TYPES[:8]]
+        self.list, self.by_key = [], {}
+        for r in t.records():
+            kind, use = b.d[H + r + fk], b.d[H + r + fu]
+            if use != 1 or not (kind < WEAPON_KINDS or kind == 7):
+                continue
+            w = Weapon()
+            w.key, w.kind = b.key(r), kind
+            w.need = [b.d[H + r + o] for o in need] + [0] * (len(TYPES) - 8)
+            w.flags = b.u32(r + ff)
+            w.skill = bool(b.u32(r + fs) & 0xFFFF)
+            self.list.append(w)
+            self.by_key[w.key] = w
+        self.pool = {k: [w for w in self.list if w.drawn() and w.kind == k] for k in range(WEAPON_KINDS)}
+
+
+# ---- the draw ------------------------------------------------------------------------------------------------------------------------
+class Draw:
+    """A character's draw: boons and banes (type indices, in draw order) and the class line {tier: class key}."""
+
+    def __init__(self, boons, banes, line):
+        self.boons, self.banes, self.line = boons, banes, line
+
+    def reclass(self, jobs, old):
+        """A record's new class: the line's of its tier (Commoner/Noble/God: the Beginner one; a dismounted twin: the new class's
+        twin, or the class itself when it has none)."""
+        new = self.line[max(jobs.tier_of(old), 1)]
+        if old.endswith(DISMOUNT_SUFFIX):
+            new = jobs.by_key[new].twin or new
+        return new
+
+    def aptitude(self, i):
+        return 1 if i in self.boons else -1 if i in self.banes else 0
+
+    def focus(self, jobs):
+        """The types the auto-levelling trains: every type a class of the line needs a rank in, and the boons."""
+        bits = 0
+        for k in self.line.values():
+            for i, n in enumerate(jobs.by_key[k].least):
+                if n:
+                    bits |= 1 << i
+        for i in self.boons:
+            bits |= 1 << i
+        return bits
+
+
+def count(rng, table):
+    total = sum(w for _, w in table)
+    r = rng.next() % total
+    for n, w in table:
+        if r < w:
+            return n
+        r -= w
+    return table[-1][0]
+
+
+def weight(job, boons, banes):
+    """How likely a class is: its strong types matching the boons pull, matching the banes push."""
+    good = sum(max(0, job.apt[i]) for i in boons)
+    bad = sum(max(0, job.apt[i]) for i in banes)
+    return max(1, WEIGHT_BASE + WEIGHT_MATCH * (good - bad))
+
+
+def pick_weighted(rng, cands, boons, banes):
+    ws = [weight(c, boons, banes) for c in cands]
+    r = rng.next() % sum(ws)
+    for c, w in zip(cands, ws):
+        if r < w:
+            return c
+        r -= w
+    return cands[-1]
+
+
+def draw_character(seed, ident, jobs, female):
+    """One character's draw (Draw): its generator is the seed's, CLASS_SALT's and "class|<ident>"'s alone."""
+    rng = rng_for(seed, "class|" + ident)
+    nb, nn = count(rng, BOON_COUNTS), count(rng, BANE_COUNTS)
+    free = list(BOON_TYPES)
+    picked = []
+    for _ in range(nb + nn):
+        picked.append(free.pop(rng.next() % len(free)))
+    boons, banes = picked[:nb], picked[nb:]
+
+    def ok(j):
+        return j.sex != FEMALE or female
+
+    def drawable(tier):
+        return [j for j in jobs.list if jobs.drawable(j.key) and j.tier == tier and ok(j)]
+
+    masters = [j for j in jobs.list if jobs.drawable(j.key) and ok(j) and (j.tier == MASTER or j.key == ELEPHANT)]
+    m = pick_weighted(rng, masters, boons, banes)
+    line = {MASTER: m.key}
+    cur = m
+    for tier in (3, 2, 1):
+        if cur.tier == tier:            # the Elephant Rider: its own line's Advanced class too
+            line[tier] = cur.key
+            continue
+        allowed = drawable(tier)
+        cands = [j for j in allowed if j.key == cur.lower or j.upper == cur.key]
+        if not cands:
+            cands = [j for j in allowed if j.family == cur.family] or allowed
+        if not cands:
+            line[tier] = cur.key
+            continue
+        cur = pick_weighted(rng, cands, boons, banes)
+        line[tier] = cur.key
+    divine = drawable(DIVINE)
+    tops = [jobs.by_key[line[MASTER]], jobs.by_key[line[3]]]
+    above = [j for j in divine if any(j.lower == t.key or t.upper == j.key for t in tops)] or divine
+    line[DIVINE] = pick_weighted(rng, above, boons, banes).key if above else line[MASTER]
+    return Draw(boons, banes, line)
+
+
+def draw_weapon(rng, weapons, jobs, job, ranks, boons):
+    """A weapon a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a boon type
+    BOON_WEAPON_WEIGHT times as likely), or None."""
+    j = jobs.by_key[job]
+    kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k]]
+    kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k]]
+    kinds = [k for k in kinds if any(w.wieldable(ranks) for w in weapons.pool[k])]
+    if not kinds:
+        return None
+    ws = [BOON_WEAPON_WEIGHT if k in boons else 1 for k in kinds]
+    r = rng.next() % sum(ws)
+    kind = kinds[-1]
+    for k, w in zip(kinds, ws):
+        if r < w:
+            kind = k
+            break
+        r -= w
+    pool = [w for w in weapons.pool[kind] if w.wieldable(ranks)]
+    return pool[rng.next() % len(pool)].key
+
+
+def class_idents(kasumi):
+    """The characters whose classes change: the pool, Eshmel, Kumos's slot while the second Eshmel is in."""
+    return list(POOL) + [ESHMEL] + ([KASUMI_SLOT] if kasumi else [])
+
+
+def draw_line(ident, d):
+    """A character's log line."""
+    traits = " ".join(["+" + TYPE_NAMES[i] for i in d.boons] + ["-" + TYPE_NAMES[i] for i in d.banes]) or "-"
+    return "randomizer: classes:   %s: %s | %s" % (ident, traits, " > ".join(class_name(d.line[t]) for t in range(1, DIVINE + 1)))
+
+
+# ---- items -----------------------------------------------------------------------------------------------------------------------------
+def is_weapon(k, weapons, jobs):
+    """A unit's attack: a sword, lance, axe, bow or gauntlets, or a class's own weapon (the Elephant Rider's Trunk Attack)."""
+    w = weapons.by_key.get(k) if k else None
+    return w is not None and (w.kind < WEAPON_KINDS or k in jobs.own_weapons)
+
+
+def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed):
+    """A unit's items with its weapons drawn again (see the module's rules), in place: a signature weapon stays, any other becomes
+    the class's own weapon (in order) or a random one it can wield. ensure: when it then has no weapon it can wield, one is added
+    (the class's own, else a random one). fixed: a map's five slots (None for an empty one; the weapon goes into the first empty
+    slot, or nowhere); else a Person.bin list (appended). Returns (new items, how many weapons drawn or added)."""
+    j = jobs.by_key[job]
+    out = list(items)
+    changed = 0
+    own = list(j.own)
+    usable = False
+    for i, k in enumerate(items):
+        if not is_weapon(k, weapons, jobs):
+            continue
+        w = weapons.by_key[k]
+        if w.signature():
+            usable = usable or w.wieldable(ranks)
+            continue
+        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons)
+        if n is None:
+            continue
+        out[i] = n
+        changed += 1
+        usable = True
+    if not ensure or usable:
+        return out, changed
+    add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons)
+    if add is None:
+        return out, changed
+    if not fixed:
+        out.append(add)
+    elif None in out:
+        out[out.index(None)] = add
+    else:
+        return out, changed
+    return out, changed + 1
+
+
+# ---- Person.bin ----------------------------------------------------------------------------------------------------------------------
+class Record:
+    """What a record ends up with, for the maps: its class, ranks, the character's boons and whether it is the base record."""
+    __slots__ = ("ident", "job", "ranks", "boons", "base")
+
+
+def apply_person(data, seed, jobs, weapons, kasumi=False):
+    """Person.bin with every class-randomized character's records reclassed. Returns (bytes, log lines, {PID: Record})."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = b.table(T_PERSON)
+    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS)}
+    rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
+    apt_f = [typed_field(t, n, "s8").off for n in TYPES]
+    idents = class_idents(kasumi)
+    recs = {}
+    base = {}
+    for rec in t.records():
+        ident = b.string(rec + f[F_IDENT])
+        if ident not in idents:
+            continue
+        recs.setdefault(ident, []).append(rec)
+        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
+            base[ident] = rec
+    e = gamedata_edit.Editor(bytes(data))
+    arrays, lines, records = [], [], {}
+    n_recs = n_weapons = drawn = 0
+    for ident in idents:
+        rs = recs.get(ident)
+        if not rs:
+            continue
+        first = base.get(ident, rs[0])
+        female = b.d[H + first + f[F_GENDER]] == FEMALE
+        d = draw_character(seed, ident, jobs, female)
+        drawn += 1
+        lines.append(draw_line(ident, d))
+        focus = d.focus(jobs)
+        for rec in rs:
+            old = b.string(rec + f[F_CLASS])
+            if jobs.tier_of(old) is None:
+                continue
+            new = d.reclass(jobs, old)
+            n_recs += 1
+            if new != old:
+                e.set_ptr(rec + f[F_CLASS], new)
+            for i, o in enumerate(apt_f):
+                if i != SPECIAL:
+                    e.data[rec + o] = d.aptitude(i) & 0xFF
+            least = jobs.by_key[new].least
+            ranks = []
+            for i, o in enumerate(rank_f):
+                r = max(b.d[H + rec + o], least[i])
+                e.data[rec + o] = r
+                ranks.append(r)
+            e.data[rec + f[F_FOCUS]:rec + f[F_FOCUS] + 2] = focus.to_bytes(2, "little")
+            for fld in (F_EARLY, F_LATE):
+                old_list = _array(b, rec + f[fld])
+                if None in old_list:            # a null element: left as it is (none in the game)
+                    continue
+                new_list = []
+                for k in old_list:
+                    m = k if k == COMMONER or jobs.tier_of(k) is None else d.reclass(jobs, k)
+                    if not new_list or new_list[-1] != m:
+                        new_list.append(m)
+                if new_list != old_list:
+                    arrays.append((rec + f[fld], new_list))
+            items = _array(b, rec + f[F_ITEMS])
+            is_base = rec == base.get(ident)
+            if (items or is_base) and None not in items:
+                rng = rng_for(seed, "items|" + b.key(rec))
+                new_list, n = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False)
+                if new_list != items:
+                    arrays.append((rec + f[F_ITEMS], new_list))
+                    n_weapons += n
+            r = Record()
+            r.ident, r.job, r.ranks, r.boons, r.base = ident, new, ranks, d.boons, is_base
+            records[b.key(rec)] = r
+    write_arrays(e, b.data_size, arrays)
+    out = e.build()
+    head = "randomizer: classes: seed %d: %d characters" % (seed, drawn)
+    return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn (fnv1a64 %016x)" % (
+        n_recs, n_weapons, fnv1a64(out))], records
+
+
+# ---- Dispos/*.bin ----------------------------------------------------------------------------------------------------------------------
+def apply_dispos(data, seed, records, jobs, weapons):
+    """A map's placements: the weapons of every boss (records: {PID: Record}, the player's own recruits left out) drawn again, a drop
+    added 1 time in DROP_ODDS where none was, a mount of the wrong kind removed. Returns (bytes, (weapons, drops, mounts))."""
+    b = gamedata_bin.parse(bytes(data))
+    none = (bytes(data), (0, 0, 0))
+    if b is None:
+        return none
+    t = next((t for t in b.tables() if t.name == T_PLACE), None)
+    if t is None:
+        return none
+    try:
+        f_person, f_army, f_mount = (t.field(n).off for n in (F_PERSON, F_ARMY, F_MOUNT))
+        f_items = [t.field(n).off for n in F_CARRY]
+        f_drops = [t.field(n).off for n in F_DROP]
+    except KeyError:
+        return none
+    e = gamedata_edit.Editor(bytes(data))
+    n_weapons = n_drops = n_mounts = 0
+    for rec in t.records():
+        pid = b.string(rec + f_person)
+        r = records.get(pid)
+        if r is None:
+            continue
+        army = b.d[H + rec + f_army]
+        if army == PLAYER_ARMY and r.base:
+            continue
+        items = [b.string(rec + o) for o in f_items]
+        drops = [b.u32(rec + o) for o in f_drops]
+        slots = [i for i, k in enumerate(items) if is_weapon(k, weapons, jobs)]
+        # the key names the weapons only: the spells' edit of the same map (first) changes the spell items
+        rng = rng_for(seed, "carry|%s|%s" % (pid, "|".join("%d:%s" % (i, items[i]) for i in slots)))
+        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True)
+        for o, old, now in zip(f_items, items, new):
+            if now != old:
+                e.set_ptr(rec + o, now)
+        n_weapons += n
+        if army != PLAYER_ARMY:
+            had = any(drops[i] for i in slots)
+            now_slots = [i for i, k in enumerate(new) if is_weapon(k, weapons, jobs)]
+            if not had and now_slots and rng.next() % DROP_ODDS == 0:
+                e.u32(rec + f_drops[now_slots[0]], 1)
+                n_drops += 1
+        mount = b.string(rec + f_mount)
+        if mount and jobs.ride_kind.get(mount) != jobs.mount_kind(r.job):
+            e.data[rec + f_mount:rec + f_mount + 8] = bytes(8)
+            e.clear_ptr(rec + f_mount)
+            n_mounts += 1
+    if not (n_weapons or n_drops or n_mounts):
+        return none
+    return e.build(), (n_weapons, n_drops, n_mounts)
+
+
+def dispos_line(rel, counts, out):
+    return "randomizer: %s: classes: %d boss weapons drawn, %d drops added, %d mounts removed (fnv1a64 %016x)" % (
+        (rel,) + tuple(counts) + (fnv1a64(out),))

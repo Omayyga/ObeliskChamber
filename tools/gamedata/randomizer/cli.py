@@ -56,25 +56,71 @@ def spells_main(a, person_data, look):
                 fh.write(growth)
         edited, lines = rs.apply_person(person_data, a.seed, kasumi)
         print("\n".join(lines))
-        bosses = rs.boss_pids(person_data, kasumi)
-        root = os.path.join(a.romfs, "GameData", "Dispos")
-        for name in sorted(os.listdir(root)):
-            with open(os.path.join(root, name), "rb") as fh:
-                d = fh.read()
-            out, n = rs.apply_dispos(d, a.seed, bosses)
-            if not n:
-                continue
-            print(rs.dispos_line("Dispos/" + name, n, out))
-            if a.o_dispos:
-                os.makedirs(a.o_dispos, exist_ok=True)
-                with open(os.path.join(a.o_dispos, name), "wb") as fh:
-                    fh.write(out)
+        a.spell_bosses = rs.boss_pids(person_data, kasumi)
+        if not a.classes:           # with the classes, classes_main edits the maps (the spells first, then the classes)
+            maps_main(a, a.spell_bosses, None)
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         item, lines = rs.apply_item(fh.read(), a.seed, a.spells, a.spell_uses)
     print("\n".join(lines))
     if a.o_item:
         with open(a.o_item, "wb") as fh:
             fh.write(item)
+    return edited
+
+
+def maps_main(a, bosses, classes):
+    """Every map (Dispos/*.bin): the bosses' spells (bosses: spells.boss_pids, or None) then their weapons (classes: (records, Jobs,
+    Weapons) from classes_main, or None); print each part's line and write --o-dispos."""
+    from . import spells as rs, classes as rc
+    root = os.path.join(a.romfs, "GameData", "Dispos")
+    for name in sorted(os.listdir(root)):
+        with open(os.path.join(root, name), "rb") as fh:
+            d = fh.read()
+        changed = False
+        if bosses is not None:
+            out, n = rs.apply_dispos(d, a.seed, bosses)
+            if n:
+                print(rs.dispos_line("Dispos/" + name, n, out))
+                d, changed = out, True
+        if classes is not None:
+            out, counts = rc.apply_dispos(d, a.seed, *classes)
+            if any(counts):
+                print(rc.dispos_line("Dispos/" + name, counts, out))
+                d, changed = out, True
+        if changed and a.o_dispos:
+            os.makedirs(a.o_dispos, exist_ok=True)
+            with open(os.path.join(a.o_dispos, name), "wb") as fh:
+                fh.write(d)
+
+
+def classes_main(a, person_data, look):
+    """--classes: print what Job.bin, Person.bin (and, with no --spells, Growth.bin's new spell lists) and the maps get; write --o-job,
+    --o-growth and --o-dispos. Returns the edited Person.bin."""
+    from . import spells as rs, classes as rc
+    kasumi = look is not None
+
+    def read(name):
+        with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
+            return fh.read()
+    if not a.spells:
+        # a magic class must have spells to attack with: the characters with no spell list get one (randomize_spells' new lists)
+        growth = getattr(a, "growth_data", None) or read("Growth.bin")
+        growth, lines = rs.apply_growth(growth, a.seed, "shuffle", kasumi, new_only=True)
+        print("\n".join(lines))
+        if a.o_growth:
+            with open(a.o_growth, "wb") as fh:
+                fh.write(growth)
+        person_data, lines = rs.apply_person(person_data, a.seed, kasumi, new_only=True)
+        print("\n".join(lines))
+    job, lines = rc.apply_job(read("Job.bin"))
+    print("\n".join(lines))
+    if a.o_job:
+        with open(a.o_job, "wb") as fh:
+            fh.write(job)
+    jobs, weapons = rc.Jobs(read("Job.bin")), rc.Weapons(read("Item.bin"))
+    edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi)
+    print("\n".join(lines))
+    maps_main(a, getattr(a, "spell_bosses", None) if a.spells else None, (records, jobs, weapons))
     return edited
 
 
@@ -101,7 +147,9 @@ def main(argv=None):
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
     ap.add_argument("--o-item", help="with --spells or --spell-uses: write the edited Item.bin here")
-    ap.add_argument("--o-dispos", help="with --spells: write each edited Dispos/*.bin here")
+    ap.add_argument("--o-dispos", help="with --spells or --classes: write each edited Dispos/*.bin here")
+    ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
+    ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -114,6 +162,8 @@ def main(argv=None):
             edited = diadems_main(a, edited, None)
         if a.spells or a.spell_uses:
             edited = spells_main(a, edited, None)
+        if a.classes:
+            edited = classes_main(a, edited, None)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -139,6 +189,8 @@ def main(argv=None):
         edited = diadems_main(a, edited, look)
     if a.spells or a.spell_uses:
         edited = spells_main(a, edited, look)
+    if a.classes:
+        edited = classes_main(a, edited, look)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:

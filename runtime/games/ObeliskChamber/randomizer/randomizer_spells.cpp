@@ -89,11 +89,8 @@ constexpr const char* kFieldKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82
 constexpr const char* kFieldRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
 constexpr const char* kFieldForceMagic = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\xe6\xb3\x95";   // 強制魔法
 constexpr const char* kFieldExcludeMagic = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95";   // 除外魔法
-constexpr const char* kTableItem = "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // アイテム
 constexpr const char* kFieldUses = "\xe8\x80\x90\xe4\xb9\x85";   // 耐久
 constexpr const char* kFieldGrant = "\xe4\xbb\x98\xe4\xb8\x8e\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 付与スキル
-constexpr const char* kTablePlace = "\xe9\x85\x8d\xe7\xbd\xae";   // 配置
-const char* const kFieldCarry[] = {"\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x91", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x92", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x93", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x94", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x95"};   // アイテム１ アイテム２ アイテム３ アイテム４ アイテム５
 constexpr const char* kKeyForce = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\xe6\xb3\x95|";   // 強制魔法|
 constexpr const char* kKeyExclude = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95|";   // 除外魔法|
 
@@ -292,24 +289,6 @@ std::string spell_short(const std::vector<SpellSlot>& slots, const std::vector<i
     return out;
 }
 
-// A table of groups (depth 2) found by its label: its object, its schema and its groups (name, first row, rows)
-struct GroupTable : Table {
-    struct Group {
-        std::string name;
-        uint64_t child = 0;
-        uint32_t n = 0;
-        bool has_child = false;
-    };
-    uint32_t depth = 0;
-    std::vector<Group> groups;
-    std::vector<uint64_t> records() const {
-        std::vector<uint64_t> out;
-        for (const Group& g : groups)
-            for (uint32_t i = 0; g.has_child && i < g.n; ++i) out.push_back(g.child + uint64_t(rec_size) * i);
-        return out;
-    }
-};
-
 // gamedata_bin.py tables(): a table of depth 1 or 2 by its label
 bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
     for (const Bin::Label& l : b.labels()) {
@@ -354,8 +333,8 @@ std::vector<std::string> spell_person_idents(bool kasumi) {
     return out;
 }
 
-// randomizer/spells.py apply_growth(): every spell list drawn again, the new lists added
-std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed) {
+// randomizer/spells.py apply_growth(): every spell list drawn again, the new lists added (new_only: the new lists only)
+std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed, bool new_only) {
     *changed = false;
     Bin b;
     GroupTable t;
@@ -371,6 +350,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
     std::vector<std::string> lines;
     size_t redrawn = 0, spells_n = 0;
     for (const GroupTable::Group& g : t.groups) {
+        if (new_only) break;
         std::vector<SpellSlot> slots;
         std::vector<uint64_t> rows;
         for (uint32_t i = 0; g.has_child && i < g.n; ++i) {
@@ -445,7 +425,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
     }
     const std::vector<uint8_t> out = (redrawn || !idents.empty()) ? e.build() : d;
     NXLOG_I(kTag, "randomizer: spells: seed %" PRIu64 ", %s: %zu lists drawn again (%zu spells), %zu new lists", seed,
-            spell_mode_name(mode).c_str(), redrawn, spells_n, idents.size());
+            new_only ? "new lists for the classes" : spell_mode_name(mode).c_str(), redrawn, spells_n, idents.size());
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: spells:   %s", l.c_str());
     NXLOG_I(kTag, "randomizer: Growth.bin: spells (fnv1a64 %016" PRIx64 ")", fnv1a64(out));
     *changed = out != d;
@@ -453,10 +433,11 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
 }
 
 // randomizer/spells.py apply_person(): the new lists on their characters' records (a character's main list on a record of it that
-// teaches no spell), forced and excluded magic drawn again; and the bosses (PID -> identifier) for the maps
+// teaches no spell), forced and excluded magic drawn again (new_only: the new lists on their characters' records only); and the bosses
+// (PID -> identifier) for the maps
 std::unordered_map<std::string, std::string> g_spell_bosses;
 bool g_spell_bosses_known = false;
-std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed) {
+std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed, bool new_only) {
     *changed = false;
     Bin b;
     PersonTable t;
@@ -503,7 +484,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
     for (uint32_t i = 0; i < t.count; ++i) {
         const uint64_t rec = t.rec(i);
         const char* ident_c = b.string(rec + t.f_ident);
-        if (!ident_c || !in(idents, ident_c)) continue;
+        if (!ident_c || !in(idents, ident_c) || (new_only && !in(new_idents, ident_c))) continue;
         const std::string ident = ident_c, pid = b.string(rec + 8) ? b.string(rec + 8) : "";
         const std::vector<std::string> lists = str_array(b, rec + f_lists);
         bool own = false;
@@ -516,6 +497,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
             ++appended;
         }
         for (const auto& [fld, key, allow] : {std::make_tuple(f_force, kKeyForce, false), std::make_tuple(f_excl, kKeyExclude, true)}) {
+            if (new_only) break;
             const std::vector<std::string> items = str_array(b, rec + fld);
             if (std::none_of(items.begin(), items.end(), [](const std::string& s) { return spell_by_iid(s) >= 0; })) continue;
             const std::vector<std::string> now = draw_spell_items(seed, key + pid, items, false, allow);
@@ -550,8 +532,11 @@ std::vector<unsigned> draw_spell_uses(uint64_t seed) {
     return out;
 }
 
-// randomizer/spells.py apply_item(): the tomes' spells and the cast limits
+// randomizer/spells.py apply_item(): the tomes' spells and the cast limits. With randomize_classes, the classes read the weapons first
+// (Item.bin is edited before Person.bin, which needs them).
 void edit_item(const NxModFile* file, void*) {
+    if (g_set.classes) read_class_weapons(file->data, file->size);
+    if (!g_set.spells && !g_set.spell_uses) return;
     Bin b;
     Table t;
     uint32_t f_uses = 0, f_grant = 0;
@@ -648,21 +633,36 @@ std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t
     return *changed ? e.build() : d;
 }
 
+// A map: the bosses' spells (randomize_spells), then their weapons (randomize_classes, randomizer_classes.cpp); the CLI's maps_main()
 void edit_dispos(const NxModFile* file, void*) {
     std::string path = file->path ? file->path : "";
     if (!path.empty() && path[0] == '/') path.erase(0, 1);
     const size_t gd = path.find("GameData/");
     const std::string rel = gd == std::string::npos ? path : path.substr(gd + 9);
-    if (!g_spell_bosses_known) {
+    if ((g_set.spells && !g_spell_bosses_known) || (g_set.classes && !g_class_records_known)) {
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the bosses: left as it is", rel.c_str());
         return;
     }
-    const std::vector<uint8_t> d(file->data, file->data + file->size);
-    size_t changed = 0;
-    const std::vector<uint8_t> out = apply_dispos_spells(d, g_set.seed, &changed);
-    if (!changed) return;
-    NXLOG_I(kTag, "randomizer: %s: %zu boss spells drawn again (fnv1a64 %016" PRIx64 ")", rel.c_str(), changed, fnv1a64(out));
-    file->replace(file, out.data(), out.size());
+    std::vector<uint8_t> out(file->data, file->data + file->size);
+    bool changed = false;
+    if (g_set.spells) {
+        size_t n = 0;
+        out = apply_dispos_spells(out, g_set.seed, &n);
+        if (n) {
+            NXLOG_I(kTag, "randomizer: %s: %zu boss spells drawn again (fnv1a64 %016" PRIx64 ")", rel.c_str(), n, fnv1a64(out));
+            changed = true;
+        }
+    }
+    if (g_set.classes) {
+        size_t n[3] = {0, 0, 0};
+        out = apply_dispos_classes(out, g_set.seed, n);
+        if (n[0] || n[1] || n[2]) {
+            NXLOG_I(kTag, "randomizer: %s: classes: %zu boss weapons drawn, %zu drops added, %zu mounts removed (fnv1a64 %016" PRIx64 ")",
+                    rel.c_str(), n[0], n[1], n[2], fnv1a64(out));
+            changed = true;
+        }
+    }
+    if (changed) file->replace(file, out.data(), out.size());
 }
 // "/gamedata/dispos/<map>.bin"
 bool match_dispos(const std::string& key) {

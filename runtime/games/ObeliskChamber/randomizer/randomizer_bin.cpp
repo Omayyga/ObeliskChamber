@@ -35,6 +35,19 @@ bool find_field(const Bin& b, const Table& t, const char* name, uint32_t size, u
     return false;
 }
 
+bool find_typed_field(const Bin& b, const Table& t, const char* name, const char* type, uint32_t* off) {
+    for (uint32_t i = 0; i < t.nfields; ++i) {
+        const uint64_t f = t.schema + 0x20ull * i;
+        const char *n = b.string(f), *ty = b.string(f + 8);
+        if (!n || !ty || std::strcmp(n, name) != 0 || std::strcmp(ty, type) != 0) continue;
+        const uint32_t fsize = b.u32(f + 24), foff = b.u32(f + 28);
+        if (foff + fsize > t.rec_size) return false;
+        *off = foff;
+        return true;
+    }
+    return false;
+}
+
 bool find_person(const Bin& b, PersonTable* t, std::string* why) {
     if (!find_table(b, kTablePerson, t)) {
         *why = "no person table";

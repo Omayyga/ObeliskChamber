@@ -13,3 +13,10 @@
 1|Lin=Kon|on|on|on|shuffle|off
 12345||off|off|on|full|on
 12014832595964741610||on|on|on|full|on
+777||off|off|off|off|off|on
+3||on|on|on|shuffle|on|on
+42||on|on|on|full|off|on
+88||off|on|off|off|on|on
+6676896312784197342|Kou=Ksm|hood|on|on|shuffle|on|on
+1|Lin=Kon|on|on|off|off|off|on
+12014832595964741610||on|on|on|full|on|on

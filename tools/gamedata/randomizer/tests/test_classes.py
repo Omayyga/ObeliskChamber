@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests of class randomization (randomizer/classes.py)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
+import gamedata_bin as gb  # noqa: E402
+import gamedata_edit as ge  # noqa: E402
+from randomizer import classes as rc, spells as rs, units as ru  # noqa: E402
+from randomizer.common import SplitMix64  # noqa: E402
+from randomizer.tests.builders import ROMFS  # noqa: E402
+
+H = gb.HEADER
+
+
+class FakeJob:
+    def __init__(self, key, tier=1, least=None, own=()):
+        self.key, self.tier, self.own = key, tier, list(own)
+        self.least = least or [0] * len(rc.TYPES)
+        self.apt = [0] * len(rc.TYPES)
+
+
+class FakeWeapon(rc.Weapon):
+    def __init__(self, key, kind, need, flags=0, skill=False):
+        self.key, self.kind, self.flags, self.skill = key, kind, flags, skill
+        self.need = [0] * len(rc.TYPES)
+        self.need[kind if kind < rc.WEAPON_KINDS else 0] = need
+
+
+class Fakes:
+    """A few classes and weapons: a sword class, a magic class, the Elephant Rider (its own weapon)."""
+
+    def __init__(self):
+        sword = [0] * len(rc.TYPES)
+        sword[0] = 3
+        magic = [0] * len(rc.TYPES)
+        magic[5] = 3
+        self.jobs = type("J", (), {})()
+        self.jobs.by_key = {"JID_剣": FakeJob("JID_剣", least=sword), "JID_魔": FakeJob("JID_魔", least=magic),
+                            rc.ELEPHANT: FakeJob(rc.ELEPHANT, 3, own=["IID_鼻撃"])}
+        self.jobs.own_weapons = {"IID_鼻撃"}
+        ws = [FakeWeapon("IID_木剣", 0, 1), FakeWeapon("IID_鉄剣", 0, 3), FakeWeapon("IID_銀剣", 0, 7), FakeWeapon("IID_木槍", 1, 1),
+              FakeWeapon("IID_専用", 0, 1, 0x4000), FakeWeapon("IID_鼻撃", 7, 0)]
+        self.weapons = type("W", (), {})()
+        self.weapons.list = ws
+        self.weapons.by_key = {w.key: w for w in ws}
+        self.weapons.pool = {k: [w for w in ws if w.drawn() and w.kind == k] for k in range(rc.WEAPON_KINDS)}
+
+
+class TestClasses(unittest.TestCase):
+    def test_counts(self):
+        seen = set()
+        for seed in range(2000):
+            seen.add(rc.count(SplitMix64(seed), rc.BOON_COUNTS))
+        self.assertEqual(seen, {n for n, _ in rc.BOON_COUNTS})
+
+    def test_weight(self):
+        j = FakeJob("JID_x")
+        j.apt[0] = 4
+        self.assertEqual(rc.weight(j, [0], []), 1 + 2 * 4)
+        self.assertEqual(rc.weight(j, [], [0]), 1)
+        self.assertEqual(rc.weight(j, [1], []), 1)
+
+    def test_weapons(self):
+        f = Fakes()
+        ranks = [0] * len(rc.TYPES)
+        ranks[0] = 3
+        for seed in range(200):
+            rng = SplitMix64(seed)
+            # a sword unit at D: a sword it can wield (never silver, never the lord's own); the lord's own weapon stays
+            out, n = rc.new_items(rng, ["IID_木槍", "IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False)
+            self.assertIn(out[0], ("IID_木剣", "IID_鉄剣"))
+            self.assertEqual(out[1:], ["IID_専用", "IID_傷薬"])
+            # a recruit with no weapon gets one; a map's slots take it in the first empty one
+            out, n = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False)
+            self.assertEqual(len(out), 2)
+            out, n = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_剣", ranks, [], True, True)
+            self.assertIn(out[1], ("IID_木剣", "IID_鉄剣"))
+            # the Elephant Rider gets its own weapon
+            out, n = rc.new_items(rng, ["IID_木剣", None, None, None, None], f.weapons, f.jobs, rc.ELEPHANT, ranks, [], True, True)
+            self.assertEqual(out[0], "IID_鼻撃")
+            # a unit with no rank in any weapon gets none
+            out, n = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False)
+            self.assertEqual((out, n), (["IID_木剣"], 0))
+
+
+@unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
+class TestClassesInGame(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        def read(*p):
+            with open(os.path.join(ROMFS, "GameData", *p), "rb") as fh:
+                return fh.read()
+        cls.read = staticmethod(read)
+        cls.job, cls.item, cls.person = read("Job.bin"), read("Item.bin"), read("Person.bin")
+        cls.jobs, cls.weapons = rc.Jobs(cls.job), rc.Weapons(cls.item)
+
+    def check_line(self, d, female):
+        jobs = self.jobs
+        self.assertEqual(len(d.boons) + len(d.banes), len(set(d.boons + d.banes)))
+        self.assertNotIn(rc.SPECIAL, d.boons + d.banes)
+        self.assertIn(len(d.boons), [n for n, _ in rc.BOON_COUNTS])
+        self.assertIn(len(d.banes), [n for n, _ in rc.BANE_COUNTS])
+        for tier, k in d.line.items():
+            j = jobs.by_key[k]
+            self.assertTrue(jobs.drawable(k), k)
+            self.assertEqual(j.tier, 3 if (k == rc.ELEPHANT and tier == rc.MASTER) else tier, (tier, k))
+            if not female:
+                self.assertNotEqual(j.sex, rc.FEMALE, k)
+        # the Divine class is the one above the Master (or the Advanced class) by either link, when there is one
+        tops = [jobs.by_key[d.line[rc.MASTER]], jobs.by_key[d.line[3]]]
+        above = [j.key for j in jobs.list if jobs.drawable(j.key) and j.tier == rc.DIVINE and (female or j.sex != rc.FEMALE)
+                 and any(j.lower == t.key or t.upper == j.key for t in tops)]
+        if above:
+            self.assertIn(d.line[rc.DIVINE], above)
+        for tier in (3, 2, 1):
+            up, down = jobs.by_key[d.line[tier + 1]], jobs.by_key[d.line[tier]]
+            if up.key == down.key:
+                continue
+            linked = down.key == up.lower or down.upper == up.key
+            self.assertTrue(linked or (not female and down.family == up.family), (up.key, down.key))
+
+    def test_lines(self):
+        for seed in range(150):
+            for female in (False, True):
+                self.check_line(rc.draw_character(seed, "Kai", self.jobs, female), female)
+        # every drawable class but the Divine fallbacks comes up
+        seen = set()
+        for seed in range(3000):
+            seen |= set(rc.draw_character(seed, "Kai", self.jobs, seed % 2 == 0).line.values())
+        self.assertEqual({j.key for j in self.jobs.list if self.jobs.drawable(j.key)} - seen, set())
+
+    @staticmethod
+    def records(data):
+        b = gb.GameDataBin(data)
+        t = b.table("個人")
+        return b, t, {b.key(r): r for r in t.records()}
+
+    def check(self, seed, kasumi, units):
+        person = self.person
+        look = None
+        if units:
+            look = ru.draw_kasumi(seed, False) if kasumi else None
+            p = ru.Person(person)
+            mapping, _ = ru.make_mapping(p, seed, ru.POOL, {}, ru.kasumi_character(look) if look else None)
+            person, _, _ = ru.apply(person, mapping)
+        out, lines, recs = rc.apply_person(person, seed, self.jobs, self.weapons, kasumi)
+        self.assertEqual(ge.Editor(out).build(), out)
+        b0, t0, r0 = self.records(person)
+        b1, t1, r1 = self.records(out)
+        self.assertEqual(list(r0), list(r1))
+        idents = rc.class_idents(kasumi)
+        draws = {}
+        f_ident, f_gender = t0.field("識別子").off, t0.field("性別").off
+        for ident in idents:
+            base = next((r for r in t0.records() if b0.string(r + f_ident) == ident and b0.ptr(r + t0.field("アセットフラグ").off) is not None
+                         and b0.ptr(r + t0.field("アセット流用").off) is None), None)
+            if base is not None:
+                draws[ident] = rc.draw_character(seed, ident, self.jobs, b0.d[H + base + f_gender] == rc.FEMALE)
+                self.check_line(draws[ident], b0.d[H + base + f_gender] == rc.FEMALE)
+                if ident == rc.ESHMEL:
+                    self.assertTrue(all(self.jobs.by_key[k].sex != rc.FEMALE for k in draws[ident].line.values()))
+        rank_f = [rc.typed_field(t1, n, "u8").off for n in rc.PERSON_RANKS]
+        apt_f = [rc.typed_field(t1, n, "s8").off for n in rc.TYPES]
+        reclassed = 0
+        for key, r in r1.items():
+            x0, x1 = b0.record(t0, r0[key]), b1.record(t1, r)
+            ident = x0.get("識別子")
+            old = x0.get("兵種")
+            if ident not in idents or self.jobs.tier_of(old) is None:
+                self.assertEqual(x0, x1, key)          # other characters, dragons, records with no class: as they were
+                continue
+            d = draws[ident]
+            new = x1["兵種"]
+            self.assertEqual(new, d.reclass(self.jobs, old), key)
+            reclassed += 1
+            least = self.jobs.by_key[new].least
+            ranks = [b1.d[H + r + o] for o in rank_f]
+            for i, o in enumerate(rank_f):
+                self.assertEqual(ranks[i], max(b0.d[H + r0[key] + o], least[i]))
+            for i, o in enumerate(apt_f):
+                v = b1.d[H + r + o]
+                if i == rc.SPECIAL:
+                    self.assertEqual(v, b0.d[H + r0[key] + o], key)
+                else:
+                    self.assertEqual(v - 256 if v > 127 else v, d.aptitude(i), key)
+            self.assertEqual(recs[key].job, new)
+            items0, items1 = x0.get("初期アイテム", []), x1.get("初期アイテム", [])
+            for k in items0:
+                w = self.weapons.by_key.get(k)
+                if w is not None and w.signature():
+                    self.assertIn(k, items1, key)      # a signature weapon stays
+            weapons = [self.weapons.by_key[k] for k in items1 if rc.is_weapon(k, self.weapons, self.jobs)]
+            for w in weapons:
+                self.assertTrue(w.signature() or w.wieldable(ranks) or w.key in self.jobs.own_weapons, (key, w.key))
+            if recs[key].base and any(ranks[k] for k in range(rc.WEAPON_KINDS)) and not self.jobs.by_key[new].own:
+                self.assertTrue(any(w.wieldable(ranks) for w in weapons), key)
+        self.assertGreater(reclassed, 400)
+        # the maps: bosses wield what they carry, drops stay, mounts fit
+        n_drops = n_maps = 0
+        root = os.path.join(ROMFS, "GameData", "Dispos")
+        for name in sorted(os.listdir(root)):
+            with open(os.path.join(root, name), "rb") as fh:
+                data = fh.read()
+            new, counts = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons)
+            if not any(counts):
+                self.assertEqual(new, data)
+                continue
+            n_maps += 1
+            n_drops += counts[1]
+            self.assertEqual(ge.Editor(new).build(), new)
+            b, bn = gb.GameDataBin(data), gb.GameDataBin(new)
+            t, tn = b.table("配置"), bn.table("配置")
+            for r, rn in zip(t.records(), tn.records()):
+                pid = b.value(r, t.field("個人"))
+                x, xn = b.record(t, r), bn.record(tn, rn)
+                rec = recs.get(pid)
+                if rec is None or (x.get("軍") == rc.PLAYER_ARMY and rec.base):
+                    self.assertEqual(x, xn)
+                    continue
+                for c, d in zip(rc.F_CARRY, rc.F_DROP):
+                    k0, k1 = x.get(c), xn.get(c)
+                    if rc.is_weapon(k0, self.weapons, self.jobs) and x.get(d):
+                        self.assertEqual(xn.get(d), 1)  # a dropped weapon's slot still drops
+                    if rc.is_weapon(k1, self.weapons, self.jobs):
+                        w = self.weapons.by_key[k1]
+                        # a unit that can wield no weapon at all (a mage) keeps what it carried: it attacks with spells
+                        none = not any(v.wieldable(rec.ranks) for k in range(rc.WEAPON_KINDS) for v in self.weapons.pool[k])
+                        self.assertTrue(w.signature() or w.wieldable(rec.ranks) or k1 in self.jobs.own_weapons or
+                                        (none and k1 == k0), (name, pid, k1))
+                    elif k0 != k1:
+                        self.assertFalse(rc.is_weapon(k0, self.weapons, self.jobs) and k1 is None)
+                mount = xn.get("乗り物")
+                if mount:
+                    self.assertEqual(self.jobs.ride_kind.get(mount), self.jobs.mount_kind(rec.job))
+        self.assertGreater(n_maps, 50)
+        return lines
+
+    def test_vanilla(self):
+        self.check(777, False, False)
+
+    def test_units_and_kasumi(self):
+        self.check(42, True, True)
+
+    def test_job(self):
+        out, lines = rc.apply_job(self.job)
+        self.assertEqual(ge.Editor(out).build(), out)
+        b0, b1 = gb.GameDataBin(self.job), gb.GameDataBin(out)
+        t0, t1 = b0.table("兵種"), b1.table("兵種")
+        for r0, r1 in zip(t0.records(), t1.records()):
+            x0, x1 = b0.record(t0, r0), b1.record(t1, r1)
+            self.assertNotIn("CC禁止キャラ", x1)
+            x0.pop("CC禁止キャラ", None)
+            self.assertEqual(x0, x1)
+
+    def test_new_spell_lists_only(self):
+        # with randomize_spells off, the classes add only the new lists: every vanilla list stays as it is
+        growth = self.read("Growth.bin")
+        out, lines = rs.apply_growth(growth, 5, "shuffle", False, new_only=True)
+        b0, b1 = gb.GameDataBin(growth), gb.GameDataBin(out)
+        g0 = dict(b0.table("技能習得").groups)
+        g1 = dict(b1.table("技能習得").groups)
+        self.assertEqual(set(g1) - set(g0), {rs.new_list_name(i) for i in rs.NEW_LIST_IDENTS})
+        t0, t1 = b0.table("技能習得"), b1.table("技能習得")
+        for name, recs in g0.items():
+            self.assertEqual([b0.record(t0, r) for r in recs], [b1.record(t1, r) for r in g1[name]])
+        person, _ = rs.apply_person(self.person, 5, False, new_only=True)
+        _, t, r0 = self.records(self.person)
+        bp, tp, r1 = self.records(person)
+        b0p = gb.GameDataBin(self.person)
+        for key, r in r1.items():
+            x0, x1 = b0p.record(t, r0[key]), bp.record(tp, r)
+            if x0.get("識別子") not in rs.NEW_LIST_IDENTS:
+                self.assertEqual(x0, x1, key)
+
+
+if __name__ == "__main__":
+    unittest.main()
