@@ -111,7 +111,7 @@ constexpr uint64_t kBoonWeaponWeight = 2;
 constexpr uint8_t kFemaleSex = 2;
 constexpr uint8_t kMasterTier = 4, kDivineTier = 5;
 constexpr uint32_t kNotDrawnFlags = 0x4 | 0x100 | 0x4000;
-constexpr uint32_t kSignatureFlags = 0x400 | 0x4000;
+constexpr uint32_t kSignatureFlags = 0x2 | 0x400 | 0x4000;   // special weapons: The Nameless, the lords' and unique ones, their copies
 constexpr uint64_t kDropOdds = 20;
 constexpr uint8_t kPlayerArmy = 0;
 constexpr const char* kEshmelIdent = "Ism";
@@ -418,7 +418,7 @@ bool is_class_weapon(const std::string& k) {
     return w && (w->kind < kWeaponKinds || g_jobs.own_weapons.count(k));
 }
 
-// a weapon a unit of class `job` with `ranks` can wield, or "" when there is none
+// a weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type it can wield (its own level), or "" 
 std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons) {
     const ClassJob& j = *g_jobs.get(job);
     std::vector<size_t> kinds;
@@ -447,25 +447,31 @@ std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* rank
         }
         r -= ws[i];
     }
+    uint8_t band = 0;
+    for (size_t i : g_weapons.pool[kind])
+        if (g_weapons.list[i].wieldable(ranks)) band = std::max(band, g_weapons.list[i].need[kind]);
     std::vector<size_t> pool;
     for (size_t i : g_weapons.pool[kind])
-        if (g_weapons.list[i].wieldable(ranks)) pool.push_back(i);
+        if (g_weapons.list[i].wieldable(ranks) && g_weapons.list[i].need[kind] == band) pool.push_back(i);
     return g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]].key;
 }
 
-// items: "" for an empty map slot. Returns how many weapons were drawn or added.
+// randomizer/classes.py new_items(): a special weapon stays, any other becomes the class's own or a random one; one is added when a special
+// weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. Returns how many
+// weapons were drawn or added.
 size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
                  bool ensure, bool fixed) {
     const ClassJob& j = *g_jobs.get(job);
     const std::vector<std::string> items = out;
     size_t changed = 0;
     std::vector<std::string> own = j.own;
-    bool usable = false;
+    bool usable = false, kept = false;
     for (size_t i = 0; i < items.size(); ++i) {
         if (!is_class_weapon(items[i])) continue;
         const ClassWeapon& w = *g_weapons.get(items[i]);
         if (w.signature()) {
             usable = usable || w.wieldable(ranks);
+            kept = true;
             continue;
         }
         std::string n;
@@ -476,7 +482,7 @@ size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& 
         ++changed;
         usable = true;
     }
-    if (!ensure || usable) return changed;
+    if (!(kept && !changed) && !(ensure && !usable)) return changed;
     const std::string add = !j.own.empty() ? j.own.front() : draw_weapon(s, job, ranks, boons);
     if (add.empty()) return changed;
     if (!fixed) {

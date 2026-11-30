@@ -68,15 +68,18 @@ class TestClasses(unittest.TestCase):
         ranks[0] = 3
         for seed in range(200):
             rng = SplitMix64(seed)
-            # a sword unit at D: a sword it can wield (never silver, never the lord's own); the lord's own weapon stays
+            # a sword unit at D: a D sword (its own level: never wooden, never silver, never the lord's own); the lord's own weapon
+            # stays
             out, n = rc.new_items(rng, ["IID_木槍", "IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False)
-            self.assertIn(out[0], ("IID_木剣", "IID_鉄剣"))
-            self.assertEqual(out[1:], ["IID_専用", "IID_傷薬"])
+            self.assertEqual(out, ["IID_鉄剣", "IID_専用", "IID_傷薬"])
+            # a special weapon alone: it stays and a random weapon comes with it (owner: "the random weapon + The Nameless")
+            out, n = rc.new_items(rng, ["IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], False, False)
+            self.assertEqual((out, n), (["IID_専用", "IID_傷薬", "IID_鉄剣"], 1))
             # a recruit with no weapon gets one; a map's slots take it in the first empty one
             out, n = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False)
-            self.assertEqual(len(out), 2)
+            self.assertEqual(out, ["IID_傷薬", "IID_鉄剣"])
             out, n = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_剣", ranks, [], True, True)
-            self.assertIn(out[1], ("IID_木剣", "IID_鉄剣"))
+            self.assertEqual(out[1], "IID_鉄剣")
             # the Elephant Rider gets its own weapon
             out, n = rc.new_items(rng, ["IID_木剣", None, None, None, None], f.weapons, f.jobs, rc.ELEPHANT, ranks, [], True, True)
             self.assertEqual(out[0], "IID_鼻撃")
@@ -95,6 +98,12 @@ class TestClassesInGame(unittest.TestCase):
         cls.read = staticmethod(read)
         cls.job, cls.item, cls.person = read("Job.bin"), read("Item.bin"), read("Person.bin")
         cls.jobs, cls.weapons = rc.Jobs(cls.job), rc.Weapons(cls.item)
+
+    def band(self, kind, ranks):
+        return max(w.need[kind] for w in self.weapons.pool[kind] if w.wieldable(ranks))
+
+    def can_wield(self, ranks):
+        return any(w.wieldable(ranks) for k in range(rc.WEAPON_KINDS) for w in self.weapons.pool[k])
 
     def check_line(self, d, female):
         jobs = self.jobs
@@ -194,6 +203,10 @@ class TestClassesInGame(unittest.TestCase):
             weapons = [self.weapons.by_key[k] for k in items1 if rc.is_weapon(k, self.weapons, self.jobs)]
             for w in weapons:
                 self.assertTrue(w.signature() or w.wieldable(ranks) or w.key in self.jobs.own_weapons, (key, w.key))
+                if not w.signature() and w.key not in self.jobs.own_weapons and w.wieldable(ranks) and items1 != items0:
+                    self.assertEqual(w.need[w.kind], self.band(w.kind, ranks), (key, w.key))   # the unit's own level
+            if any(self.weapons.by_key[k].signature() for k in items0 if k in self.weapons.by_key) and self.can_wield(ranks):
+                self.assertGreaterEqual(len(weapons), 2, key)        # the special weapon and a random one
             if recs[key].base and any(ranks[k] for k in range(rc.WEAPON_KINDS)) and not self.jobs.by_key[new].own:
                 self.assertTrue(any(w.wieldable(ranks) for w in weapons), key)
         self.assertGreater(reclassed, 400)
@@ -225,6 +238,8 @@ class TestClassesInGame(unittest.TestCase):
                         self.assertEqual(xn.get(d), 1)  # a dropped weapon's slot still drops
                     if rc.is_weapon(k1, self.weapons, self.jobs):
                         w = self.weapons.by_key[k1]
+                        if k1 != k0 and not w.signature() and k1 not in self.jobs.own_weapons:
+                            self.assertEqual(w.need[w.kind], self.band(w.kind, rec.ranks), (name, pid, k1))
                         # a unit that can wield no weapon at all (a mage) keeps what it carried: it attacks with spells
                         none = not any(v.wieldable(rec.ranks) for k in range(rc.WEAPON_KINDS) for v in self.weapons.pool[k])
                         self.assertTrue(w.signature() or w.wieldable(rec.ranks) or k1 in self.jobs.own_weapons or

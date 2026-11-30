@@ -25,9 +25,11 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
     dismounted twin: the new class's twin); the boons and banes; each starting rank raised to the new class's least; the
     auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay.
   - starting items: each weapon becomes a random weapon the unit can wield (any type its class uses and it has a rank in, a boon type
-    twice as likely, any weapon whose ranks it meets); a signature weapon (SIGNATURE_FLAGS, or one that needs a skill: Answerer)
-    stays, and the unit gets a weapon it can wield when it cannot wield that one. The base record (the recruit) gets a weapon when it
-    had none and its class uses one. The Elephant Rider gets its own weapons (専用装備).
+    twice as likely) at the unit's own level in that type: a weapon of the highest rank band (E, D, C, B, A) its rank reaches (owner,
+    2026-11-30: B rank, a B weapon; an E weapon at B left units too weak to beat armour). A special weapon (SIGNATURE_FLAGS: The
+    Nameless, the lords' and legendary weapons and their forged copies, or one that needs a skill: Answerer) stays, and the unit
+    gets a random weapon beside it (owner: "the random weapon + The Nameless"). The base record (the recruit) gets a weapon when it
+    has none it can wield and its class uses one. The Elephant Rider gets its own weapons (専用装備).
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
@@ -62,9 +64,10 @@ ELEPHANT = "JID_戦象兵"                    # the Elephant Rider: an Advanced 
 DISMOUNT_SUFFIX = "下馬"
 FEMALE = 2
 MASTER, DIVINE = 4, 5
-# Item.bin フラグ bits: 0x4 demo and monster weapons, 0x100 a story's copy, 0x4000 a lord's own weapon; 0x400 a unique weapon
+# Item.bin フラグ bits: 0x4 demo and monster weapons, 0x100 a story's copy, 0x4000 a lord's own weapon; 0x400 a unique weapon, 0x2 The
+# Nameless and the unique weapons' forged copies
 NOT_DRAWN_FLAGS = 0x4 | 0x100 | 0x4000
-SIGNATURE_FLAGS = 0x400 | 0x4000
+SIGNATURE_FLAGS = 0x2 | 0x400 | 0x4000
 DROP_ODDS = 20                            # an enemy with no droppable weapon drops its weapon 1 time in 20 (owner: 5%)
 PLAYER_ARMY = 0
 ESHMEL = "Ism"
@@ -317,7 +320,7 @@ def draw_character(seed, ident, jobs, female):
 
 def draw_weapon(rng, weapons, jobs, job, ranks, boons):
     """A weapon a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a boon type
-    BOON_WEAPON_WEIGHT times as likely), or None."""
+    BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), or None."""
     j = jobs.by_key[job]
     kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k]]
     kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k]]
@@ -333,6 +336,8 @@ def draw_weapon(rng, weapons, jobs, job, ranks, boons):
             break
         r -= w
     pool = [w for w in weapons.pool[kind] if w.wieldable(ranks)]
+    band = max(w.need[kind] for w in pool)
+    pool = [w for w in pool if w.need[kind] == band]
     return pool[rng.next() % len(pool)].key
 
 
@@ -355,21 +360,23 @@ def is_weapon(k, weapons, jobs):
 
 
 def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed):
-    """A unit's items with its weapons drawn again (see the module's rules), in place: a signature weapon stays, any other becomes
-    the class's own weapon (in order) or a random one it can wield. ensure: when it then has no weapon it can wield, one is added
-    (the class's own, else a random one). fixed: a map's five slots (None for an empty one; the weapon goes into the first empty
-    slot, or nowhere); else a Person.bin list (appended). Returns (new items, how many weapons drawn or added)."""
+    """A unit's items with its weapons drawn again (see the module's rules), in place: a special weapon stays, any other becomes
+    the class's own weapon (in order) or a random one it can wield. A weapon is added (the class's own, else a random one) when a
+    special weapon stayed and nothing was drawn beside it, or (ensure) when the unit has no weapon it can wield. fixed: a map's
+    five slots (None for an empty one; the weapon goes into the first empty slot, or nowhere); else a Person.bin list (appended).
+    Returns (new items, how many weapons drawn or added)."""
     j = jobs.by_key[job]
     out = list(items)
     changed = 0
     own = list(j.own)
-    usable = False
+    usable = kept = False
     for i, k in enumerate(items):
         if not is_weapon(k, weapons, jobs):
             continue
         w = weapons.by_key[k]
         if w.signature():
             usable = usable or w.wieldable(ranks)
+            kept = True
             continue
         n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons)
         if n is None:
@@ -377,7 +384,7 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed):
         out[i] = n
         changed += 1
         usable = True
-    if not ensure or usable:
+    if not (kept and not changed) and not (ensure and not usable):
         return out, changed
     add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons)
     if add is None:
