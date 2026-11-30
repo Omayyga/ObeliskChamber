@@ -459,7 +459,8 @@ void edit_job(const NxModFile* file, void*);
 void read_class_weapons(const uint8_t* d, size_t n);   // edit_item hands it Item.bin as it loads
 std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
 extern bool g_class_records_known;
-std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3]);
+// name: the map's file name (SC11_05.bin), for its story stage
+std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3], const std::string& name);
 // randomizer_assets.cpp
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);

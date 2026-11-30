@@ -113,6 +113,35 @@ constexpr uint8_t kMasterTier = 4, kDivineTier = 5;
 constexpr uint32_t kNotDrawnFlags = 0x4 | 0x100 | 0x4000;
 constexpr uint32_t kSignatureFlags = 0x2 | 0x400 | 0x4000;   // special weapons: The Nameless, the lords' and unique ones, their copies
 constexpr uint64_t kDropOdds = 20;
+// Upgrade levels by story stage (randomizer/classes.py STAGE_ODDS): {level, weight out of 100} per stage 1-4; level 4 is "4 and up"
+const std::vector<std::pair<int, uint64_t>> kStageOdds[] = {
+    {}, {{0, 100}}, {{0, 70}, {1, 25}, {2, 5}}, {{0, 35}, {1, 30}, {2, 25}, {3, 10}}, {{0, 15}, {1, 15}, {2, 20}, {3, 20}, {4, 30}}};
+constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
+// Each story map's stage and each recruit's join stage (randomizer/classes.py MAP_STAGES, RECRUIT_STAGES; generated from them)
+const std::pair<const char*, uint8_t> kMapStages[] = {
+    {"BD11_00", 1}, {"BD11_02", 1}, {"BD11_08", 1}, {"BD12_02", 1}, {"BD12_04", 1}, {"BD12_06", 1}, {"BD12_07", 1}, {"BD13_04", 1},
+    {"BD13_05", 1}, {"BD14_02", 1}, {"BD15_08", 1}, {"DN11_00", 1}, {"DN12_00", 1}, {"DN14_00", 1}, {"SC11_01", 1}, {"SC11_03", 1},
+    {"SC11_04", 1}, {"SC11_05", 1}, {"SC11_06", 1}, {"SC11_07", 1}, {"SC11_09", 1}, {"SC12_00", 1}, {"SC12_01", 1}, {"SC12_03", 1},
+    {"SC12_06", 1}, {"SC12_08", 1}, {"SC12_09", 1}, {"SC12_10", 1}, {"SC13_00", 1}, {"SC13_01", 1}, {"SC13_02", 1}, {"SC13_03", 1},
+    {"SC13_04", 1}, {"SC13_06", 1}, {"SC13_07", 1}, {"SC13_08", 1}, {"SC14_00", 1}, {"SC14_01", 1}, {"SC14_03", 1}, {"SC14_05", 1},
+    {"SC14_06", 1}, {"SC14_08", 1}, {"SC14_09", 1}, {"WD11_08", 1}, {"WD14_02", 1}, {"WD16_06", 1}, {"BD11_10", 2}, {"BD11_12", 2},
+    {"BD12_13", 2}, {"BD12_16", 2}, {"BD14_10", 2}, {"DN13_00", 2}, {"SC11_10", 2}, {"SC11_11", 2}, {"SC11_12", 2}, {"SC11_13", 2},
+    {"SC11_14", 2}, {"SC12_12", 2}, {"SC12_14", 2}, {"SC12_15", 2}, {"SC12_16", 2}, {"SC12_17", 2}, {"SC13_09", 2}, {"SC13_10", 2},
+    {"SC13_11", 2}, {"SC13_12", 2}, {"SC13_13", 2}, {"SC14_11", 2}, {"SC14_12", 2}, {"SC14_13", 2}, {"SC14_14", 2}, {"SC14_15", 2},
+    {"SCXX_00", 2}, {"SCXX_01", 2}, {"SCXX_02", 2}, {"SCXX_03", 2}, {"SCXX_04", 2}, {"SCXX_05", 2}, {"SCXX_06", 2}, {"SCXX_07", 2},
+    {"SCXX_08", 2}, {"WD15_11", 2}, {"DN20_00", 3}, {"SC30_00", 3}, {"SC30_01", 3}, {"SC30_03", 3}, {"SC30_05", 3}, {"SC30_06", 3},
+    {"SC30_07", 3}, {"SC30_08", 3}, {"DN00_00", 4}, {"DN30_00", 4}, {"SC00_00", 4}, {"SC00_01", 4}, {"SC00_02", 4}, {"SC00_03", 4},
+    {"SC00_04", 4}, {"SC00_05", 4}, {"SC00_06", 4}, {"SC00_07", 4}, {"SC00_08", 4}, {"SC00_09", 4}, {"SC00_10", 4}, {"SC00_11", 4},
+    {"SC00_12", 4}, {"SC00_13", 4}, {"SC00_14", 4}, {"SC00_15", 4}, {"SC00_16", 4},
+};
+const std::pair<const char*, uint8_t> kRecruitStages[] = {
+    {"Gat", 2}, {"Max", 2}, {"Dan", 2}, {"Lou", 2}, {"Sim", 2}, {"Fia", 2}, {"Sol", 2}, {"Mar", 2},
+    {"Aur", 2}, {"Pep", 2}, {"Ven", 2}, {"Jas", 2}, {"Ale", 2}, {"Ann", 2}, {"Kra", 2}, {"Zen", 2},
+    {"Znz", 2}, {"Qui", 2}, {"Dag", 3}, {"Lyr", 3}, {"Gil", 3}, {"Lin", 3}, {"Ism", 3}, {"Kou", 4},
+    {"Tro", 4}, {"Asw", 4}, {"Gra", 4}, {"Tah", 4}, {"Cir", 4}, {"Che", 4}, {"Shi", 4}, {"Hyo", 4},
+    {"Bou", 4}, {"Ma\xef\xbd\x84", 4}, {"Ara", 4}, {"Hno", 4}, {"Ban", 4}, {"Bre", 4}, {"Dra", 4}, {"Coh", 4},
+    {"Mhm", 4},
+};
 constexpr uint8_t kPlayerArmy = 0;
 constexpr const char* kEshmelIdent = "Ism";
 constexpr uint64_t kClassSalt = 0x434C4153534553ull;   // "CLASSES"
@@ -223,6 +252,7 @@ struct ClassWeapon {
     uint8_t need[kTypes] = {};
     uint32_t flags = 0;
     bool skill = false;
+    std::map<int, size_t> copies;   // a plain weapon's drawn forged copies: level -> index into the list
     bool drawn() const { return kind < kWeaponKinds && !skill && !(flags & kNotDrawnFlags); }
     bool signature() const { return skill || (flags & kSignatureFlags); }
     bool wieldable(const uint8_t* ranks) const {
@@ -234,7 +264,7 @@ struct ClassWeapon {
 struct ClassWeapons {
     std::vector<ClassWeapon> list;
     std::unordered_map<std::string, size_t> by_key;
-    std::vector<size_t> pool[kWeaponKinds];   // indices into list, file order
+    std::vector<size_t> pool[kWeaponKinds];   // the plain weapons a draw picks from: indices into list, file order
     const ClassWeapon* get(const std::string& k) const {
         const auto it = by_key.find(k);
         return it == by_key.end() ? nullptr : &list[it->second];
@@ -270,7 +300,20 @@ void read_class_weapons(const uint8_t* d, size_t n) {
         w.list.push_back(std::move(x));
     }
     for (size_t i = 0; i < w.list.size(); ++i)
-        if (w.list[i].drawn()) w.pool[w.list[i].kind].push_back(i);
+        if (w.list[i].drawn() && w.list[i].key.find(kUpgradeMark) == std::string::npos) w.pool[w.list[i].kind].push_back(i);
+    // each forged copy (key = plain key + ＋ + a full-width digit) on its plain weapon
+    const std::string mark = kUpgradeMark;
+    for (size_t i = 0; i < w.list.size(); ++i) {
+        const ClassWeapon& c = w.list[i];
+        const size_t at = c.key.rfind(mark);
+        if (!c.drawn() || at == std::string::npos) continue;
+        const std::string digits = c.key.substr(at + mark.size());
+        if (digits.size() != 3 || static_cast<uint8_t>(digits[0]) != 0xEF || static_cast<uint8_t>(digits[1]) != 0xBC) continue;
+        const int d = static_cast<uint8_t>(digits[2]) - 0x90;   // ０-９: EF BC 90-99
+        const auto b = w.by_key.find(c.key.substr(0, at));
+        if (d < 0 || d > 9 || b == w.by_key.end() || !w.list[b->second].drawn()) continue;
+        w.list[b->second].copies[d] = i;
+    }
     g_weapons_known = true;
 }
 
@@ -418,8 +461,64 @@ bool is_class_weapon(const std::string& k) {
     return w && (w->kind < kWeaponKinds || g_jobs.own_weapons.count(k));
 }
 
-// a weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type it can wield (its own level), or "" 
-std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons) {
+// ---- story stages (randomizer/classes.py map_stage, record_stage, upgrade) ------------------------------------------------------------
+uint8_t map_stage(std::string name) {
+    if (ends_with_str(name, ".bin")) name.erase(name.size() - 4);
+    if (ends_with_str(name, "_Display")) name.erase(name.size() - 8);
+    for (const auto& [m, st] : kMapStages)
+        if (name == m) return st;
+    return 1;
+}
+
+uint8_t recruit_stage(const std::string& ident) {
+    for (const auto& [i, st] : kRecruitStages)
+        if (ident == i) return st;
+    return 1;
+}
+
+// a recruit's (base record) when it joins; a story record's, the map its PID names (PID_SC11_05_カイ); else its character's
+uint8_t record_stage(const std::string& pid, const std::string& ident, bool base) {
+    if (!base && pid.rfind("PID_", 0) == 0) {
+        const std::string rest = pid.substr(4);
+        const size_t a = rest.find('_'), b = a == std::string::npos ? a : rest.find('_', a + 1);
+        const std::string head = rest.substr(0, 2);
+        if (b != std::string::npos && (head == "SC" || head == "BD" || head == "WD" || head == "DN")) {
+            const std::string m = rest.substr(0, b);
+            for (const auto& [k, st] : kMapStages)
+                if (m == k) return st;
+        }
+    }
+    return recruit_stage(ident);
+}
+
+// the copy of plain weapon `w` a draw at `stage` gives: its upgrade level by kStageOdds, the highest copy at or below it (4: any copy from
+// ＋4, else the highest)
+std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
+    const auto& odds = kStageOdds[stage];
+    uint64_t r = splitmix64(s) % 100;
+    int level = odds.back().first;
+    for (const auto& [lv, weight] : odds) {
+        if (r < weight) {
+            level = lv;
+            break;
+        }
+        r -= weight;
+    }
+    if (level >= 4) {
+        std::vector<size_t> high;
+        for (const auto& [n, i] : w.copies)
+            if (n >= 4) high.push_back(i);
+        if (!high.empty()) return g_weapons.list[high[static_cast<size_t>(splitmix64(s) % high.size())]].key;
+    }
+    const ClassWeapon* best = &w;
+    for (const auto& [n, i] : w.copies)
+        if (n <= level) best = &g_weapons.list[i];
+    return best->key;
+}
+
+// a weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type it can wield (its own level), upgraded by
+// the story stage, or ""
+std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons, uint8_t stage) {
     const ClassJob& j = *g_jobs.get(job);
     std::vector<size_t> kinds;
     for (size_t k = 0; k < kWeaponKinds; ++k)
@@ -453,14 +552,15 @@ std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* rank
     std::vector<size_t> pool;
     for (size_t i : g_weapons.pool[kind])
         if (g_weapons.list[i].wieldable(ranks) && g_weapons.list[i].need[kind] == band) pool.push_back(i);
-    return g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]].key;
+    const ClassWeapon& w = g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]];
+    return upgrade(s, w, stage);
 }
 
 // randomizer/classes.py new_items(): a special weapon stays, any other becomes the class's own or a random one; one is added when a special
 // weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. Returns how many
 // weapons were drawn or added.
 size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                 bool ensure, bool fixed) {
+                 bool ensure, bool fixed, uint8_t stage) {
     const ClassJob& j = *g_jobs.get(job);
     const std::vector<std::string> items = out;
     size_t changed = 0;
@@ -476,14 +576,14 @@ size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& 
         }
         std::string n;
         if (!own.empty()) n = own.front(), own.erase(own.begin());
-        else n = draw_weapon(s, job, ranks, boons);
+        else n = draw_weapon(s, job, ranks, boons, stage);
         if (n.empty()) continue;
         out[i] = n;
         ++changed;
         usable = true;
     }
     if (!(kept && !changed) && !(ensure && !usable)) return changed;
-    const std::string add = !j.own.empty() ? j.own.front() : draw_weapon(s, job, ranks, boons);
+    const std::string add = !j.own.empty() ? j.own.front() : draw_weapon(s, job, ranks, boons, stage);
     if (add.empty()) return changed;
     if (!fixed) {
         out.push_back(add);
@@ -589,7 +689,8 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                 const char* pid = b.string(rec + 8);
                 uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(std::string("items|") + (pid ? pid : ""));
                 std::vector<std::string> now_items = items;
-                const size_t n = new_items(s, now_items, now, cr.ranks, dr.boons, is_base, false);
+                const size_t n = new_items(s, now_items, now, cr.ranks, dr.boons, is_base, false,
+                                           record_stage(pid ? pid : "", ident, is_base));
                 if (now_items != items) {
                     arrays.push_back({rec + f_items, now_items});
                     n_weapons += n;
@@ -611,7 +712,8 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
 }
 
 // ---- Dispos/*.bin (randomizer/classes.py apply_dispos): a late edit, after Person.bin --------------------------------------------------
-std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3]) {
+std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3], const std::string& name) {
+    const uint8_t stage = map_stage(name);
     counts[0] = counts[1] = counts[2] = 0;
     Bin b;
     GroupTable t;
@@ -639,7 +741,7 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         for (size_t k = 0; k < slots.size(); ++k) key += (k ? "|" : "") + std::to_string(slots[k]) + ":" + items[slots[k]];
         uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(key);
         std::vector<std::string> now = items;
-        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true);
+        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, stage);
         for (size_t k = 0; k < 5; ++k)
             if (now[k] != items[k]) e.set_ptr(rec + f_items[k], now[k]);
         if (army != kPlayerArmy) {

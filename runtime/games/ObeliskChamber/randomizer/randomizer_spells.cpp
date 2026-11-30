@@ -655,7 +655,7 @@ void edit_dispos(const NxModFile* file, void*) {
     }
     if (g_set.classes) {
         size_t n[3] = {0, 0, 0};
-        out = apply_dispos_classes(out, g_set.seed, n);
+        out = apply_dispos_classes(out, g_set.seed, n, rel.substr(rel.rfind('/') + 1));
         if (n[0] || n[1] || n[2]) {
             NXLOG_I(kTag, "randomizer: %s: classes: %zu boss weapons drawn, %zu drops added, %zu mounts removed (fnv1a64 %016" PRIx64 ")",
                     rel.c_str(), n[0], n[1], n[2], fnv1a64(out));

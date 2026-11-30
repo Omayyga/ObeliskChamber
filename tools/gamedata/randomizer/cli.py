@@ -83,7 +83,7 @@ def maps_main(a, bosses, classes):
                 print(rs.dispos_line("Dispos/" + name, n, out))
                 d, changed = out, True
         if classes is not None:
-            out, counts = rc.apply_dispos(d, a.seed, *classes)
+            out, counts = rc.apply_dispos(d, a.seed, *classes, name)
             if any(counts):
                 print(rc.dispos_line("Dispos/" + name, counts, out))
                 d, changed = out, True

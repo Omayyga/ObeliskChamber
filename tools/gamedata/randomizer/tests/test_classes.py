@@ -23,7 +23,7 @@ class FakeJob:
 
 class FakeWeapon(rc.Weapon):
     def __init__(self, key, kind, need, flags=0, skill=False):
-        self.key, self.kind, self.flags, self.skill = key, kind, flags, skill
+        self.key, self.kind, self.flags, self.skill, self.copies = key, kind, flags, skill, {}
         self.need = [0] * len(rc.TYPES)
         self.need[kind if kind < rc.WEAPON_KINDS else 0] = need
 
@@ -41,11 +41,14 @@ class Fakes:
                             rc.ELEPHANT: FakeJob(rc.ELEPHANT, 3, own=["IID_鼻撃"])}
         self.jobs.own_weapons = {"IID_鼻撃"}
         ws = [FakeWeapon("IID_木剣", 0, 1), FakeWeapon("IID_鉄剣", 0, 3), FakeWeapon("IID_銀剣", 0, 7), FakeWeapon("IID_木槍", 1, 1),
-              FakeWeapon("IID_専用", 0, 1, 0x4000), FakeWeapon("IID_鼻撃", 7, 0)]
+              FakeWeapon("IID_専用", 0, 1, 0x4000), FakeWeapon("IID_鼻撃", 7, 0), FakeWeapon("IID_鉄剣＋１", 0, 3),
+              FakeWeapon("IID_鉄剣＋３", 0, 3), FakeWeapon("IID_鉄剣＋５", 0, 3)]
         self.weapons = type("W", (), {})()
         self.weapons.list = ws
         self.weapons.by_key = {w.key: w for w in ws}
-        self.weapons.pool = {k: [w for w in ws if w.drawn() and w.kind == k] for k in range(rc.WEAPON_KINDS)}
+        self.weapons.pool = {k: [w for w in ws if w.drawn() and w.kind == k and rc.UPGRADE_MARK not in w.key]
+                             for k in range(rc.WEAPON_KINDS)}
+        self.weapons.by_key["IID_鉄剣"].copies = {1: "IID_鉄剣＋１", 3: "IID_鉄剣＋３", 5: "IID_鉄剣＋５"}
 
 
 class TestClasses(unittest.TestCase):
@@ -70,22 +73,40 @@ class TestClasses(unittest.TestCase):
             rng = SplitMix64(seed)
             # a sword unit at D: a D sword (its own level: never wooden, never silver, never the lord's own); the lord's own weapon
             # stays
-            out, n = rc.new_items(rng, ["IID_木槍", "IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False)
+            out, n = rc.new_items(rng, ["IID_木槍", "IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False, 1)
             self.assertEqual(out, ["IID_鉄剣", "IID_専用", "IID_傷薬"])
             # a special weapon alone: it stays and a random weapon comes with it (owner: "the random weapon + The Nameless")
-            out, n = rc.new_items(rng, ["IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], False, False)
+            out, n = rc.new_items(rng, ["IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], False, False, 1)
             self.assertEqual((out, n), (["IID_専用", "IID_傷薬", "IID_鉄剣"], 1))
             # a recruit with no weapon gets one; a map's slots take it in the first empty one
-            out, n = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False)
+            out, n = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False, 1)
             self.assertEqual(out, ["IID_傷薬", "IID_鉄剣"])
-            out, n = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_剣", ranks, [], True, True)
+            out, n = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_剣", ranks, [], True, True, 1)
             self.assertEqual(out[1], "IID_鉄剣")
             # the Elephant Rider gets its own weapon
-            out, n = rc.new_items(rng, ["IID_木剣", None, None, None, None], f.weapons, f.jobs, rc.ELEPHANT, ranks, [], True, True)
+            out, n = rc.new_items(rng, ["IID_木剣", None, None, None, None], f.weapons, f.jobs, rc.ELEPHANT, ranks, [], True, True, 4)
             self.assertEqual(out[0], "IID_鼻撃")
             # a unit with no rank in any weapon gets none
-            out, n = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False)
+            out, n = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False, 1)
             self.assertEqual((out, n), (["IID_木剣"], 0))
+        # upgrades by stage: 1 plain only; 2 up to ＋2 (the copy at or below: ＋1); 3 up to ＋3; 4 anything, ＋4 and up -> ＋5
+        seen = {st: set() for st in rc.STAGE_ODDS}
+        for seed in range(3000):
+            for st in rc.STAGE_ODDS:
+                seen[st].add(rc.upgrade(SplitMix64(seed), f.weapons.by_key["IID_鉄剣"], st))
+        self.assertEqual(seen[1], {"IID_鉄剣"})
+        self.assertEqual(seen[2], {"IID_鉄剣", "IID_鉄剣＋１"})
+        self.assertEqual(seen[3], {"IID_鉄剣", "IID_鉄剣＋１", "IID_鉄剣＋３"})
+        self.assertEqual(seen[4], {"IID_鉄剣", "IID_鉄剣＋１", "IID_鉄剣＋３", "IID_鉄剣＋５"})
+
+    def test_stages(self):
+        self.assertEqual([rc.stage_of(*pc) for pc in ((0, 1), (1, 1), (1, 7), (1, 8), (1, 12), (2, 3), (3, 7))], [4, 1, 1, 2, 2, 3, 4])
+        self.assertEqual(rc.map_stage("SC11_10_Display.bin"), 2)
+        self.assertEqual(rc.map_stage("SC00_00.bin"), 4)
+        self.assertEqual(rc.map_stage("DB_01.bin"), 1)
+        self.assertEqual(rc.record_stage("PID_SC30_01_ボナパルテ", "Bon", False), 3)
+        self.assertEqual(rc.record_stage("PID_WD_カイ", "Kai", False), 1)
+        self.assertEqual(rc.record_stage("PID_コウカ", "Kou", True), 4)
 
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
@@ -98,6 +119,12 @@ class TestClassesInGame(unittest.TestCase):
         cls.read = staticmethod(read)
         cls.job, cls.item, cls.person = read("Job.bin"), read("Item.bin"), read("Person.bin")
         cls.jobs, cls.weapons = rc.Jobs(cls.job), rc.Weapons(cls.item)
+
+    MAX_LEVEL = {1: 0, 2: 2, 3: 3, 4: 9}
+
+    def check_level(self, key, stage, what):
+        level = int(key.rpartition(rc.UPGRADE_MARK)[2]) if rc.UPGRADE_MARK in key else 0
+        self.assertLessEqual(level, self.MAX_LEVEL[stage], (what, key, stage))
 
     def band(self, kind, ranks):
         return max(w.need[kind] for w in self.weapons.pool[kind] if w.wieldable(ranks))
@@ -205,6 +232,7 @@ class TestClassesInGame(unittest.TestCase):
                 self.assertTrue(w.signature() or w.wieldable(ranks) or w.key in self.jobs.own_weapons, (key, w.key))
                 if not w.signature() and w.key not in self.jobs.own_weapons and w.wieldable(ranks) and items1 != items0:
                     self.assertEqual(w.need[w.kind], self.band(w.kind, ranks), (key, w.key))   # the unit's own level
+                    self.check_level(w.key, rc.record_stage(key, ident, recs[key].base), key)
             if any(self.weapons.by_key[k].signature() for k in items0 if k in self.weapons.by_key) and self.can_wield(ranks):
                 self.assertGreaterEqual(len(weapons), 2, key)        # the special weapon and a random one
             if recs[key].base and any(ranks[k] for k in range(rc.WEAPON_KINDS)) and not self.jobs.by_key[new].own:
@@ -216,7 +244,7 @@ class TestClassesInGame(unittest.TestCase):
         for name in sorted(os.listdir(root)):
             with open(os.path.join(root, name), "rb") as fh:
                 data = fh.read()
-            new, counts = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons)
+            new, counts = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons, name)
             if not any(counts):
                 self.assertEqual(new, data)
                 continue
@@ -240,6 +268,7 @@ class TestClassesInGame(unittest.TestCase):
                         w = self.weapons.by_key[k1]
                         if k1 != k0 and not w.signature() and k1 not in self.jobs.own_weapons:
                             self.assertEqual(w.need[w.kind], self.band(w.kind, rec.ranks), (name, pid, k1))
+                            self.check_level(k1, rc.map_stage(name), (name, pid))
                         # a unit that can wield no weapon at all (a mage) keeps what it carried: it attacks with spells
                         none = not any(v.wieldable(rec.ranks) for k in range(rc.WEAPON_KINDS) for v in self.weapons.pool[k])
                         self.assertTrue(w.signature() or w.wieldable(rec.ranks) or k1 in self.jobs.own_weapons or
@@ -257,6 +286,14 @@ class TestClassesInGame(unittest.TestCase):
 
     def test_units_and_kasumi(self):
         self.check(42, True, True)
+
+    def test_story_stages(self):
+        root = os.path.join(ROMFS, "GameData")
+        maps, recruits = rc.story_stages(lambda n: open(os.path.join(root, n), "rb").read(),
+                                         sorted(os.listdir(os.path.join(root, "Dispos"))), rc.class_idents(True))
+        self.assertEqual({m: st for st, ms in rc.MAP_STAGES.items() for m in ms}, maps)
+        self.assertEqual({i: st for i, st in recruits.items() if st != 1},
+                         {i: st for st, ids in rc.RECRUIT_STAGES.items() for i in ids})
 
     def test_job(self):
         out, lines = rc.apply_job(self.job)

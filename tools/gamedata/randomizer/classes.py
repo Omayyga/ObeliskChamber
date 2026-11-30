@@ -30,6 +30,12 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
     Nameless, the lords' and legendary weapons and their forged copies, or one that needs a skill: Answerer) stays, and the unit
     gets a random weapon beside it (owner: "the random weapon + The Nameless"). The base record (the recruit) gets a weapon when it
     has none it can wield and its class uses one. The Elephant Rider gets its own weapons (専用装備).
+  - upgrades (owner, 2026-11-30: "maxed iron weapons can solo Part 1"): the weapon is drawn among the plain weapons of the band, then
+    its upgrade level (its forged copy, ＋1-＋9) by the story stage of the draw (STAGE_ODDS): 1 Part 1 before Chapter 8 (plain
+    only), 2 Part 1 from Chapter 8 (and the side stories), 3 Part 2, 4 Part 3 and the Prologue; the highest copy the weapon has at or
+    below the level drawn ("4 and up": any copy from ＋4). A map's stage is its battle's part and chapter (MAP_STAGES, from the
+    timelines: story_stages()); a story record's, its map's; a recruit's (base record), when it joins (RECRUIT_STAGES); any other
+    map or record, stage 1.
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
@@ -69,6 +75,32 @@ MASTER, DIVINE = 4, 5
 NOT_DRAWN_FLAGS = 0x4 | 0x100 | 0x4000
 SIGNATURE_FLAGS = 0x2 | 0x400 | 0x4000
 DROP_ODDS = 20                            # an enemy with no droppable weapon drops its weapon 1 time in 20 (owner: 5%)
+# Upgrade levels by story stage (owner, 2026-11-30): (level, weight out of 100); level 4 stands for "4 and up"
+STAGE_ODDS = {1: [(0, 100)], 2: [(0, 70), (1, 25), (2, 5)], 3: [(0, 35), (1, 30), (2, 25), (3, 10)],
+              4: [(0, 15), (1, 15), (2, 20), (3, 20), (4, 30)]}
+UPGRADE_MARK = "＋"
+STAGE_CHAPTER = 8                         # Part 1 from this chapter on is stage 2 (owner)
+# Each story map's stage (story_stages() derives it from GameData/Timeline_*.bin; the side stories, SCXX, run in Part 1 Ch. 9-11)
+MAP_STAGES = {stage: m.split() for stage, m in (
+    (1, """BD11_00 BD11_02 BD11_08 BD12_02 BD12_04 BD12_06 BD12_07 BD13_04 BD13_05 BD14_02 BD15_08 DN11_00 DN12_00 DN14_00 SC11_01
+           SC11_03 SC11_04 SC11_05 SC11_06 SC11_07 SC11_09 SC12_00 SC12_01 SC12_03 SC12_06 SC12_08 SC12_09 SC12_10 SC13_00 SC13_01
+           SC13_02 SC13_03 SC13_04 SC13_06 SC13_07 SC13_08 SC14_00 SC14_01 SC14_03 SC14_05 SC14_06 SC14_08 SC14_09 WD11_08 WD14_02
+           WD16_06"""),
+    (2, """BD11_10 BD11_12 BD12_13 BD12_16 BD14_10 DN13_00 SC11_10 SC11_11 SC11_12 SC11_13 SC11_14 SC12_12 SC12_14 SC12_15 SC12_16
+           SC12_17 SC13_09 SC13_10 SC13_11 SC13_12 SC13_13 SC14_11 SC14_12 SC14_13 SC14_14 SC14_15 SCXX_00 SCXX_01 SCXX_02 SCXX_03
+           SCXX_04 SCXX_05 SCXX_06 SCXX_07 SCXX_08 WD15_11"""),
+    (3, "DN20_00 SC30_00 SC30_01 SC30_03 SC30_05 SC30_06 SC30_07 SC30_08"),
+    (4, """DN00_00 DN30_00 SC00_00 SC00_01 SC00_02 SC00_03 SC00_04 SC00_05 SC00_06 SC00_07 SC00_08 SC00_09 SC00_10 SC00_11 SC00_12
+           SC00_13 SC00_14 SC00_15 SC00_16"""))}
+# When each recruit joins (story_stages()): a story join (the timelines' party joins) or a scout tip (Recommend.bin), else the
+# earlier of its first placement as a player unit and its first appearance in a story map. Every other character: stage 1.
+RECRUIT_STAGES = {stage: m.split() for stage, m in (
+    (2, "Gat Max Dan Lou Sim Fia Sol Mar Aur Pep Ven Jas Ale Ann Kra Zen Znz Qui"),
+    (3, "Dag Lyr Gil Lin Ism"),
+    (4, "Kou Tro Asw Gra Tah Cir Che Shi Hyo Bou Maｄ Ara Hno Ban Bre Dra Coh Mhm"))}
+SIDE_STORY_STAGE = (1, 9)                 # the side stories' part and chapter (SideStory.bin: Sep-Oct, Part 1 Ch. 9-11)
+_MAP_STAGE = {m: st for st, ms in MAP_STAGES.items() for m in ms}
+_RECRUIT_STAGE = {i: st for st, ids in RECRUIT_STAGES.items() for i in ids}
 PLAYER_ARMY = 0
 ESHMEL = "Ism"
 CLASS_SALT = 0x434C4153534553             # "CLASSES"
@@ -107,6 +139,86 @@ def rng_for(seed, key):
 def typed_field(t, name, typ):
     """A field by name and type (Job.bin and Person.bin name an aptitude and a rank the same)."""
     return next(f for f in t.fields if f.name == name and f.type == typ)
+
+
+def stage_of(part, chapter):
+    """The story stage of a part and chapter (STAGE_ODDS)."""
+    if part == 1:
+        return 1 if chapter < STAGE_CHAPTER else 2
+    return {0: 4, 2: 3, 3: 4}.get(part, 1)
+
+
+def map_stage(name):
+    """A map's stage, by its Dispos file name (SC11_05, SC11_05_Display, SC11_05.bin): MAP_STAGES, else 1."""
+    n = name[:-4] if name.endswith(".bin") else name
+    n = n[:-8] if n.endswith("_Display") else n
+    return _MAP_STAGE.get(n, 1)
+
+
+def record_stage(pid, ident, base):
+    """A Person.bin record's stage: a recruit's (base record) when it joins; a story record's, the map its PID names
+    (PID_SC11_05_カイ); else its character's join stage."""
+    if not base and pid.startswith("PID_"):
+        m = pid[4:].split("_")
+        if len(m) >= 3 and m[0][:2] in ("SC", "BD", "WD", "DN") and "%s_%s" % (m[0], m[1]) in _MAP_STAGE:
+            return _MAP_STAGE["%s_%s" % (m[0], m[1])]
+    return _RECRUIT_STAGE.get(ident, 1)
+
+
+def story_stages(read, dispos_names, idents):
+    """MAP_STAGES and RECRUIT_STAGES as the game's files give them (the tests check the constants against this): read(name) returns
+    GameData/<name>'s bytes, dispos_names the Dispos/*.bin names. Returns ({map: stage}, {identifier: stage})."""
+    import json
+    import re
+    maps, joins = {}, {}
+    pat = re.compile(r"(?:SC|BD|WD|DN)\d\d_\d\d")
+    for name in ("Timeline_Part0_Ism.bin", "Timeline_Part1_Dit.bin", "Timeline_Part1_Kai.bin", "Timeline_Part1_Led.bin",
+                 "Timeline_Part1_Seo.bin", "Timeline_Part2.bin", "Timeline_Part3_Ism.bin"):
+        b = gamedata_bin.GameDataBin(read(name))
+        t = next(t for t in b.tables() if t.name == "タイムライン")
+        for _, rs in t.groups:
+            part = chap = 0
+            for r in rs:
+                x = b.record(t, r)
+                part, chap = x.get("部") or part, x.get("章") or chap
+                for m in pat.findall(json.dumps(x, ensure_ascii=False)):
+                    maps.setdefault(m, (part, chap))
+                if x.get("種類") == 19:                         # units join the party
+                    for n in x.get("引数") or []:
+                        joins.setdefault("PID_" + n, []).append(stage_of(part, chap))
+    b = gamedata_bin.GameDataBin(read("SideStory.bin"))
+    t = b.table("外伝")
+    for r in t.records():
+        maps.setdefault(b.record(t, r)["戦場"], SIDE_STORY_STAGE)
+    b = gamedata_bin.GameDataBin(read("Recommend.bin"))
+    t = b.table("おすすめ")
+    for r in t.records():
+        x = b.record(t, r)
+        if "スカウト" in (x["$key"] or "") and x.get("フェイス"):
+            joins.setdefault(x["フェイス"], []).append(stage_of(x["部"], x["開始章"]))
+    stages = {m: stage_of(*pc) for m, pc in maps.items()}
+    b = gamedata_bin.GameDataBin(read("Person.bin"))
+    t = b.table(T_PERSON)
+    ident = {b.key(r): b.value(r, t.field(F_IDENT)) for r in t.records()}
+    first_player, first_any = {}, {}
+    for n in dispos_names:
+        m = n[:-4]
+        if m not in stages:
+            continue
+        d = gamedata_bin.GameDataBin(read("Dispos/" + n))
+        dt = d.table(T_PLACE)
+        for r in dt.records():
+            pid = d.value(r, dt.field(F_PERSON))
+            if d.value(r, dt.field(F_ARMY)) == PLAYER_ARMY:
+                first_player[pid] = min(first_player.get(pid, 9), stages[m])
+            if ident.get(pid):
+                first_any[ident[pid]] = min(first_any.get(ident[pid], 9), stages[m])
+    recruits = {}
+    for i in idents:
+        base = next((k for k, x in ident.items() if x == i and "_" not in k[4:]), None)
+        j = joins.get(base)
+        recruits[i] = min(j) if j else min([x for x in (first_player.get(base), first_any.get(i)) if x] or [1])
+    return stages, recruits
 
 
 def class_name(key):
@@ -186,7 +298,7 @@ def apply_job(data):
 
 # ---- Item.bin ------------------------------------------------------------------------------------------------------------------------
 class Weapon:
-    __slots__ = ("key", "kind", "need", "flags", "skill")
+    __slots__ = ("key", "kind", "need", "flags", "skill", "copies")
 
     def drawn(self):
         return self.kind < WEAPON_KINDS and not self.skill and not self.flags & NOT_DRAWN_FLAGS
@@ -218,7 +330,16 @@ class Weapons:
             w.skill = bool(b.u32(r + fs) & 0xFFFF)
             self.list.append(w)
             self.by_key[w.key] = w
-        self.pool = {k: [w for w in self.list if w.drawn() and w.kind == k] for k in range(WEAPON_KINDS)}
+        # the plain weapons a draw picks from; each with its drawn forged copies {level: key} (Iron Sword: ＋1 to ＋5)
+        self.pool = {k: [w for w in self.list if w.drawn() and w.kind == k and UPGRADE_MARK not in w.key] for k in range(WEAPON_KINDS)}
+        for w in self.list:
+            w.copies = {}
+        for w in self.list:
+            if w.drawn() and UPGRADE_MARK in w.key:
+                base, _, level = w.key.rpartition(UPGRADE_MARK)
+                b = self.by_key.get(base)
+                if b is not None and b.drawn() and level.isdigit():
+                    b.copies[int(level)] = w.key
 
 
 # ---- the draw ------------------------------------------------------------------------------------------------------------------------
@@ -318,9 +439,29 @@ def draw_character(seed, ident, jobs, female):
     return Draw(boons, banes, line)
 
 
-def draw_weapon(rng, weapons, jobs, job, ranks, boons):
+def upgrade(rng, w, stage):
+    """The copy of plain weapon `w` a draw at `stage` gives: its upgrade level by STAGE_ODDS, the highest copy at or below it (4: any
+    copy from ＋4, else the highest)."""
+    r = rng.next() % 100
+    level = STAGE_ODDS[stage][-1][0]
+    for lv, weight in STAGE_ODDS[stage]:
+        if r < weight:
+            level = lv
+            break
+        r -= weight
+    copies = w.copies
+    if level >= 4:
+        high = sorted(n for n in copies if n >= 4)
+        if high:
+            return copies[high[rng.next() % len(high)]]
+    below = [n for n in copies if n <= level]
+    return copies[max(below)] if below else w.key
+
+
+def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage):
     """A weapon a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a boon type
-    BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), or None."""
+    BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), upgraded by the
+    story stage (upgrade()), or None."""
     j = jobs.by_key[job]
     kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k]]
     kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k]]
@@ -338,7 +479,7 @@ def draw_weapon(rng, weapons, jobs, job, ranks, boons):
     pool = [w for w in weapons.pool[kind] if w.wieldable(ranks)]
     band = max(w.need[kind] for w in pool)
     pool = [w for w in pool if w.need[kind] == band]
-    return pool[rng.next() % len(pool)].key
+    return upgrade(rng, pool[rng.next() % len(pool)], stage)
 
 
 def class_idents(kasumi):
@@ -359,7 +500,7 @@ def is_weapon(k, weapons, jobs):
     return w is not None and (w.kind < WEAPON_KINDS or k in jobs.own_weapons)
 
 
-def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed):
+def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage):
     """A unit's items with its weapons drawn again (see the module's rules), in place: a special weapon stays, any other becomes
     the class's own weapon (in order) or a random one it can wield. A weapon is added (the class's own, else a random one) when a
     special weapon stayed and nothing was drawn beside it, or (ensure) when the unit has no weapon it can wield. fixed: a map's
@@ -378,7 +519,7 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed):
             usable = usable or w.wieldable(ranks)
             kept = True
             continue
-        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons)
+        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage)
         if n is None:
             continue
         out[i] = n
@@ -386,7 +527,7 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed):
         usable = True
     if not (kept and not changed) and not (ensure and not usable):
         return out, changed
-    add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons)
+    add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage)
     if add is None:
         return out, changed
     if not fixed:
@@ -467,7 +608,8 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
             is_base = rec == base.get(ident)
             if (items or is_base) and None not in items:
                 rng = rng_for(seed, "items|" + b.key(rec))
-                new_list, n = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False)
+                stage = record_stage(b.key(rec), ident, is_base)
+                new_list, n = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False, stage)
                 if new_list != items:
                     arrays.append((rec + f[F_ITEMS], new_list))
                     n_weapons += n
@@ -482,9 +624,10 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
 
 
 # ---- Dispos/*.bin ----------------------------------------------------------------------------------------------------------------------
-def apply_dispos(data, seed, records, jobs, weapons):
+def apply_dispos(data, seed, records, jobs, weapons, name):
     """A map's placements: the weapons of every boss (records: {PID: Record}, the player's own recruits left out) drawn again, a drop
-    added 1 time in DROP_ODDS where none was, a mount of the wrong kind removed. Returns (bytes, (weapons, drops, mounts))."""
+    added 1 time in DROP_ODDS where none was, a mount of the wrong kind removed; upgrades by the map's stage (name: its file name).
+    Returns (bytes, (weapons, drops, mounts))."""
     b = gamedata_bin.parse(bytes(data))
     none = (bytes(data), (0, 0, 0))
     if b is None:
@@ -513,7 +656,7 @@ def apply_dispos(data, seed, records, jobs, weapons):
         slots = [i for i, k in enumerate(items) if is_weapon(k, weapons, jobs)]
         # the key names the weapons only: the spells' edit of the same map (first) changes the spell items
         rng = rng_for(seed, "carry|%s|%s" % (pid, "|".join("%d:%s" % (i, items[i]) for i in slots)))
-        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True)
+        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, map_stage(name))
         for o, old, now in zip(f_items, items, new):
             if now != old:
                 e.set_ptr(rec + o, now)
