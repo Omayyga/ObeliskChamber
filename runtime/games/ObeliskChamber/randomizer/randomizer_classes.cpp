@@ -443,6 +443,23 @@ ClassDraw draw_character(uint64_t seed, const std::string& ident, const ClassJob
             }
     if (above.empty()) above = divine;
     d.line[kDivineTier] = above.empty() ? d.line[kMasterTier] : pick_weighted(s, above, d)->key;
+    // a bane in a type the line needs (owner, 2026-12-01: a Ranger with a Bow bane) moves to a type the line does not need, nor a boon
+    // or bane has; none left: it goes
+    bool needed[kTypes] = {};
+    for (int tier = 1; tier <= kDivineTier; ++tier)
+        if (const ClassJob* j = jobs.get(d.line[tier]))
+            for (size_t i = 0; i < kTypes; ++i)
+                if (i != kSpecial && j->least[i]) needed[i] = true;
+    constexpr size_t kGone = SIZE_MAX;
+    auto has = [](const std::vector<size_t>& v, size_t i) { return std::find(v.begin(), v.end(), i) != v.end(); };
+    for (size_t k = 0; k < d.banes.size(); ++k) {
+        if (!needed[d.banes[k]]) continue;
+        std::vector<size_t> free;
+        for (size_t i = 0; i < kTypes; ++i)
+            if (i != kSpecial && !needed[i] && !has(d.boons, i) && !has(d.banes, i)) free.push_back(i);
+        d.banes[k] = free.empty() ? kGone : free[static_cast<size_t>(splitmix64(s) % free.size())];
+    }
+    d.banes.erase(std::remove(d.banes.begin(), d.banes.end(), kGone), d.banes.end());
     return d;
 }
 

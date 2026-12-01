@@ -21,6 +21,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
          weighted the same way, and a Divine class above the Master (or above the Advanced class: the Apsara is above the Dancer;
          "above" by either link, as below), any Divine class when none is. A class locked to women only for a woman's look (the sex of the look the slot wears; Eshmel's
          record says "the player's choice", 3, and never gets one); when that leaves a tier empty, a class of the same family (系統).
+      3. a bane in a type some class of the line needs (a least rank) moves to a type none of them needs and no boon or bane has (drawn
+         in TYPES order; none left: the bane goes), so a Ranger never has a Bow bane (owner, 2026-12-01).
   - every record of the character with a class: the class of its tier on the line (Commoner/Noble/God: the Beginner one; a
     dismounted twin: the new class's twin); the boons and banes; each starting rank raised to the new class's least; the
     auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay.
@@ -458,6 +460,15 @@ def draw_character(seed, ident, jobs, female):
     tops = [jobs.by_key[line[MASTER]], jobs.by_key[line[3]]]
     above = [j for j in divine if any(j.lower == t.key or t.upper == j.key for t in tops)] or divine
     line[DIVINE] = pick_weighted(rng, above, boons, banes).key if above else line[MASTER]
+    # a bane in a type the line needs (owner, 2026-12-01: a Ranger with a Bow bane) moves to a type the line does not need, nor a boon
+    # or bane has; none left: it goes
+    needed = {i for t in range(1, DIVINE + 1) for i in BOON_TYPES if jobs.by_key[line[t]].least[i]}
+    for k, b in enumerate(list(banes)):
+        if b not in needed:
+            continue
+        free = [i for i in BOON_TYPES if i not in needed and i not in boons and i not in banes]
+        banes[k] = free[rng.next() % len(free)] if free else None
+    banes = [b for b in banes if b is not None]
     return Draw(boons, banes, line)
 
 

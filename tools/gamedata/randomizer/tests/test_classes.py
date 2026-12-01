@@ -145,6 +145,8 @@ class TestClassesInGame(unittest.TestCase):
         self.assertNotIn(rc.SPECIAL, d.boons + d.banes)
         self.assertIn(len(d.boons), [n for n, _ in rc.BOON_COUNTS])
         self.assertIn(len(d.banes), [n for n, _ in rc.BANE_COUNTS])
+        needed = {i for k in d.line.values() for i in rc.BOON_TYPES if jobs.by_key[k].least[i]}
+        self.assertEqual(needed & set(d.banes), set(), d.line)       # no bane in a type the line needs
         for tier, k in d.line.items():
             j = jobs.by_key[k]
             self.assertTrue(jobs.drawable(k), k)
@@ -173,6 +175,13 @@ class TestClassesInGame(unittest.TestCase):
         for seed in range(3000):
             seen |= set(rc.draw_character(seed, "Kai", self.jobs, seed % 2 == 0).line.values())
         self.assertEqual({j.key for j in self.jobs.list if self.jobs.drawable(j.key)} - seen, set())
+
+    def test_banes_off_the_line(self):
+        # the owner's report (2026-12-01): Hong Hua's slot drew a Bow bane on a Hunter > Rogue > Ranger > Trickster line; the bane moves
+        d = rc.draw_character(17199373145840923133, "Kou", self.jobs, True)
+        self.assertEqual([rc.class_name(d.line[t]) for t in range(1, 6)], ["Hunter", "Rogue", "Ranger", "Trickster", "The Calamity"])
+        self.assertNotIn(3, d.banes)
+        self.assertEqual(len(d.banes), 1)
 
     @staticmethod
     def records(data):
