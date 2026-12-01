@@ -98,15 +98,20 @@ class TestClasses(unittest.TestCase):
         self.assertEqual(seen[2], {"IID_鉄剣", "IID_鉄剣＋１"})
         self.assertEqual(seen[3], {"IID_鉄剣", "IID_鉄剣＋１", "IID_鉄剣＋３"})
         self.assertEqual(seen[4], {"IID_鉄剣", "IID_鉄剣＋１", "IID_鉄剣＋３", "IID_鉄剣＋５"})
+        self.assertEqual(seen[5], {"IID_鉄剣＋１", "IID_鉄剣＋３", "IID_鉄剣＋５"})   # the Prologue: never plain
+        # a weapon with no copies stays plain, even in the Prologue
+        self.assertEqual(rc.upgrade(SplitMix64(1), f.weapons.by_key["IID_木剣"], rc.PROLOGUE), "IID_木剣")
 
     def test_stages(self):
-        self.assertEqual([rc.stage_of(*pc) for pc in ((0, 1), (1, 1), (1, 7), (1, 8), (1, 12), (2, 3), (3, 7))], [4, 1, 1, 2, 2, 3, 4])
+        self.assertEqual([rc.stage_of(*pc) for pc in ((0, 1), (1, 1), (1, 7), (1, 8), (1, 12), (2, 3), (3, 7))], [5, 1, 1, 2, 2, 3, 4])
         self.assertEqual(rc.map_stage("SC11_10_Display.bin"), 2)
-        self.assertEqual(rc.map_stage("SC00_00.bin"), 4)
+        self.assertEqual(rc.map_stage("SC00_00.bin"), 5)
+        self.assertEqual(rc.map_stage("SC00_06.bin"), 4)
         self.assertEqual(rc.map_stage("DB_01.bin"), 1)
         self.assertEqual(rc.record_stage("PID_SC30_01_ボナパルテ", "Bon", False), 3)
         self.assertEqual(rc.record_stage("PID_WD_カイ", "Kai", False), 1)
-        self.assertEqual(rc.record_stage("PID_コウカ", "Kou", True), 4)
+        self.assertEqual(rc.record_stage("PID_コウカ", "Kou", True), 5)
+        self.assertEqual(rc.record_stage("PID_イシュマール", "Ism", True), 5)
 
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
@@ -120,11 +125,13 @@ class TestClassesInGame(unittest.TestCase):
         cls.job, cls.item, cls.person = read("Job.bin"), read("Item.bin"), read("Person.bin")
         cls.jobs, cls.weapons = rc.Jobs(cls.job), rc.Weapons(cls.item)
 
-    MAX_LEVEL = {1: 0, 2: 2, 3: 3, 4: 9}
+    MAX_LEVEL = {1: 0, 2: 2, 3: 3, 4: 9, 5: 9}
 
     def check_level(self, key, stage, what):
         level = int(key.rpartition(rc.UPGRADE_MARK)[2]) if rc.UPGRADE_MARK in key else 0
         self.assertLessEqual(level, self.MAX_LEVEL[stage], (what, key, stage))
+        if stage == rc.PROLOGUE and self.weapons.by_key[key].copies:
+            self.assertGreater(level, 0, (what, key))   # the Prologue: a weapon that has copies is never plain
 
     def band(self, kind, ranks):
         return max(w.need[kind] for w in self.weapons.pool[kind] if w.wieldable(ranks))

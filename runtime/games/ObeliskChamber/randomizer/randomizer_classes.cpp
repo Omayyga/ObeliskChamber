@@ -114,9 +114,10 @@ constexpr uint32_t kNotDrawnFlags = 0x4 | 0x100 | 0x4000;
 constexpr uint32_t kSignatureFlags = 0x2 | 0x400 | 0x4000;   // special weapons: The Nameless, the lords' and unique ones, their copies
 constexpr uint64_t kDropOdds = 20;
 constexpr uint8_t kERank = 1;   // the E rank a unit gets in its class's best weapon type when it has none it can use
-// Upgrade levels by story stage (randomizer/classes.py STAGE_ODDS): {level, weight out of 100} per stage 1-4; level 4 is "4 and up"
+// Upgrade levels by story stage (randomizer/classes.py STAGE_ODDS): {level, weight out of 100} per stage 1-5; level 4 is "4 and up"
 const std::vector<std::pair<int, uint64_t>> kStageOdds[] = {
-    {}, {{0, 100}}, {{0, 70}, {1, 25}, {2, 5}}, {{0, 35}, {1, 30}, {2, 25}, {3, 10}}, {{0, 15}, {1, 15}, {2, 20}, {3, 20}, {4, 30}}};
+    {}, {{0, 100}}, {{0, 70}, {1, 25}, {2, 5}}, {{0, 35}, {1, 30}, {2, 25}, {3, 10}}, {{0, 15}, {1, 15}, {2, 20}, {3, 20}, {4, 30}},
+    {{1, 30}, {2, 20}, {3, 20}, {4, 30}}};   // 5: the Prologue, never plain (owner, 2026-12-01)
 constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
 // Each story map's stage and each recruit's join stage (randomizer/classes.py MAP_STAGES, RECRUIT_STAGES; generated from them)
 const std::pair<const char*, uint8_t> kMapStages[] = {
@@ -131,17 +132,17 @@ const std::pair<const char*, uint8_t> kMapStages[] = {
     {"SC13_11", 2}, {"SC13_12", 2}, {"SC13_13", 2}, {"SC14_11", 2}, {"SC14_12", 2}, {"SC14_13", 2}, {"SC14_14", 2}, {"SC14_15", 2},
     {"SCXX_00", 2}, {"SCXX_01", 2}, {"SCXX_02", 2}, {"SCXX_03", 2}, {"SCXX_04", 2}, {"SCXX_05", 2}, {"SCXX_06", 2}, {"SCXX_07", 2},
     {"SCXX_08", 2}, {"WD15_11", 2}, {"DN20_00", 3}, {"SC30_00", 3}, {"SC30_01", 3}, {"SC30_03", 3}, {"SC30_05", 3}, {"SC30_06", 3},
-    {"SC30_07", 3}, {"SC30_08", 3}, {"DN00_00", 4}, {"DN30_00", 4}, {"SC00_00", 4}, {"SC00_01", 4}, {"SC00_02", 4}, {"SC00_03", 4},
-    {"SC00_04", 4}, {"SC00_05", 4}, {"SC00_06", 4}, {"SC00_07", 4}, {"SC00_08", 4}, {"SC00_09", 4}, {"SC00_10", 4}, {"SC00_11", 4},
-    {"SC00_12", 4}, {"SC00_13", 4}, {"SC00_14", 4}, {"SC00_15", 4}, {"SC00_16", 4},
+    {"SC30_07", 3}, {"SC30_08", 3}, {"DN30_00", 4}, {"SC00_06", 4}, {"SC00_07", 4}, {"SC00_08", 4}, {"SC00_09", 4}, {"SC00_10", 4},
+    {"SC00_11", 4}, {"SC00_12", 4}, {"SC00_13", 4}, {"SC00_14", 4}, {"SC00_15", 4}, {"SC00_16", 4}, {"DN00_00", 5}, {"SC00_00", 5},
+    {"SC00_01", 5}, {"SC00_02", 5}, {"SC00_03", 5}, {"SC00_04", 5}, {"SC00_05", 5},
 };
 const std::pair<const char*, uint8_t> kRecruitStages[] = {
     {"Gat", 2}, {"Max", 2}, {"Dan", 2}, {"Lou", 2}, {"Sim", 2}, {"Fia", 2}, {"Sol", 2}, {"Mar", 2},
     {"Aur", 2}, {"Pep", 2}, {"Ven", 2}, {"Jas", 2}, {"Ale", 2}, {"Ann", 2}, {"Kra", 2}, {"Zen", 2},
-    {"Znz", 2}, {"Qui", 2}, {"Dag", 3}, {"Lyr", 3}, {"Gil", 3}, {"Lin", 3}, {"Ism", 3}, {"Kou", 4},
-    {"Tro", 4}, {"Asw", 4}, {"Gra", 4}, {"Tah", 4}, {"Cir", 4}, {"Che", 4}, {"Shi", 4}, {"Hyo", 4},
-    {"Bou", 4}, {"Ma\xef\xbd\x84", 4}, {"Ara", 4}, {"Hno", 4}, {"Ban", 4}, {"Bre", 4}, {"Dra", 4}, {"Coh", 4},
-    {"Mhm", 4},
+    {"Znz", 2}, {"Qui", 2}, {"Dag", 3}, {"Lyr", 3}, {"Gil", 3}, {"Lin", 3}, {"Asw", 4}, {"Gra", 4},
+    {"Tah", 4}, {"Cir", 4}, {"Che", 4}, {"Shi", 4}, {"Hyo", 4}, {"Bou", 4}, {"Ma\xef\xbd\x84", 4}, {"Ara", 4},
+    {"Hno", 4}, {"Ban", 4}, {"Bre", 4}, {"Dra", 4}, {"Coh", 4}, {"Mhm", 4}, {"Kou", 5}, {"Tro", 5},
+    {"Ism", 5},
 };
 constexpr uint8_t kPlayerArmy = 0;
 constexpr const char* kEshmelIdent = "Ism";

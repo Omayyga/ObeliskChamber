@@ -32,8 +32,9 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
     has none it can wield and its class uses one. The Elephant Rider gets its own weapons (専用装備).
   - upgrades (owner, 2026-11-30: "maxed iron weapons can solo Part 1"): the weapon is drawn among the plain weapons of the band, then
     its upgrade level (its forged copy, ＋1-＋9) by the story stage of the draw (STAGE_ODDS): 1 Part 1 before Chapter 8 (plain
-    only), 2 Part 1 from Chapter 8 (and the side stories), 3 Part 2, 4 Part 3 and the Prologue; the highest copy the weapon has at or
-    below the level drawn ("4 and up": any copy from ＋4). A map's stage is its battle's part and chapter (MAP_STAGES, from the
+    only), 2 Part 1 from Chapter 8 (and the side stories), 3 Part 2, 4 Part 3, 5 the Prologue (owner, 2026-12-01: never plain, its
+    armoured enemies need upgrades; Part 3's odds with the plain share moved to ＋1); the highest copy the weapon has at or below the
+    level drawn ("4 and up": any copy from ＋4; a weapon with no copies stays plain). A map's stage is its battle's part and chapter (MAP_STAGES, from the
     timelines: story_stages()); a story record's, its map's; a recruit's (base record), when it joins (RECRUIT_STAGES); any other
     map or record, stage 1.
   - weapon types (owner's bug report 2026-11-30: a Bishop with only lances could not attack): a class cannot use a type it has
@@ -83,7 +84,8 @@ SIGNATURE_FLAGS = 0x2 | 0x400 | 0x4000
 DROP_ODDS = 20                            # an enemy with no droppable weapon drops its weapon 1 time in 20 (owner: 5%)
 # Upgrade levels by story stage (owner, 2026-11-30): (level, weight out of 100); level 4 stands for "4 and up"
 STAGE_ODDS = {1: [(0, 100)], 2: [(0, 70), (1, 25), (2, 5)], 3: [(0, 35), (1, 30), (2, 25), (3, 10)],
-              4: [(0, 15), (1, 15), (2, 20), (3, 20), (4, 30)]}
+              4: [(0, 15), (1, 15), (2, 20), (3, 20), (4, 30)], 5: [(1, 30), (2, 20), (3, 20), (4, 30)]}
+PROLOGUE = 5
 UPGRADE_MARK = "＋"
 STAGE_CHAPTER = 8                         # Part 1 from this chapter on is stage 2 (owner)
 # Each story map's stage (story_stages() derives it from GameData/Timeline_*.bin; the side stories, SCXX, run in Part 1 Ch. 9-11)
@@ -96,14 +98,17 @@ MAP_STAGES = {stage: m.split() for stage, m in (
            SC12_17 SC13_09 SC13_10 SC13_11 SC13_12 SC13_13 SC14_11 SC14_12 SC14_13 SC14_14 SC14_15 SCXX_00 SCXX_01 SCXX_02 SCXX_03
            SCXX_04 SCXX_05 SCXX_06 SCXX_07 SCXX_08 WD15_11"""),
     (3, "DN20_00 SC30_00 SC30_01 SC30_03 SC30_05 SC30_06 SC30_07 SC30_08"),
-    (4, """DN00_00 DN30_00 SC00_00 SC00_01 SC00_02 SC00_03 SC00_04 SC00_05 SC00_06 SC00_07 SC00_08 SC00_09 SC00_10 SC00_11 SC00_12
-           SC00_13 SC00_14 SC00_15 SC00_16"""))}
-# When each recruit joins (story_stages()): a story join (the timelines' party joins) or a scout tip (Recommend.bin), else the
-# earlier of its first placement as a player unit and its first appearance in a story map. Every other character: stage 1.
+    (4, "DN30_00 SC00_06 SC00_07 SC00_08 SC00_09 SC00_10 SC00_11 SC00_12 SC00_13 SC00_14 SC00_15 SC00_16"),
+    (5, "DN00_00 SC00_00 SC00_01 SC00_02 SC00_03 SC00_04 SC00_05"))}
+# When each recruit joins (story_stages()): a story join (the timelines' party joins; Eshmel, the protagonist, at the start of the
+# Prologue) or a scout tip (Recommend.bin), else the earlier of its first placement as a player unit and its first appearance in a
+# story map. Every other character: stage 1.
 RECRUIT_STAGES = {stage: m.split() for stage, m in (
     (2, "Gat Max Dan Lou Sim Fia Sol Mar Aur Pep Ven Jas Ale Ann Kra Zen Znz Qui"),
-    (3, "Dag Lyr Gil Lin Ism"),
-    (4, "Kou Tro Asw Gra Tah Cir Che Shi Hyo Bou Maｄ Ara Hno Ban Bre Dra Coh Mhm"))}
+    (3, "Dag Lyr Gil Lin"),
+    (4, "Asw Gra Tah Cir Che Shi Hyo Bou Maｄ Ara Hno Ban Bre Dra Coh Mhm"),
+    (5, "Kou Tro Ism"))}
+PROTAGONIST = "PID_イシュマール"           # joins at the start of the Prologue (no timeline join names him)
 SIDE_STORY_STAGE = (1, 9)                 # the side stories' part and chapter (SideStory.bin: Sep-Oct, Part 1 Ch. 9-11)
 _MAP_STAGE = {m: st for st, ms in MAP_STAGES.items() for m in ms}
 _RECRUIT_STAGE = {i: st for st, ids in RECRUIT_STAGES.items() for i in ids}
@@ -156,7 +161,7 @@ def stage_of(part, chapter):
     """The story stage of a part and chapter (STAGE_ODDS)."""
     if part == 1:
         return 1 if chapter < STAGE_CHAPTER else 2
-    return {0: 4, 2: 3, 3: 4}.get(part, 1)
+    return {0: PROLOGUE, 2: 3, 3: 4}.get(part, 1)
 
 
 def map_stage(name):
@@ -181,7 +186,7 @@ def story_stages(read, dispos_names, idents):
     GameData/<name>'s bytes, dispos_names the Dispos/*.bin names. Returns ({map: stage}, {identifier: stage})."""
     import json
     import re
-    maps, joins = {}, {}
+    maps, joins = {}, {PROTAGONIST: [stage_of(0, 1)]}
     pat = re.compile(r"(?:SC|BD|WD|DN)\d\d_\d\d")
     for name in ("Timeline_Part0_Ism.bin", "Timeline_Part1_Dit.bin", "Timeline_Part1_Kai.bin", "Timeline_Part1_Led.bin",
                  "Timeline_Part1_Seo.bin", "Timeline_Part2.bin", "Timeline_Part3_Ism.bin"):
