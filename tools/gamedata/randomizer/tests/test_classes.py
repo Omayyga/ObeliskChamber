@@ -213,8 +213,12 @@ class TestClassesInGame(unittest.TestCase):
             reclassed += 1
             least = self.jobs.by_key[new].least
             ranks = [b1.d[H + r + o] for o in rank_f]
-            for i, o in enumerate(rank_f):
-                self.assertEqual(ranks[i], max(b0.d[H + r0[key] + o], least[i]))
+            want = [max(b0.d[H + r0[key] + o], least[i]) for i, o in enumerate(rank_f)]
+            nj = self.jobs.by_key[new]
+            best = rc.best_weapon_kind(nj)
+            if best is not None and not any(want[k] and nj.apt[k] >= 0 for k in range(rc.WEAPON_KINDS)):
+                want[best] = rc.E_RANK              # no rank in a type its class can use: E in the class's best type
+            self.assertEqual(ranks, want, key)
             for i, o in enumerate(apt_f):
                 v = b1.d[H + r + o]
                 if i == rc.SPECIAL:
@@ -228,15 +232,24 @@ class TestClassesInGame(unittest.TestCase):
                 if w is not None and w.signature():
                     self.assertIn(k, items1, key)      # a signature weapon stays
             weapons = [self.weapons.by_key[k] for k in items1 if rc.is_weapon(k, self.weapons, self.jobs)]
+            nj = self.jobs.by_key[new]
+            # every unit can attack: a weapon type its class can use with a rank, or (magic-only classes) a forced attack spell
+            best = rc.best_weapon_kind(nj)
+            if best is not None:
+                self.assertTrue(any(ranks[k] and nj.apt[k] >= 0 for k in range(rc.WEAPON_KINDS)), key)
+            elif not nj.own:
+                self.assertTrue(rc.has_attack_spell(x1.get("強制魔法", [])), key)
             for w in weapons:
-                self.assertTrue(w.signature() or w.wieldable(ranks) or w.key in self.jobs.own_weapons, (key, w.key))
+                # a magic-only class keeps what it carried (it attacks with its forced spell)
+                self.assertTrue(w.signature() or w.usable(nj, ranks) or w.key in self.jobs.own_weapons or
+                                (best is None and w.key in items0), (key, w.key))
                 if not w.signature() and w.key not in self.jobs.own_weapons and w.wieldable(ranks) and items1 != items0:
                     self.assertEqual(w.need[w.kind], self.band(w.kind, ranks), (key, w.key))   # the unit's own level
                     self.check_level(w.key, rc.record_stage(key, ident, recs[key].base), key)
-            if any(self.weapons.by_key[k].signature() for k in items0 if k in self.weapons.by_key) and self.can_wield(ranks):
+            if any(self.weapons.by_key[k].signature() for k in items0 if k in self.weapons.by_key) and best is not None:
                 self.assertGreaterEqual(len(weapons), 2, key)        # the special weapon and a random one
-            if recs[key].base and any(ranks[k] for k in range(rc.WEAPON_KINDS)) and not self.jobs.by_key[new].own:
-                self.assertTrue(any(w.wieldable(ranks) for w in weapons), key)
+            if recs[key].base and best is not None and not nj.own:
+                self.assertTrue(any(w.usable(nj, ranks) for w in weapons), key)   # a recruit can always attack
         self.assertGreater(reclassed, 400)
         # the maps: bosses wield what they carry, drops stay, mounts fit
         n_drops = n_maps = 0
@@ -270,9 +283,10 @@ class TestClassesInGame(unittest.TestCase):
                             self.assertEqual(w.need[w.kind], self.band(w.kind, rec.ranks), (name, pid, k1))
                             self.check_level(k1, rc.map_stage(name), (name, pid))
                         # a unit that can wield no weapon at all (a mage) keeps what it carried: it attacks with spells
-                        none = not any(v.wieldable(rec.ranks) for k in range(rc.WEAPON_KINDS) for v in self.weapons.pool[k])
-                        self.assertTrue(w.signature() or w.wieldable(rec.ranks) or k1 in self.jobs.own_weapons or
-                                        (none and k1 == k0), (name, pid, k1))
+                        none = not any(v.usable(self.jobs.by_key[rec.job], rec.ranks) for k in range(rc.WEAPON_KINDS)
+                                       for v in self.weapons.pool[k])
+                        self.assertTrue(w.signature() or w.usable(self.jobs.by_key[rec.job], rec.ranks) or (none and k1 == k0),
+                                        (name, pid, k1))
                     elif k0 != k1:
                         self.assertFalse(rc.is_weapon(k0, self.weapons, self.jobs) and k1 is None)
                 mount = xn.get("乗り物")
@@ -286,6 +300,14 @@ class TestClassesInGame(unittest.TestCase):
 
     def test_units_and_kasumi(self):
         self.check(42, True, True)
+
+    def test_magic_only_classes(self):
+        # seeds until some record lands on a class that can use no weapon type (Troubadour, Valkyrium)
+        for seed in range(1, 40):
+            lines = self.check(seed, False, False)
+            if not lines[-1].split("drawn, ")[1].startswith("0 attack"):
+                return
+        self.fail("no magic-only class in 39 seeds")
 
     def test_story_stages(self):
         root = os.path.join(ROMFS, "GameData")

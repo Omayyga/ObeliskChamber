@@ -36,6 +36,12 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
     below the level drawn ("4 and up": any copy from ＋4). A map's stage is its battle's part and chapter (MAP_STAGES, from the
     timelines: story_stages()); a story record's, its map's; a recruit's (base record), when it joins (RECRUIT_STAGES); any other
     map or record, stage 1.
+  - weapon types (owner's bug report 2026-11-30: a Bishop with only lances could not attack): a class cannot use a type it has
+    aptitude -1 in (vanilla units carry no such weapon). A draw takes the class's needed types the unit has a rank in, else any type
+    the class can use that the unit has a rank in; a record with no rank in any type its class can use gets E (1) in the class's best
+    usable type (highest aptitude, the first on a tie). A kept special weapon counts as usable only in a type the class can use. A
+    record whose class can use no weapon type (Troubadour, Valkyrium: magic only) gets a forced black attack spell (強制魔法: a
+    random low-tier black spell, FORCED_SPELLS) unless it already has one.
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
@@ -50,7 +56,7 @@ import gamedata_edit
 
 from .common import SplitMix64, fnv1a64
 from .units import KASUMI_SLOT, POOL
-from .spells import write_arrays, _array
+from .spells import BLACK, CATALOGUE, LOW, WALL, _array, spell_by_iid, write_arrays
 
 # The types, in the files' order: Job.bin's names (aptitude s8 and least rank u8) and Person.bin's (its rank u8 says 騎馬)
 TYPES = ["剣", "槍", "斧", "弓", "格闘", "黒魔", "白魔", "特殊", "歩兵", "騎兵", "重装", "飛行", "指揮"]
@@ -122,9 +128,14 @@ CLASS_NAMES = dict([
     ("ザ・ゴッドハンド", "The Godhand"), ("ジ・アヴァタール", "The Avatar"), ("ザ・キャバリアー", "The Cavalier"),
 ])
 
+# A magic-only class's forced attack spell: a low-tier black spell (all of them attack; spells.py's catalogue order)
+FORCED_SPELLS = [s.iid for s in CATALOGUE if s.type == BLACK and s.tier == LOW and s.base != WALL]
+E_RANK = 1
+
 T_JOB, T_RIDE, T_PERSON, T_ITEM, T_PLACE = "兵種", "乗り物", "個人", "アイテム", "配置"
 F_IDENT, F_GENDER, F_AID, F_REUSE = "識別子", "性別", "アセットフラグ", "アセット流用"
 F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS = "兵種", "前期デフォルト兵種", "後期デフォルト兵種", "初期アイテム", "自動成長適用技能"
+F_FORCE = "強制魔法"
 F_PERSON, F_ARMY, F_MOUNT = "個人", "軍", "乗り物"
 F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
 F_DROP = ["落下１", "落下２", "落下３", "落下４", "落下５"]
@@ -306,6 +317,12 @@ class Weapon:
     def signature(self):
         return bool(self.skill or self.flags & SIGNATURE_FLAGS)
 
+    def usable(self, job, ranks):
+        """A unit of class `job` (a Job) with `ranks` can attack with it: its ranks, and a type the class can use (or the class's own)."""
+        if self.kind >= WEAPON_KINDS:
+            return self.key in job.own
+        return job.apt[self.kind] >= 0 and self.wieldable(ranks)
+
     def wieldable(self, ranks):
         return all(ranks[i] >= n for i, n in enumerate(self.need) if n)
 
@@ -463,8 +480,8 @@ def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage):
     BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), upgraded by the
     story stage (upgrade()), or None."""
     j = jobs.by_key[job]
-    kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k]]
-    kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k]]
+    kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k] and j.apt[k] >= 0]
+    kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k] and j.apt[k] >= 0]
     kinds = [k for k in kinds if any(w.wieldable(ranks) for w in weapons.pool[k])]
     if not kinds:
         return None
@@ -516,7 +533,7 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage
             continue
         w = weapons.by_key[k]
         if w.signature():
-            usable = usable or w.wieldable(ranks)
+            usable = usable or w.usable(j, ranks)
             kept = True
             continue
         n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage)
@@ -545,11 +562,21 @@ class Record:
     __slots__ = ("ident", "job", "ranks", "boons", "base")
 
 
+def best_weapon_kind(job):
+    """The weapon type a class uses best (highest aptitude >= 0, the first on a tie), or None: magic only."""
+    kinds = [k for k in range(WEAPON_KINDS) if job.apt[k] >= 0]
+    return max(kinds, key=lambda k: (job.apt[k], -k)) if kinds else None
+
+
+def has_attack_spell(items):
+    return any(s is not None and s.type == BLACK and s.base != WALL for s in map(spell_by_iid, items))
+
+
 def apply_person(data, seed, jobs, weapons, kasumi=False):
     """Person.bin with every class-randomized character's records reclassed. Returns (bytes, log lines, {PID: Record})."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(T_PERSON)
-    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS)}
+    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS, F_FORCE)}
     rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
     apt_f = [typed_field(t, n, "s8").off for n in TYPES]
     idents = class_idents(kasumi)
@@ -564,7 +591,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
             base[ident] = rec
     e = gamedata_edit.Editor(bytes(data))
     arrays, lines, records = [], [], {}
-    n_recs = n_weapons = drawn = 0
+    n_recs = n_weapons = n_spells = drawn = 0
     for ident in idents:
         rs = recs.get(ident)
         if not rs:
@@ -586,12 +613,18 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
             for i, o in enumerate(apt_f):
                 if i != SPECIAL:
                     e.data[rec + o] = d.aptitude(i) & 0xFF
-            least = jobs.by_key[new].least
-            ranks = []
+            nj = jobs.by_key[new]
+            ranks = [max(b.d[H + rec + o], nj.least[i]) for i, o in enumerate(rank_f)]
+            best = best_weapon_kind(nj)
+            if best is not None and not any(ranks[k] and nj.apt[k] >= 0 for k in range(WEAPON_KINDS)):
+                ranks[best] = E_RANK                    # a weapon it can use: E in its class's best type
             for i, o in enumerate(rank_f):
-                r = max(b.d[H + rec + o], least[i])
-                e.data[rec + o] = r
-                ranks.append(r)
+                e.data[rec + o] = ranks[i]
+            forced = _array(b, rec + f[F_FORCE])
+            if best is None and not nj.own and None not in forced and not has_attack_spell(forced):
+                rng = rng_for(seed, "magic|" + b.key(rec))
+                arrays.append((rec + f[F_FORCE], forced + [FORCED_SPELLS[rng.next() % len(FORCED_SPELLS)]]))
+                n_spells += 1
             e.data[rec + f[F_FOCUS]:rec + f[F_FOCUS] + 2] = focus.to_bytes(2, "little")
             for fld in (F_EARLY, F_LATE):
                 old_list = _array(b, rec + f[fld])
@@ -619,8 +652,8 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
     write_arrays(e, b.data_size, arrays)
     out = e.build()
     head = "randomizer: classes: seed %d: %d characters" % (seed, drawn)
-    return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn (fnv1a64 %016x)" % (
-        n_recs, n_weapons, fnv1a64(out))], records
+    return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn, %d attack spells forced "
+                                  "(fnv1a64 %016x)" % (n_recs, n_weapons, n_spells, fnv1a64(out))], records
 
 
 # ---- Dispos/*.bin ----------------------------------------------------------------------------------------------------------------------

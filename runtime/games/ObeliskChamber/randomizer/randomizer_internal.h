@@ -255,6 +255,7 @@ struct GroupTable : Table {
 bool find_any_table(const Bin& b, const char* name, GroupTable* t);
 
 // Tables and fields more than one part reads (UTF-8)
+constexpr const char* kFieldForceMagic = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\xe6\xb3\x95";   // 強制魔法 (forced magic)
 constexpr const char* kTableItem = "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // アイテム
 constexpr const char* kTablePlace = "\xe9\x85\x8d\xe7\xbd\xae";                          // 配置 (a map's placements)
 const char* const kFieldCarry[] = {"\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x91", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x92", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x93", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x94", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x95"};   // アイテム１ アイテム２ アイテム３ アイテム４ アイテム５
@@ -448,6 +449,8 @@ void edit_item(const NxModFile* file, void*);
 bool match_dispos(const std::string& key);
 void edit_dispos(const NxModFile* file, void*);
 uint64_t fnv1a64_str(const std::string& s);
+std::vector<std::string> forced_attack_spells();                 // the low-tier black spells, as items (every one attacks)
+bool has_attack_spell(const std::vector<std::string>& items);    // a black spell that attacks is among these items
 bool ends_with_str(const std::string& s, const std::string& end);
 // A data[] field's strings ("" for a null element)
 std::vector<std::string> str_array(const Bin& b, uint64_t at);

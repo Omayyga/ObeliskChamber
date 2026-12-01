@@ -87,7 +87,6 @@ constexpr const char* kListNone = "LID_\xe7\x84\xa1\xe3\x81\x97";   // LID_無�
 constexpr const char* kFieldLevel = "\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // レベル
 constexpr const char* kFieldKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 技能タイプ
 constexpr const char* kFieldRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
-constexpr const char* kFieldForceMagic = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\xe6\xb3\x95";   // 強制魔法
 constexpr const char* kFieldExcludeMagic = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95";   // 除外魔法
 constexpr const char* kFieldUses = "\xe8\x80\x90\xe4\xb9\x85";   // 耐久
 constexpr const char* kFieldGrant = "\xe4\xbb\x98\xe4\xb8\x8e\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 付与スキル
@@ -321,6 +320,26 @@ bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
 }
 
 std::string spell_mode_name(int mode) { return mode == 2 ? "full" : "shuffle"; }
+
+// randomizer/classes.py FORCED_SPELLS: the low-tier black spells (every one attacks), in the catalogue's order, as items
+std::vector<std::string> forced_attack_spells() {
+    std::vector<std::string> out;
+    for (size_t i = 0; i < kCatalogue; ++i) {
+        const Spell& s = spell_list()[i];
+        if (s.type == kBlack && s.tier == kLow && s.base != kSpellWall) out.push_back("IID_" + s.name);
+    }
+    return out;
+}
+
+// randomizer/classes.py has_attack_spell(): a list of items holds a black spell that attacks (any but Wandering Wall)
+bool has_attack_spell(const std::vector<std::string>& items) {
+    for (const std::string& it : items) {
+        const int i = spell_by_iid(it);
+        if (i >= 0 && spell_list()[static_cast<size_t>(i)].type == kBlack && spell_list()[static_cast<size_t>(i)].base != kSpellWall)
+            return true;
+    }
+    return false;
+}
 
 std::vector<std::string> spell_new_idents(bool kasumi) {
     std::vector<std::string> out(std::begin(kSpellNewIdents), std::end(kSpellNewIdents));

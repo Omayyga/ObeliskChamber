@@ -113,6 +113,7 @@ constexpr uint8_t kMasterTier = 4, kDivineTier = 5;
 constexpr uint32_t kNotDrawnFlags = 0x4 | 0x100 | 0x4000;
 constexpr uint32_t kSignatureFlags = 0x2 | 0x400 | 0x4000;   // special weapons: The Nameless, the lords' and unique ones, their copies
 constexpr uint64_t kDropOdds = 20;
+constexpr uint8_t kERank = 1;   // the E rank a unit gets in its class's best weapon type when it has none it can use
 // Upgrade levels by story stage (randomizer/classes.py STAGE_ODDS): {level, weight out of 100} per stage 1-4; level 4 is "4 and up"
 const std::vector<std::pair<int, uint64_t>> kStageOdds[] = {
     {}, {{0, 100}}, {{0, 70}, {1, 25}, {2, 5}}, {{0, 35}, {1, 30}, {2, 25}, {3, 10}}, {{0, 15}, {1, 15}, {2, 20}, {3, 20}, {4, 30}}};
@@ -255,6 +256,11 @@ struct ClassWeapon {
     std::map<int, size_t> copies;   // a plain weapon's drawn forged copies: level -> index into the list
     bool drawn() const { return kind < kWeaponKinds && !skill && !(flags & kNotDrawnFlags); }
     bool signature() const { return skill || (flags & kSignatureFlags); }
+    // a unit of class `j` with `ranks` can attack with it: its ranks, and a type the class can use (aptitude >= 0) or the class's own
+    bool usable(const ClassJob& j, const uint8_t* ranks) const {
+        if (kind >= kWeaponKinds) return std::find(j.own.begin(), j.own.end(), key) != j.own.end();
+        return j.apt[kind] >= 0 && wieldable(ranks);
+    }
     bool wieldable(const uint8_t* ranks) const {
         for (size_t i = 0; i < kTypes; ++i)
             if (need[i] && ranks[i] < need[i]) return false;
@@ -522,10 +528,10 @@ std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* rank
     const ClassJob& j = *g_jobs.get(job);
     std::vector<size_t> kinds;
     for (size_t k = 0; k < kWeaponKinds; ++k)
-        if (j.least[k] && ranks[k]) kinds.push_back(k);
+        if (j.least[k] && ranks[k] && j.apt[k] >= 0) kinds.push_back(k);
     if (kinds.empty())
         for (size_t k = 0; k < kWeaponKinds; ++k)
-            if (ranks[k]) kinds.push_back(k);
+            if (ranks[k] && j.apt[k] >= 0) kinds.push_back(k);
     std::vector<size_t> usable;
     for (size_t k : kinds)
         if (std::any_of(g_weapons.pool[k].begin(), g_weapons.pool[k].end(), [&](size_t i) { return g_weapons.list[i].wieldable(ranks); }))
@@ -570,7 +576,7 @@ size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& 
         if (!is_class_weapon(items[i])) continue;
         const ClassWeapon& w = *g_weapons.get(items[i]);
         if (w.signature()) {
-            usable = usable || w.wieldable(ranks);
+            usable = usable || w.usable(j, ranks);
             kept = true;
             continue;
         }
@@ -621,10 +627,11 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t f_class, f_early, f_late, f_items, f_focus, rank_f[kTypes], apt_f[kTypes];
+    uint32_t f_class, f_early, f_late, f_items, f_focus, f_force, rank_f[kTypes], apt_f[kTypes];
     if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class) ||
         !find_field(b, t, kFieldEarly, 16, &f_early) || !find_field(b, t, kFieldLate, 16, &f_late) ||
-        !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(b, t, kFieldFocus, 2, &f_focus)) {
+        !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(b, t, kFieldFocus, 2, &f_focus) ||
+        !find_field(b, t, kFieldForceMagic, 16, &f_force)) {
         NXLOG_W(kTag, "randomizer: Person.bin: no class fields: classes are not randomized");
         return d;
     }
@@ -647,7 +654,8 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
     std::vector<std::string> lines;
     g_class_records.clear();
-    size_t n_recs = 0, n_weapons = 0, drawn = 0;
+    size_t n_recs = 0, n_weapons = 0, n_spells = 0, drawn = 0;
+    const std::vector<std::string> forced_spells = forced_attack_spells();
     for (const std::string& ident : idents) {
         const auto rs = recs.find(ident);
         if (rs == recs.end()) continue;
@@ -667,9 +675,28 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                 if (i != kSpecial) e.data()[rec + apt_f[i]] = static_cast<uint8_t>(dr.aptitude(i));
             const ClassJob& nj = *g_jobs.get(now);
             ClassRecord cr;
-            for (size_t i = 0; i < kTypes; ++i) {
-                cr.ranks[i] = std::max(b.u8(rec + rank_f[i]), nj.least[i]);
-                e.data()[rec + rank_f[i]] = cr.ranks[i];
+            for (size_t i = 0; i < kTypes; ++i) cr.ranks[i] = std::max(b.u8(rec + rank_f[i]), nj.least[i]);
+            // a weapon it can use: with no rank in a type its class can use, E in the class's best usable type (randomizer/classes.py
+            // best_weapon_kind: highest aptitude >= 0, the first on a tie)
+            int best = -1;
+            bool any = false;
+            for (size_t k = 0; k < kWeaponKinds; ++k) {
+                if (nj.apt[k] < 0) continue;
+                if (best < 0 || nj.apt[k] > nj.apt[best]) best = static_cast<int>(k);
+                any = any || cr.ranks[k];
+            }
+            if (best >= 0 && !any) cr.ranks[best] = kERank;
+            for (size_t i = 0; i < kTypes; ++i) e.data()[rec + rank_f[i]] = cr.ranks[i];
+            // a class that can use no weapon type (magic only): a forced black attack spell, unless it has one
+            const std::vector<std::string> forced = str_array(b, rec + f_force);
+            if (best < 0 && nj.own.empty() && std::none_of(forced.begin(), forced.end(), [](const std::string& x) { return x.empty(); }) &&
+                !has_attack_spell(forced)) {
+                const char* fp = b.string(rec + 8);
+                uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(std::string("magic|") + (fp ? fp : ""));
+                std::vector<std::string> now_forced = forced;
+                now_forced.push_back(forced_spells[static_cast<size_t>(splitmix64(s) % forced_spells.size())]);
+                arrays.push_back({rec + f_force, now_forced});
+                ++n_spells;
             }
             std::memcpy(e.data().data() + rec + f_focus, &focus, 2);
             for (const uint32_t fld : {f_early, f_late}) {
@@ -705,8 +732,8 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     g_class_records_known = true;
     NXLOG_I(kTag, "randomizer: classes: seed %" PRIu64 ": %zu characters", seed, drawn);
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: classes:   %s", l.c_str());
-    NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn (fnv1a64 %016" PRIx64 ")", n_recs, n_weapons,
-            fnv1a64(out));
+    NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu attack spells forced (fnv1a64 %016" PRIx64 ")",
+            n_recs, n_weapons, n_spells, fnv1a64(out));
     *changed = out != d;
     return out;
 }
