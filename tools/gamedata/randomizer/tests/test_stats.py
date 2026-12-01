@@ -73,6 +73,15 @@ class TestStats(unittest.TestCase):
         self.assertGreater(sum(up), sum(mid))
         self.assertTrue(all(rst.BASES.hp_lo <= x <= rst.BASES.hp_hi for x in up))
 
+    def test_line_types(self):
+        # the line's needed weapon types push their stats; a boon in a type the line never uses does not count, a bane always does
+        p = rst.profile([], {}, [5, 1], [10], rst.STR, needed=[1], used=[1])
+        w = dict(zip(rst.STAT_NAMES[1:], p.weights))
+        f, n = rst.W_FLOOR, rst.NUDGE
+        self.assertEqual(w, {"Str": f + 2 * n, "Mag": f, "Dex": f, "Spd": f, "Lck": f, "Def": max(1, f + 2 * n - n), "Res": f,
+                             "Cha": f})
+        self.assertEqual(p.hp, -n)
+
     def test_modes(self):
         self.assertEqual([rst.mode_of(m) for m in rst.MODES], list(range(5)))
         self.assertEqual(rst.mode_of(None), rst.OFF)
@@ -144,6 +153,13 @@ class TestStatsInGame(unittest.TestCase):
         self.assertEqual([max(0, n + s - o) for n, s, o in zip(b1, s0, b0)], s1)
         for pid in ("PID_SC00_05_カイ", "PID_SC11_05_カイ"):
             self.assertEqual(after[pid][1:], after["PID_カイ"][1:], pid)
+
+    def test_line_types_in_game(self):
+        jobs = rc.Jobs(self.job)
+        needed, used = rst.line_types(["JID_猟兵", "JID_レンジャー"], jobs)     # Hunter, Ranger: swords and bows
+        self.assertEqual(needed, [0, 3])
+        self.assertIn(8, used)                                                   # strong in Infantry
+        self.assertNotIn(5, used)
 
     def test_class_leans(self):
         # over many seeds, class mode gives the characters whose line and boons favour Magic more Magic growth than the others

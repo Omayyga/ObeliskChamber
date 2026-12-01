@@ -116,7 +116,9 @@ struct StatProfile {
 
 int floor_div(int a, int b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 
-StatProfile stat_profile(const std::vector<std::string>& line, const std::vector<size_t>& boons, const std::vector<size_t>& banes, size_t sword) {
+// used_all: every boon counts (Job.bin was not read)
+StatProfile stat_profile(const std::vector<std::string>& line, const std::vector<size_t>& boons, const std::vector<size_t>& banes, size_t sword,
+                         const std::vector<size_t>& needed, const std::vector<size_t>& used, bool used_all) {
     std::vector<const StatVec*> lm;
     for (const std::string& k : line) {
         const auto it = g_stat_jobs.find(k);
@@ -128,8 +130,11 @@ StatProfile stat_profile(const std::vector<std::string>& line, const std::vector
         for (const StatVec* m : lm) sum += std::max(0, (*m)[s]);
         cls[s] = lm.empty() ? 0 : sum / static_cast<int>(lm.size());
     }
-    for (int sign : {1, -1})
-        for (size_t i : sign > 0 ? boons : banes)
+    std::vector<size_t> counted;
+    for (size_t i : boons)
+        if (used_all || std::find(used.begin(), used.end(), i) != used.end()) counted.push_back(i);
+    for (const auto& [types, sign] : {std::pair<const std::vector<size_t>*, int>{&needed, 1}, {&counted, 1}, {&banes, -1}})
+        for (size_t i : *types)
             for (size_t s : kBoonStats[i]) nudge[s == kNone ? sword : s] += sign * kNudge;
     StatProfile p;
     for (size_t s = kStr; s < kStats; ++s) p.weights[s - 1] = std::max(1, kWFloor + cls[s] + nudge[s]);
@@ -259,7 +264,9 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
                 }
                 stats_person_traits(b, t, first, &boons, &banes);
             }
-            prof = stat_profile(line, boons, banes, sword);
+            std::vector<size_t> needed, used;
+            const bool known = stats_line_types(line, &needed, &used);
+            prof = stat_profile(line, boons, banes, sword, needed, used, !known);
         }
         std::string parts;
         std::set<uint64_t> touched;

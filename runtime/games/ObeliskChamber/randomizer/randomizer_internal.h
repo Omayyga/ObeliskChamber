@@ -471,6 +471,8 @@ std::vector<std::string> class_idents(bool kasumi);   // the pool, Eshmel, Kumos
 bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,
                       std::vector<size_t>* banes);
 bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes);
+bool stats_line_types(const std::vector<std::string>& line, std::vector<size_t>* needed, std::vector<size_t>* used);
+void edit_growth_plans(const NxModFile* file, void*);   // the class plans: a late edit of Growth.bin, after Person.bin
 // randomizer_stats.cpp
 const char* stats_mode_name(int mode);
 int stats_mode(const std::string& key);   // an ini key's mode (randomize_stats, randomize_growths)

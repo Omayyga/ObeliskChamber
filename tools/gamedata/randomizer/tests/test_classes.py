@@ -183,6 +183,40 @@ class TestClassesInGame(unittest.TestCase):
         self.assertNotIn(3, d.banes)
         self.assertEqual(len(d.banes), 1)
 
+    def test_growth_plans(self):
+        # every drawn character's class plan follows its line; the shared plan and everything else stay
+        growth = self.read("Growth.bin")
+        draws, shared = rc.plan_draws(self.person, 5, self.jobs, False)
+        self.assertEqual(shared, ["GLID_ザーコネ"])
+        self.assertGreater(len(draws), 60)
+        out, line = rc.apply_growth_plans(growth, draws, shared, self.jobs)
+        self.assertIn("class plans: ", line)
+        b0, b1 = gb.GameDataBin(growth), gb.GameDataBin(out)
+        for t0, t1 in zip(b0.tables(), b1.tables()):
+            rows0 = {g: [b0.record(t0, r) for r in rs] for g, rs in t0.groups}
+            rows1 = {g: [b1.record(t1, r) for r in rs] for g, rs in t1.groups}
+            if t0.name != rc.T_PLAN:
+                self.assertEqual(rows0, rows1, t0.name)
+                continue
+            for g in rows0:
+                for r0, r1 in zip(rows0[g], rows1[g]):
+                    if g not in draws or r0["カテゴリ"] != rc.PLAN_CLASSES:
+                        self.assertEqual(r0, r1, g)
+                        continue
+                    d = draws[g]
+                    allowed = set(d.line.values()) | {self.jobs.by_key[k].twin for k in d.line.values()}
+                    for c in map(str, range(1, 81)):
+                        old, new = r0.get(c), r1.get(c)
+                        if old is None or "JID_" + old == rc.COMMONER:
+                            self.assertEqual(old, new, (g, c))
+                        else:
+                            self.assertIn("JID_" + new, allowed, (g, c, old, new))
+        # Hong Hua's plan (Curse Mage at 5, Shaman at 20, Vates at 35) becomes her line's classes of those tiers
+        d = draws["GLID_コウカ"]
+        row = next(b1.record(t, r) for t in b1.tables() if t.name == rc.T_PLAN for g, rs in t.groups if g == "GLID_コウカ"
+                   for r in rs if b1.record(t, r)["カテゴリ"] == 0)
+        self.assertEqual(["JID_" + row[c] for c in ("5", "20", "35")], [d.line[1], d.line[2], d.line[3]])
+
     @staticmethod
     def records(data):
         b = gb.GameDataBin(data)

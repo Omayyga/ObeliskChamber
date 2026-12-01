@@ -15,8 +15,10 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5c): two settin
   - redistribute: its own total (but HP) split anew among the stats, by random weights (1 to RANDOM_WEIGHT each);
   - random: the total drawn within BASES.window / GROWTHS.window of its own (owner: bases +-20, growths +-40), split the same way;
   - class: the total drawn the same way, split by the character's class line: each stat's weight is W_FLOOR, plus the line's growth
-    modifiers (each class's, 0 at least, averaged over the line's classes), plus NUDGE for each boon pointing to it (BOON_STATS: a
-    sword boon gives Speed and one of Strength or Dexterity, drawn per character), minus NUDGE for each bane; 1 at least; plus a
+    modifiers (each class's, 0 at least, averaged over the line's classes), plus NUDGE for each weapon or magic type a class of the
+    line needs and for each boon in a type the line uses (needs, or is strong in) pointing to it (BOON_STATS: a sword gives Speed and
+    one of Strength or Dexterity, drawn per character), minus NUDGE for each bane (owner, 2026-12-01: a Dragoon with magic boons had
+    Mag 39; the boons stay its proficiencies, but its stats follow the lance); 1 at least; plus a
     jitter (0 to CLASS_JITTER - 1). Each stat gets its share of the total by weight, the rest one step at a time by weight.
 HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
 shifted by the line's HP modifier and the boons'/banes' (HP_MID, HP_SHIFT). The split gives each stat `floor` at least and `cap` at
@@ -57,6 +59,7 @@ W_FLOOR, NUDGE = 10, 10                   # class: a stat's least weight; what a
 CLASS_JITTER = 15                         # class: each weight gets 0 to this - 1 more, drawn per character and block
 HP_MID, HP_SHIFT = 15, 5                  # class: HP moves one step (1 base HP, 5% growth) per HP_SHIFT of the line's HP above HP_MID
 SWORD_PICK = (STR, DEX)
+LINE_TYPES = 7                            # the weapon and magic types (classes.TYPES 0-6) a line's needs push
 # The stats each boon or bane points to (classes.TYPES order); the sword's second is SWORD_PICK's draw (owner, 2026-12-01)
 BOON_STATS = [[SPD, None], [STR, DEF], [STR, HP], [DEX, STR], [STR, SPD], [MAG, RES], [MAG, RES], [], [DEX, LCK], [STR, DEX],
               [DEF, HP], [SPD, RES], [CHA, LCK]]
@@ -99,12 +102,21 @@ class Profile:
         self.weights, self.hp = weights, hp
 
 
-def profile(line, mods, boons, banes, sword):
-    """The weights from the line's classes (keys, repeats count), the boons and banes (classes.TYPES indices) and the sword's pick."""
+def line_types(line, jobs):
+    """The weapon and magic types some class of the line needs (a least rank), and every type one of them needs or is strong in."""
+    js = [jobs.by_key[k] for k in line if k in jobs.by_key]
+    needed = [i for i in range(LINE_TYPES) if any(j.least[i] for j in js)]
+    used = [i for i in rc.BOON_TYPES if any(j.least[i] or j.apt[i] > 0 for j in js)]
+    return needed, used
+
+
+def profile(line, mods, boons, banes, sword, needed=(), used=None):
+    """The weights from the line's classes (keys, repeats count), the weapon and magic types it needs (each pushes its stats as a
+    boon does), the boons in a type it uses (`used`; None: every boon) and every bane (classes.TYPES indices), and the sword's pick."""
     lm = [mods[k] for k in line if k in mods]
     cls = [sum(max(0, m[s]) for m in lm) // len(lm) if lm else 0 for s in range(len(STATS))]
     nudge = [0] * len(STATS)
-    for types, sign in ((boons, 1), (banes, -1)):
+    for types, sign in ((needed, 1), ([i for i in boons if used is None or i in used], 1), (banes, -1)):
         for i in types:
             for s in BOON_STATS[i]:
                 nudge[sword if s is None else s] += sign * NUDGE
@@ -177,7 +189,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
     apt_f = [rc.typed_field(t, n, "s8").off for n in rc.TYPES]
     blocks = [(BASES, stats, stat_fields(t, BASE_BLOCK)), (GROWTHS, growths, stat_fields(t, GROWTH_BLOCK))]
     mods, tiers = job_mods(job_data)
-    jobs = rc.Jobs(job_data) if classes and CLASS in (stats, growths) else None
+    jobs = rc.Jobs(job_data) if CLASS in (stats, growths) else None
     idents = rc.class_idents(kasumi)
     recs, base = {}, {}
     for rec in t.records():
@@ -209,7 +221,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
                 apt = [int.from_bytes(b.d[H + first + o:H + first + o + 1], "little", signed=True) for o in apt_f]
                 boons = [i for i in rc.BOON_TYPES if apt[i] > 0]
                 banes = [i for i in rc.BOON_TYPES if apt[i] < 0]
-            prof = profile(line, mods, boons, banes, sword)
+            prof = profile(line, mods, boons, banes, sword, *line_types(line, jobs))
         parts, touched = [], set()
         for kind, mode, offs in blocks:
             if mode == OFF:

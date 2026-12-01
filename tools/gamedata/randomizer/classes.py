@@ -51,6 +51,10 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
   - Job.bin: no class bans anyone (Orhel and Goliath could not ride, owner: "part of the fun").
   - Growth.bin and Person.bin: with randomize_spells off, the characters with no spell list get one (spells.py, new lists only), so
     a magic class can always attack.
+  - Growth.bin: the class plans (成長リスト GLID_*, its rows of カテゴリ 0: the class at each level) of these characters follow their
+    line too: the game levels a unit that joins above level 1 up through its plan, each level-up adding the class's growth modifiers
+    (owner's report 2026-12-01: a Dragoon Hong Hua levelled through her vanilla mage classes, Mag 39). A plan two characters share
+    (GLID_ザーコネ) stays; the stand-ins (代理 records, no identifier) that borrow a plan level up through the new one.
 None of it depends on the unit swap, the Diadems or the spells (generators of their own), but the sex comes from the look the slot
 wears: the unit swap's edit of Person.bin comes first.
 """
@@ -142,6 +146,7 @@ E_RANK = 1
 T_JOB, T_RIDE, T_PERSON, T_ITEM, T_PLACE = "兵種", "乗り物", "個人", "アイテム", "配置"
 F_IDENT, F_GENDER, F_AID, F_REUSE = "識別子", "性別", "アセットフラグ", "アセット流用"
 F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS = "兵種", "前期デフォルト兵種", "後期デフォルト兵種", "初期アイテム", "自動成長適用技能"
+F_PLAN, T_PLAN, PLAN_CLASSES = "成長リスト", "成長リスト", 0   # Person.bin's class plan (GLID_*), Growth.bin's table, its class rows
 F_FORCE = "強制魔法"
 F_PERSON, F_ARMY, F_MOUNT = "個人", "軍", "乗り物"
 F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
@@ -670,6 +675,80 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
     head = "randomizer: classes: seed %d: %d characters" % (seed, drawn)
     return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn, %d attack spells forced "
                                   "(fnv1a64 %016x)" % (n_recs, n_weapons, n_spells, fnv1a64(out))], records
+
+
+# ---- Growth.bin: the class plans --------------------------------------------------------------------------------------------------------
+def plan_draws(person_data, seed, jobs, kasumi=False):
+    """{GLID: Draw} for the class plans of the class-randomized characters (Person.bin 成長リスト of their records), and the GLIDs
+    two of them share (left as they are). person_data: Person.bin as the classes read it (after the unit swap: the sex of the look)."""
+    b = gamedata_bin.GameDataBin(bytes(person_data))
+    t = b.table(T_PERSON)
+    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_PLAN)}
+    idents = class_idents(kasumi)
+    recs, base = {}, {}
+    for rec in t.records():
+        ident = b.string(rec + f[F_IDENT])
+        if ident not in idents:
+            continue
+        recs.setdefault(ident, []).append(rec)
+        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
+            base[ident] = rec
+    owner, out = {}, {}
+    for ident in idents:
+        rs = recs.get(ident)
+        if not rs:
+            continue
+        glids = []
+        for rec in rs:
+            g = b.string(rec + f[F_PLAN])
+            if g and g not in glids:
+                glids.append(g)
+        if not glids:
+            continue
+        first = base.get(ident, rs[0])
+        d = draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == FEMALE)
+        for g in glids:
+            owner.setdefault(g, []).append(ident)
+            out.setdefault(g, d)
+    shared = [g for g, who in owner.items() if len(who) > 1]
+    for g in shared:
+        del out[g]
+    return out, shared
+
+
+def apply_growth_plans(data, draws, shared, jobs):
+    """Growth.bin with each drawn character's class plan (成長リスト, カテゴリ PLAN_CLASSES: the class at each level, by name without
+    JID_; the game levels a unit up through it, each level-up adding that class's growth modifiers) following its line: each class
+    becomes the line's of its tier (Draw.reclass); Commoner and anything that is no class stay. Returns (bytes, log line)."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = next((t for t in b.tables() if t.name == T_PLAN), None)
+    if t is None or t.depth != 2:
+        return bytes(data), "randomizer: Growth.bin: no class plans"
+    f_cat = t.field("カテゴリ").off
+    cols = [f for f in t.fields if f.type == "string"]
+    e = gamedata_edit.Editor(bytes(data))
+    plans = cells = 0
+    for g, recs in t.groups:
+        d = draws.get(g)
+        if d is None:
+            continue
+        for rec in recs:
+            if b.d[H + rec + f_cat] != PLAN_CLASSES:
+                continue
+            changed = False
+            for c in cols:
+                name = b.string(rec + c.off)
+                if not name or "JID_" + name == COMMONER or jobs.tier_of("JID_" + name) is None:
+                    continue
+                new = d.reclass(jobs, "JID_" + name)[4:]
+                if new != name:
+                    e.set_ptr(rec + c.off, new)
+                    cells += 1
+                    changed = True
+            plans += changed
+    out = e.build() if cells else bytes(data)
+    return out, "randomizer: Growth.bin: class plans: %d remapped (%d levels), %d shared left as they are (fnv1a64 %016x)" % (
+        plans, cells, len(shared), fnv1a64(out))
 
 
 # ---- Dispos/*.bin ----------------------------------------------------------------------------------------------------------------------

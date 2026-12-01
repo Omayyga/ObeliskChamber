@@ -80,6 +80,9 @@ constexpr const char* kFieldLate = "\xe5\xbe\x8c\xe6\x9c\x9f\xe3\x83\x87\xe3\x83
 constexpr const char* kFieldStartItems = "\xe5\x88\x9d\xe6\x9c\x9f\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // 初期アイテム
 constexpr const char* kFieldFocus = "\xe8\x87\xaa\xe5\x8b\x95\xe6\x88\x90\xe9\x95\xb7\xe9\x81\xa9\xe7\x94\xa8\xe6\x8a\x80\xe8\x83\xbd";   // 自動成長適用技能
 constexpr const char* kFieldArmy = "\xe8\xbb\x8d";   // 軍
+constexpr const char* kFieldPlan = "\xe6\x88\x90\xe9\x95\xb7\xe3\x83\xaa\xe3\x82\xb9\xe3\x83\x88";   // 成長リスト (Person.bin's GLID, Growth.bin's table)
+constexpr const char* kFieldCategory = "\xe3\x82\xab\xe3\x83\x86\xe3\x82\xb4\xe3\x83\xaa";   // カテゴリ
+constexpr uint8_t kPlanClasses = 0;   // a class plan's rows: カテゴリ 0, the class at each level
 constexpr const char* kCommoner = "JID_\xe7\x84\xa1\xe8\x81\xb7";   // JID_無職
 constexpr const char* kElephant = "JID_\xe6\x88\xa6\xe8\xb1\xa1\xe5\x85\xb5";   // JID_戦象兵
 constexpr const char* kDismountSuffix = "\xe4\xb8\x8b\xe9\xa6\xac";   // 下馬
@@ -226,9 +229,10 @@ void edit_job(const NxModFile* file, void*) {
     Bin b;
     Table t;
     uint32_t f_bans = 0;
+    const bool read = b.open(file->data, file->size) && read_jobs(b, &g_jobs);
     if (g_set.stats == kStatsClass || g_set.growths == kStatsClass) read_stat_jobs(file->data, file->size);   // randomizer_stats.cpp
     if (!g_set.classes) return;
-    if (!b.open(file->data, file->size) || !read_jobs(b, &g_jobs) || !find_table(b, kTableJob, &t) || !find_field(b, t, kFieldBans, 16, &f_bans)) {
+    if (!read || !find_table(b, kTableJob, &t) || !find_field(b, t, kFieldBans, 16, &f_bans)) {
         NXLOG_W(kTag, "randomizer: %s: not the class table the randomizer knows: classes are not randomized", file->path);
         return;
     }
@@ -630,6 +634,11 @@ struct ClassRecord {
 };
 std::unordered_map<std::string, ClassRecord> g_class_records;
 bool g_class_records_known = false;
+// The class plans to remap (apply_person_classes -> edit_growth_plans, a late edit): GLID -> its character's draw; how many GLIDs two
+// characters share (left as they are)
+std::unordered_map<std::string, ClassDraw> g_plan_draws;
+size_t g_plan_shared = 0;
+bool g_plan_known = false;
 
 std::vector<std::string> class_idents(bool kasumi) {
     std::vector<std::string> out(std::begin(kPool), std::end(kPool));
@@ -646,6 +655,23 @@ bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std:
     const ClassDraw dr = draw_character(seed, ident, g_jobs, female);
     line->assign(dr.line + 1, dr.line + kDivineTier + 1);
     *boons = dr.boons, *banes = dr.banes;
+    return true;
+}
+
+// randomizer/stats.py line_types(): the weapon and magic types some class of the line needs, and every type one of them needs or is
+// strong in; false when Job.bin was not read
+bool stats_line_types(const std::vector<std::string>& line, std::vector<size_t>* needed, std::vector<size_t>* used) {
+    if (g_jobs.list.empty()) return false;
+    needed->clear(), used->clear();
+    std::vector<const ClassJob*> js;
+    for (const std::string& k : line)
+        if (const ClassJob* j = g_jobs.get(k)) js.push_back(j);
+    for (size_t i = 0; i < kTypes; ++i) {
+        bool need = false, strong = false;
+        for (const ClassJob* j : js) need = need || j->least[i], strong = strong || j->apt[i] > 0;
+        if (i < 7 && need) needed->push_back(i);
+        if (i != kSpecial && (need || strong)) used->push_back(i);
+    }
     return true;
 }
 
@@ -701,6 +727,11 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     g_class_records.clear();
     size_t n_recs = 0, n_weapons = 0, n_spells = 0, drawn = 0;
     const std::vector<std::string> forced_spells = forced_attack_spells();
+    // the class plans (randomizer/classes.py plan_draws): each GLID the characters' records name, with its character's draw
+    uint32_t f_plan = 0;
+    const bool plans = find_field(b, t, kFieldPlan, 16, &f_plan);
+    std::unordered_map<std::string, size_t> owners;
+    g_plan_draws.clear();
     for (const std::string& ident : idents) {
         const auto rs = recs.find(ident);
         if (rs == recs.end()) continue;
@@ -708,6 +739,11 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
         const uint64_t first = bi != base.end() ? bi->second : rs->second.front();
         const ClassDraw dr = draw_character(seed, ident, g_jobs, b.u8(first + t.f_gender) == kFemaleSex);
         ++drawn;
+        std::vector<std::string> glids;
+        for (const uint64_t rec : rs->second)
+            if (const char* g = plans ? b.string(rec + f_plan) : nullptr)
+                if (*g && std::find(glids.begin(), glids.end(), g) == glids.end()) glids.push_back(g);
+        for (const std::string& g : glids) ++owners[g], g_plan_draws.emplace(g, dr);
         lines.push_back(class_draw_line(ident, dr));
         const uint16_t focus = dr.focus(g_jobs);
         for (const uint64_t rec : rs->second) {
@@ -772,6 +808,10 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
             if (const char* pid = b.string(rec + 8)) g_class_records[pid] = cr;
         }
     }
+    g_plan_shared = 0;
+    for (const auto& [g, n] : owners)
+        if (n > 1) g_plan_draws.erase(g), ++g_plan_shared;
+    g_plan_known = plans;
     write_arrays(e, b.data_size(), arrays);
     const std::vector<uint8_t> out = e.build();
     g_class_records_known = true;
@@ -781,6 +821,52 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
             n_recs, n_weapons, n_spells, fnv1a64(out));
     *changed = out != d;
     return out;
+}
+
+// ---- Growth.bin: the class plans (randomizer/classes.py apply_growth_plans): a late edit, after Person.bin -----------------------------
+void edit_growth_plans(const NxModFile* file, void*) {
+    if (!g_plan_known) {
+        NXLOG_W(kTag, "randomizer: %s: Person.bin was not reclassed first: the class plans stay", file->path);
+        return;
+    }
+    Bin b;
+    GroupTable t;
+    uint32_t f_cat = 0;
+    if (!b.open(file->data, file->size) || !find_any_table(b, kFieldPlan, &t) || t.depth != 2 || !find_field(b, t, kFieldCategory, 1, &f_cat)) {
+        NXLOG_I(kTag, "randomizer: Growth.bin: no class plans");
+        return;
+    }
+    std::vector<uint32_t> cols;   // the string fields (the levels), in schema order
+    for (uint32_t i = 0; i < t.nfields; ++i) {
+        const char* ty = b.string(t.schema + 0x20ull * i + 8);
+        if (ty && std::strcmp(ty, "string") == 0) cols.push_back(b.u32(t.schema + 0x20ull * i + 28));
+    }
+    Grow e(file->data, file->size);
+    size_t plans = 0, cells = 0;
+    for (const GroupTable::Group& g : t.groups) {
+        const auto it = g_plan_draws.find(g.name);
+        if (it == g_plan_draws.end() || !g.has_child) continue;
+        for (uint32_t i = 0; i < g.n; ++i) {
+            const uint64_t rec = g.child + uint64_t(t.rec_size) * i;
+            if (b.u8(rec + f_cat) != kPlanClasses) continue;
+            bool changed = false;
+            for (const uint32_t c : cols) {
+                const char* name = b.string(rec + c);
+                if (!name || !*name) continue;
+                const std::string key = std::string("JID_") + name;
+                if (key == kCommoner || g_jobs.tier_of(key) < 0) continue;
+                const std::string now = it->second.reclass(g_jobs, key).substr(4);
+                if (now == name) continue;
+                e.set_ptr(rec + c, now);
+                ++cells, changed = true;
+            }
+            plans += changed;
+        }
+    }
+    const std::vector<uint8_t> out = cells ? e.build() : std::vector<uint8_t>(file->data, file->data + file->size);
+    NXLOG_I(kTag, "randomizer: Growth.bin: class plans: %zu remapped (%zu levels), %zu shared left as they are (fnv1a64 %016" PRIx64 ")", plans,
+            cells, g_plan_shared, fnv1a64(out));
+    if (cells) file->replace(file, out.data(), out.size());
 }
 
 // ---- Dispos/*.bin (randomizer/classes.py apply_dispos): a late edit, after Person.bin --------------------------------------------------

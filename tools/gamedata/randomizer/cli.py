@@ -51,7 +51,8 @@ def spells_main(a, person_data, look):
                 growth = fh.read()
         growth, lines = rs.apply_growth(growth, a.seed, a.spells, kasumi)
         print("\n".join(lines))
-        if a.o_growth:
+        a.growth_data = growth          # the classes remap its class plans
+        if a.o_growth and not a.classes:
             with open(a.o_growth, "wb") as fh:
                 fh.write(growth)
         edited, lines = rs.apply_person(person_data, a.seed, kasumi)
@@ -107,9 +108,7 @@ def classes_main(a, person_data, look):
         growth = getattr(a, "growth_data", None) or read("Growth.bin")
         growth, lines = rs.apply_growth(growth, a.seed, "shuffle", kasumi, new_only=True)
         print("\n".join(lines))
-        if a.o_growth:
-            with open(a.o_growth, "wb") as fh:
-                fh.write(growth)
+        a.growth_data = growth
         person_data, lines = rs.apply_person(person_data, a.seed, kasumi, new_only=True)
         print("\n".join(lines))
     job, lines = rc.apply_job(read("Job.bin"))
@@ -121,6 +120,13 @@ def classes_main(a, person_data, look):
     edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi)
     print("\n".join(lines))
     maps_main(a, getattr(a, "spell_bosses", None) if a.spells else None, (records, jobs, weapons))
+    # the class plans (Growth.bin, a late edit in the runtime: after Person.bin, whose looks decide the draws)
+    draws, shared = rc.plan_draws(person_data, a.seed, jobs, kasumi)
+    growth, line = rc.apply_growth_plans(getattr(a, "growth_data", None) or read("Growth.bin"), draws, shared, jobs)
+    print(line)
+    if a.o_growth:
+        with open(a.o_growth, "wb") as fh:
+            fh.write(growth)
     return edited
 
 

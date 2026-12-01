@@ -395,6 +395,9 @@ void randomizer_install() {
     if ((g_set.diadems || g_set.spells || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin");
+    // the classes' plans: after Person.bin, whose looks decide the draws (a late edit, so all of Growth.bin's edits come late)
+    if (g_set.classes && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_plans, nullptr, true))
+        NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's class plans");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
