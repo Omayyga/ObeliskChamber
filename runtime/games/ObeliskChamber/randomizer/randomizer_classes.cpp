@@ -226,6 +226,8 @@ void edit_job(const NxModFile* file, void*) {
     Bin b;
     Table t;
     uint32_t f_bans = 0;
+    if (g_set.stats == kStatsClass || g_set.growths == kStatsClass) read_stat_jobs(file->data, file->size);   // randomizer_stats.cpp
+    if (!g_set.classes) return;
     if (!b.open(file->data, file->size) || !read_jobs(b, &g_jobs) || !find_table(b, kTableJob, &t) || !find_field(b, t, kFieldBans, 16, &f_bans)) {
         NXLOG_W(kTag, "randomizer: %s: not the class table the randomizer knows: classes are not randomized", file->path);
         return;
@@ -617,6 +619,31 @@ std::vector<std::string> class_idents(bool kasumi) {
     out.push_back(kEshmelIdent);
     if (kasumi) out.push_back(kKasumiSlot);
     return out;
+}
+
+// The stats' class-based mode (randomizer/stats.py apply_person): a character's drawn line (Beginner to Divine) and boons/banes, the
+// same draw as apply_person_classes'; false when Job.bin was not read.
+bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,
+                      std::vector<size_t>* banes) {
+    if (!g_jobs_known) return false;
+    const ClassDraw dr = draw_character(seed, ident, g_jobs, female);
+    line->assign(dr.line + 1, dr.line + kDivineTier + 1);
+    *boons = dr.boons, *banes = dr.banes;
+    return true;
+}
+
+// A record's boons and banes as Person.bin gives them (aptitude +1 / -1, every type but Special), in the types' order
+bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes) {
+    boons->clear(), banes->clear();
+    for (size_t i = 0; i < kTypes; ++i) {
+        uint32_t off = 0;
+        if (!find_typed_field(b, t, kClassTypes[i], "s8", &off)) return false;
+        const int apt = static_cast<int8_t>(b.u8(rec + off));
+        if (i == kSpecial) continue;
+        if (apt > 0) boons->push_back(i);
+        else if (apt < 0) banes->push_back(i);
+    }
+    return true;
 }
 
 std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed) {

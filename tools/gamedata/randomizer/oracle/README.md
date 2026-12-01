@@ -12,8 +12,8 @@ python3 -I tools/gamedata/randomizer/oracle/compare_py_cc.py /tmp/runs/*        
 tools/gamedata/randomizer/oracle/same_as.sh /tmp/runs-before /tmp/runs                          # nothing changed since /tmp/runs-before
 ```
 
-- `settings.txt`: one setting a line, `seed|force|eshmel|units|diadems|spells|uses|classes` (`classes` may be left out: off), as the
-  `[fefw]` keys take them.
+- `settings.txt`: one setting a line, `seed|force|eshmel|units|diadems|spells|uses|classes|stats|growths` (the last three may be left
+  out: off), as the `[fefw]` keys take them.
 - `stub/`: stand-ins for the runtime headers the randomizer includes (the ini keys come from `main.cpp`'s arguments, the log goes to
   stdout, the edits and copies are recorded for `main.cpp` to run).
 - `compare_py_cc.py` compares the runtime's files with the Python outputs (decompressed where the runtime keeps zstd) and checks every

@@ -1,0 +1,238 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Stats and growth rates ([fefw] randomize_stats, randomize_growths): Person.bin. The runtime:
+runtime/games/ObeliskChamber/randomizer/randomizer_stats.cpp.
+
+How stats work. Person.bin (table 個人) gives each record blocks of 11 s16 stats (STATS, then 視界 vision and 移動 move, which stay 0
+on a person): block 0 the personal bases (absolute: Cai starts with his 27 HP whatever his class), blocks 1-3 small per-difficulty
+offsets, block 4 the growth rates in percent, block 5 the caps (99). A character's bases and growths are the same on all its records
+but for a few story buffs (Beltran's SC13_06 boss: Def 14, Res 10) and stand-ins with no stats (0). The game levels a record up to its
+level (固定成長, 相対成長) with the growths, so a boss's stats follow its growths. Job.bin (table 兵種) gives each class blocks of
+11 s16 too; block 4 is its growth modifiers (a Curse Mage adds 15 to Magic), which the class-based mode reads.
+
+What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5c): two settings, the bases (randomize_stats) and the growths
+(randomize_growths), each one of MODES:
+  - shuffle: the character's own values change places between the stats (but HP);
+  - redistribute: its own total (but HP) split anew among the stats, by random weights (1 to RANDOM_WEIGHT each);
+  - random: the total drawn within BASES.window / GROWTHS.window of its own (owner: bases +-20, growths +-40), split the same way;
+  - class: the total drawn the same way, split by the character's class line: each stat's weight is W_FLOOR, plus the line's growth
+    modifiers (each class's, 0 at least, averaged over the line's classes), plus NUDGE for each boon pointing to it (BOON_STATS: a
+    sword boon gives Speed and one of Strength or Dexterity, drawn per character), minus NUDGE for each bane; 1 at least; plus a
+    jitter (0 to CLASS_JITTER - 1). Each stat gets its share of the total by weight, the rest one step at a time by weight.
+HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
+shifted by the line's HP modifier and the boons'/banes' (HP_MID, HP_SHIFT). The split gives each stat `floor` at least and `cap` at
+most (bases 1-15, growths 5-70 in steps of 5: vanilla's most), one step at a time, each to a stat drawn by weight.
+Which characters: the pool (classes.class_idents: the pool, Eshmel, Kumos's slot while the second Eshmel is in), one draw per
+character carried to all its records: a record keeps its own difference to the base record's stats (a story buff stays a buff); a
+record with no stats (all 0) stays so. The difficulty offsets and the caps stay. The class line: with randomize_classes on, the
+character's drawn line and boons/banes (classes.draw_character, the same draw); off, its records' vanilla classes and its base
+record's vanilla boons/banes. Every draw has its own generator (the seed, STATS_SALT, "bases|<ident>", "growths|<ident>",
+"statline|<ident>"), so nothing else changes.
+"""
+import gamedata_bin
+
+from .common import SplitMix64, fnv1a64
+from . import classes as rc
+
+STATS = ["HP", "力", "魔力", "技", "速さ", "幸運", "守備", "魔防", "魅力"]       # the stats the randomizer changes, in the files' order
+STAT_NAMES = ["HP", "Str", "Mag", "Dex", "Spd", "Lck", "Def", "Res", "Cha"]
+HP, STR, MAG, DEX, SPD, LCK, DEF, RES, CHA = range(9)
+BASE_BLOCK, GROWTH_BLOCK = 0, 4           # Person.bin: the n-th block of s16 stats
+JOB_MOD_BLOCK = 4                         # Job.bin: the growth modifiers
+MODES = ["off", "shuffle", "redistribute", "random", "class"]
+OFF, SHUFFLE, REDISTRIBUTE, RANDOM, CLASS = range(5)
+
+
+class Kind:
+    """Bases or growths: the step a split moves by, a stat's least and most, the total's window, HP's vanilla range."""
+
+    def __init__(self, key, step, floor, cap, window, hp_lo, hp_hi):
+        self.key, self.step, self.floor, self.cap, self.window, self.hp_lo, self.hp_hi = key, step, floor, cap, window, hp_lo, hp_hi
+
+
+# The ranges: vanilla's (104 pool characters' base records): bases HP 22-32, each other stat 1-15; growths HP 30-70, each other 1-70
+BASES = Kind("bases", 1, 1, 15, 20, 22, 32)
+GROWTHS = Kind("growths", 5, 5, 70, 40, 30, 70)
+RANDOM_WEIGHT = 8                         # redistribute / random: each stat's weight 1 to this
+W_FLOOR, NUDGE = 10, 10                   # class: a stat's least weight; what a boon adds (a bane takes)
+CLASS_JITTER = 15                         # class: each weight gets 0 to this - 1 more, drawn per character and block
+HP_MID, HP_SHIFT = 15, 5                  # class: HP moves one step (1 base HP, 5% growth) per HP_SHIFT of the line's HP above HP_MID
+SWORD_PICK = (STR, DEX)
+# The stats each boon or bane points to (classes.TYPES order); the sword's second is SWORD_PICK's draw (owner, 2026-12-01)
+BOON_STATS = [[SPD, None], [STR, DEF], [STR, HP], [DEX, STR], [STR, SPD], [MAG, RES], [MAG, RES], [], [DEX, LCK], [STR, DEX],
+              [DEF, HP], [SPD, RES], [CHA, LCK]]
+STATS_SALT = 0x5354415453                 # "STATS"
+F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS = "識別子", "性別", "アセットフラグ", "アセット流用", "兵種"
+H = gamedata_bin.HEADER
+
+
+def mode_of(name):
+    """A mode's number from its name (off, shuffle, redistribute, random, class)."""
+    return MODES.index(name or "off")
+
+
+def rng_for(seed, key):
+    return SplitMix64(seed ^ STATS_SALT ^ fnv1a64(key.encode()))
+
+
+def stat_fields(t, block):
+    """The data offsets in a record of the block's stats (STATS): the block-th s16 field of each name."""
+    return [[f for f in t.fields if f.name == n and f.type == "s16"][block].off for n in STATS]
+
+
+def read_stats(b, rec, offs):
+    return [int.from_bytes(b.d[H + rec + o:H + rec + o + 2], "little", signed=True) for o in offs]
+
+
+def job_mods(job_data):
+    """{class key: [growth modifier per stat]} and {class key: tier} from Job.bin."""
+    b = gamedata_bin.GameDataBin(bytes(job_data))
+    t = b.table(rc.T_JOB)
+    offs = stat_fields(t, JOB_MOD_BLOCK)
+    tier = t.field("ランク").off
+    return {b.key(r): read_stats(b, r, offs) for r in t.records()}, {b.key(r): b.d[H + r + tier] for r in t.records()}
+
+
+class Profile:
+    """A character's class-based weights: one per split stat (STR..CHA), and its HP lean."""
+
+    def __init__(self, weights, hp):
+        self.weights, self.hp = weights, hp
+
+
+def profile(line, mods, boons, banes, sword):
+    """The weights from the line's classes (keys, repeats count), the boons and banes (classes.TYPES indices) and the sword's pick."""
+    lm = [mods[k] for k in line if k in mods]
+    cls = [sum(max(0, m[s]) for m in lm) // len(lm) if lm else 0 for s in range(len(STATS))]
+    nudge = [0] * len(STATS)
+    for types, sign in ((boons, 1), (banes, -1)):
+        for i in types:
+            for s in BOON_STATS[i]:
+                nudge[sword if s is None else s] += sign * NUDGE
+    return Profile([max(1, W_FLOOR + cls[s] + nudge[s]) for s in range(STR, len(STATS))], cls[HP] + nudge[HP])
+
+
+def allocate(rng, units, weights, floor, cap, share=False):
+    """`units` steps split among the stats: each gets `floor` first; with `share`, then each its share of the rest by weight (at most
+    `cap`); then one step at a time to a stat under `cap`, drawn by weight."""
+    vals = [floor] * len(weights)
+    left = units - floor * len(weights)
+    if share and left > 0:
+        total = sum(weights)
+        for i, w in enumerate(weights):
+            add = min(cap - vals[i], left * w // total)
+            vals[i] += add
+        left -= sum(vals) - floor * len(weights)
+    while left > 0:
+        open_ = [i for i in range(len(weights)) if vals[i] < cap]
+        if not open_:
+            break
+        r = rng.next() % sum(weights[i] for i in open_)
+        for i in open_:
+            if r < weights[i]:
+                break
+            r -= weights[i]
+        vals[i] += 1
+        left -= 1
+    return vals
+
+
+def draw_vector(mode, kind, vanilla, prof, rng):
+    """The new stats (STATS order) for a character whose base record has `vanilla`."""
+    if mode == SHUFFLE:
+        v = list(vanilla[1:])
+        for i in range(len(v) - 1):
+            j = i + rng.next() % (len(v) - i)
+            v[i], v[j] = v[j], v[i]
+        return [vanilla[HP]] + v
+    hp = vanilla[HP]
+    if mode in (RANDOM, CLASS):
+        hp = kind.hp_lo + kind.step * (rng.next() % ((kind.hp_hi - kind.hp_lo) // kind.step + 1))
+        if mode == CLASS:
+            hp = min(kind.hp_hi, max(kind.hp_lo, hp + kind.step * ((prof.hp - HP_MID) // HP_SHIFT)))
+    units = sum(vanilla[1:]) // kind.step
+    if mode in (RANDOM, CLASS):
+        w = kind.window // kind.step
+        units += rng.next() % (2 * w + 1) - w
+    if mode == CLASS:
+        weights = [w + rng.next() % CLASS_JITTER for w in prof.weights]
+    else:
+        weights = [1 + rng.next() % RANDOM_WEIGHT for _ in range(len(STATS) - 1)]
+    vals = allocate(rng, units, weights, kind.floor // kind.step, kind.cap // kind.step, mode == CLASS)
+    return [hp] + [u * kind.step for u in vals]
+
+
+def stats_line(ident, parts):
+    """A character's log line: for bases and growths, its base record's stats before and after."""
+    def show(v):
+        return "%d | %s (%d)" % (v[HP], " ".join(str(x) for x in v[1:]), sum(v[1:]))
+    return "randomizer: stats:   %s: %s" % (ident, "; ".join("%s %s -> %s" % (k, show(a), show(b)) for k, a, b in parts))
+
+
+def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=False):
+    """Person.bin with each character's bases (mode `stats`) and growths (mode `growths`) drawn anew. job_data: vanilla Job.bin.
+    Returns (bytes, log lines)."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = b.table(rc.T_PERSON)
+    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS)}
+    apt_f = [rc.typed_field(t, n, "s8").off for n in rc.TYPES]
+    blocks = [(BASES, stats, stat_fields(t, BASE_BLOCK)), (GROWTHS, growths, stat_fields(t, GROWTH_BLOCK))]
+    mods, tiers = job_mods(job_data)
+    jobs = rc.Jobs(job_data) if classes and CLASS in (stats, growths) else None
+    idents = rc.class_idents(kasumi)
+    recs, base = {}, {}
+    for rec in t.records():
+        ident = b.string(rec + f[F_IDENT])
+        if ident not in idents:
+            continue
+        recs.setdefault(ident, []).append(rec)
+        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
+            base[ident] = rec
+    out = bytearray(data)
+    lines, n_recs, drawn = [], 0, 0
+    for ident in idents:
+        rs = recs.get(ident)
+        if not rs:
+            continue
+        first = base.get(ident, rs[0])
+        prof = None
+        if CLASS in (stats, growths):
+            sword = SWORD_PICK[rng_for(seed, "statline|" + ident).next() % len(SWORD_PICK)]
+            if classes:
+                d = rc.draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
+                line, boons, banes = [d.line[tier] for tier in range(1, rc.DIVINE + 1)], d.boons, d.banes
+            else:
+                line = []
+                for rec in rs:
+                    k = b.string(rec + f[F_CLASS])
+                    if k in tiers and 1 <= tiers[k] <= rc.DIVINE and k not in line:
+                        line.append(k)
+                apt = [int.from_bytes(b.d[H + first + o:H + first + o + 1], "little", signed=True) for o in apt_f]
+                boons = [i for i in rc.BOON_TYPES if apt[i] > 0]
+                banes = [i for i in rc.BOON_TYPES if apt[i] < 0]
+            prof = profile(line, mods, boons, banes, sword)
+        parts, touched = [], set()
+        for kind, mode, offs in blocks:
+            if mode == OFF:
+                continue
+            ref = read_stats(b, first, offs)
+            if not any(ref):
+                ref = next((v for v in (read_stats(b, r, offs) for r in rs) if any(v)), None)
+            if ref is None:
+                continue
+            new = draw_vector(mode, kind, ref, prof, rng_for(seed, kind.key + "|" + ident))
+            parts.append((kind.key, ref, new))
+            for rec in rs:
+                v = read_stats(b, rec, offs)
+                if not any(v):
+                    continue
+                for s, o in enumerate(offs):
+                    x = max(0, new[s] + v[s] - ref[s])
+                    out[H + rec + o:H + rec + o + 2] = x.to_bytes(2, "little", signed=True)
+                touched.add(rec)
+        if parts:
+            drawn += 1
+            n_recs += len(touched)
+            lines.append(stats_line(ident, parts))
+    out = bytes(out)
+    head = "randomizer: stats: seed %d: bases %s, growths %s: %d characters" % (seed, MODES[stats], MODES[growths], drawn)
+    return out, [head] + lines + ["randomizer: Person.bin: stats on %d records (fnv1a64 %016x)" % (n_recs, fnv1a64(out))]

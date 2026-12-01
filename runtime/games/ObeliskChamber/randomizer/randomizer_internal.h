@@ -140,7 +140,10 @@ struct Settings {
     int spells = 0;         // randomize_spells: 0 off, 1 shuffle, 2 full (Full Rand.)
     bool spell_uses = false;   // randomize_spell_uses
     bool classes = false;      // randomize_classes
+    int stats = 0, growths = 0;   // randomize_stats, randomize_growths: kStatsOff .. kStatsClass
 };
+// randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
+constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
 
 // ---- the state one file's edit leaves for another's (defined in randomizer.cpp) ------------------------------------------------------
 // The files are edited one at a time on the thread that builds the RomFS image, in path order, the late edits' files last
@@ -464,6 +467,15 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
 extern bool g_class_records_known;
 // name: the map's file name (SC11_05.bin), for its story stage
 std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3], const std::string& name);
+std::vector<std::string> class_idents(bool kasumi);   // the pool, Eshmel, Kumos's slot while the second Eshmel is in
+bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,
+                      std::vector<size_t>* banes);
+bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes);
+// randomizer_stats.cpp
+const char* stats_mode_name(int mode);
+int stats_mode(const std::string& key);   // an ini key's mode (randomize_stats, randomize_growths)
+void read_stat_jobs(const uint8_t* d, size_t n);   // edit_job hands it Job.bin as it loads (the class-based mode)
+std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
 // randomizer_assets.cpp
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);

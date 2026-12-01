@@ -124,6 +124,17 @@ def classes_main(a, person_data, look):
     return edited
 
 
+def stats_main(a, person_data, look):
+    """--stats / --growths: print what Person.bin gets. Returns the edited Person.bin."""
+    from . import stats as rst
+    with open(os.path.join(a.romfs, "GameData", "Job.bin"), "rb") as fh:
+        job = fh.read()
+    edited, lines = rst.apply_person(person_data, a.seed, rst.mode_of(a.stats), rst.mode_of(a.growths), job, a.classes,
+                                     look is not None)
+    print("\n".join(lines))
+    return edited
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("romfs", help="the RomFS folder (with GameData/Person.bin)")
@@ -150,6 +161,9 @@ def main(argv=None):
     ap.add_argument("--o-dispos", help="with --spells or --classes: write each edited Dispos/*.bin here")
     ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
+    modes = ["off", "shuffle", "redistribute", "random", "class"]
+    ap.add_argument("--stats", choices=modes, default="off", help="as [fefw] randomize_stats (the bases)")
+    ap.add_argument("--growths", choices=modes, default="off", help="as [fefw] randomize_growths")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -164,6 +178,8 @@ def main(argv=None):
             edited = spells_main(a, edited, None)
         if a.classes:
             edited = classes_main(a, edited, None)
+        if a.stats != "off" or a.growths != "off":
+            edited = stats_main(a, edited, None)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -191,6 +207,8 @@ def main(argv=None):
         edited = spells_main(a, edited, look)
     if a.classes:
         edited = classes_main(a, edited, look)
+    if a.stats != "off" or a.growths != "off":
+        edited = stats_main(a, edited, look)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:
