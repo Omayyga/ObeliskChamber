@@ -20,7 +20,9 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5c): two settin
     one of Strength or Dexterity, drawn per character), minus NUDGE for each bane (owner, 2026-12-01: a Dragoon with magic boons had
     Mag 39; the boons stay its proficiencies, but its stats follow the lance); 1 at least; plus a
     jitter (0 to CLASS_JITTER - 1). Each stat gets its share of the total by weight, the rest one step at a time by weight.
-HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
+The difficulty offsets (Person.bin blocks 1-3: vanilla nerfs a boss's attack stat, Cai's Str -8 in Prologue Ch. 2) follow the draw:
+with growths shuffled they move in the growths' order; else, when the attack stat (primary: Strength or Magic, by growth, or by base
+with growths off) changes, the Strength and Magic offsets swap. HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
 shifted by the line's HP modifier and the boons'/banes' (HP_MID, HP_SHIFT). The split gives each stat `floor` at least and `cap` at
 most (bases 1-15, growths 5-70 in steps of 5: vanilla's most), one step at a time, each to a stat drawn by weight.
 Which characters: the pool (classes.class_idents: the pool, Eshmel, Kumos's slot while the second Eshmel is in), one draw per
@@ -39,6 +41,27 @@ STATS = ["HP", "力", "魔力", "技", "速さ", "幸運", "守備", "魔防", "
 STAT_NAMES = ["HP", "Str", "Mag", "Dex", "Spd", "Lck", "Def", "Res", "Cha"]
 HP, STR, MAG, DEX, SPD, LCK, DEF, RES, CHA = range(9)
 BASE_BLOCK, GROWTH_BLOCK = 0, 4           # Person.bin: the n-th block of s16 stats
+OFFSET_BLOCKS = (1, 2, 3)                 # Person.bin: the difficulty offsets (Normal, Hard, Lunatic most likely)
+JOB_BONUS_BLOCK = 1                       # Job.bin: a class's flat bonus (the Dragoon's Mov +2)
+# Prologue Ch. 2's ceiling (owner, 2026-12-02: the lords were near impossible, "some difficulty would be ideal"): on each difficulty, a
+# record's Strength and Magic at its level stay at most CEILING above its vanilla attack (its higher of the two there). A record's
+# stat at its level is modelled as the game levels it up: its base, then one level-up a level from 1 (growth + the modifier of the
+# class its plan gives at that level; with randomize_classes the plan's classes are the line's of their tiers, Commoner stays; no
+# plan: its own class), then its class's flat bonus and its difficulty offset; the excess comes off the offset. Here: the records,
+# their vanilla class and their class plan (Growth.bin 成長リスト, level -> class).
+CEILING = 13
+CEILING_RECORDS = {
+    "PID_SC00_05_カイ": ("JID_オリハルディア", [(1, "JID_無職"), (5, "JID_飛駝兵"), (20, "JID_軽騎兵"), (35, "JID_バーディンガー"),
+                                             (45, "JID_オリハルディア"), (55, "JID_ザ・キャバリアー")]),
+    "PID_SC00_05_ディートリヒ": ("JID_ソードマスター", [(1, "JID_無職"), (5, "JID_闘士"), (20, "JID_剣士"), (35, "JID_シドー"),
+                                                 (45, "JID_ソードマスター"), (55, "JID_ザ・ブレイド")]),
+    "PID_SC00_05_セオドラ": ("JID_ホーリーランサー", [(1, "JID_無職"), (5, "JID_兵士"), (20, "JID_重装歩兵"), (35, "JID_ガーディアン"),
+                                                (45, "JID_ホーリーランサー")]),
+    "PID_SC00_05_レダ": ("JID_踊り子", [(1, "JID_無職"), (5, "JID_猟兵"), (20, "JID_ローグ"), (35, "JID_レンジャー"),
+                                      (45, "JID_シャドーシーカー"), (55, "JID_ジ・アプサラス")]),
+    "PID_SC00_05_リンド": ("JID_ハイエピタフ", []),
+}
+F_LEVEL = "固定成長"
 JOB_MOD_BLOCK = 4                         # Job.bin: the growth modifiers
 MODES = ["off", "shuffle", "redistribute", "random", "class"]
 OFF, SHUFFLE, REDISTRIBUTE, RANDOM, CLASS = range(5)
@@ -95,6 +118,27 @@ def job_mods(job_data):
     return {b.key(r): read_stats(b, r, offs) for r in t.records()}, {b.key(r): b.d[H + r + tier] for r in t.records()}
 
 
+def job_bonuses(job_data):
+    """{class key: [flat bonus per stat]} from Job.bin."""
+    b = gamedata_bin.GameDataBin(bytes(job_data))
+    t = b.table(rc.T_JOB)
+    offs = stat_fields(t, JOB_BONUS_BLOCK)
+    return {b.key(r): read_stats(b, r, offs) for r in t.records()}
+
+
+def level_stat(base, growth, plan, own, level, mods, bonus, s):
+    """Stat s at `level`: the base, a level-up a level from 1 (growth + the modifier of the class `plan` gives then: the last entry at
+    or below the level; none: `own`), rounded to the nearest, then the flat bonus of `own` (the record's class)."""
+    tot = base[s] * 100
+    for lv in range(1, level):
+        cls = own
+        for at, k in plan:
+            if at <= lv:
+                cls = k
+        tot += growth[s] + mods.get(cls, [0] * len(STATS))[s]
+    return (tot + 50) // 100 + bonus.get(own, [0] * len(STATS))[s]
+
+
 class Profile:
     """A character's class-based weights: one per split stat (STR..CHA), and its HP lean."""
 
@@ -148,14 +192,20 @@ def allocate(rng, units, weights, floor, cap, share=False):
     return vals
 
 
+def shuffle_order(rng, n):
+    """Shuffle's order: new stat i (of the n split stats) takes old stat order[i]."""
+    order = list(range(n))
+    for i in range(n - 1):
+        j = i + rng.next() % (n - i)
+        order[i], order[j] = order[j], order[i]
+    return order
+
+
 def draw_vector(mode, kind, vanilla, prof, rng):
     """The new stats (STATS order) for a character whose base record has `vanilla`."""
     if mode == SHUFFLE:
-        v = list(vanilla[1:])
-        for i in range(len(v) - 1):
-            j = i + rng.next() % (len(v) - i)
-            v[i], v[j] = v[j], v[i]
-        return [vanilla[HP]] + v
+        order = shuffle_order(rng, len(STATS) - 1)
+        return [vanilla[HP]] + [vanilla[1 + k] for k in order]
     hp = vanilla[HP]
     if mode in (RANDOM, CLASS):
         hp = kind.hp_lo + kind.step * (rng.next() % ((kind.hp_hi - kind.hp_lo) // kind.step + 1))
@@ -180,6 +230,22 @@ def stats_line(ident, parts):
     return "randomizer: stats:   %s: %s" % (ident, "; ".join("%s %s -> %s" % (k, show(a), show(b)) for k, a, b in parts))
 
 
+def primary(v):
+    """A stat vector's attack stat: Strength or Magic, the higher (Strength on a tie)."""
+    return STR if v[STR] >= v[MAG] else MAG
+
+
+def move_offsets(o, growths, order, before, after):
+    """A record's difficulty offsets (one block, STATS order) after the draw: with growths shuffled, in the growths' order; else
+    Strength's and Magic's swapped when the attack stat (primary) changed."""
+    if growths == SHUFFLE and order is not None:
+        return [o[HP]] + [o[1 + k] for k in order]
+    if primary(before) != primary(after):
+        o = list(o)
+        o[STR], o[MAG] = o[MAG], o[STR]
+    return list(o)
+
+
 def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=False):
     """Person.bin with each character's bases (mode `stats`) and growths (mode `growths`) drawn anew. job_data: vanilla Job.bin.
     Returns (bytes, log lines)."""
@@ -188,6 +254,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS)}
     apt_f = [rc.typed_field(t, n, "s8").off for n in rc.TYPES]
     blocks = [(BASES, stats, stat_fields(t, BASE_BLOCK)), (GROWTHS, growths, stat_fields(t, GROWTH_BLOCK))]
+    offset_blocks = [stat_fields(t, k) for k in OFFSET_BLOCKS]
     mods, tiers = job_mods(job_data)
     jobs = rc.Jobs(job_data) if CLASS in (stats, growths) else None
     idents = rc.class_idents(kasumi)
@@ -200,7 +267,8 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
         if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
             base[ident] = rec
     out = bytearray(data)
-    lines, n_recs, drawn = [], 0, 0
+    lines, n_recs, drawn, moved = [], 0, 0, 0
+    lines_of = {}
     for ident in idents:
         rs = recs.get(ident)
         if not rs:
@@ -245,6 +313,75 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
             drawn += 1
             n_recs += len(touched)
             lines.append(stats_line(ident, parts))
+            if classes and any(b.key(r) in CEILING_RECORDS for r in rs):
+                if jobs is None:
+                    jobs = rc.Jobs(job_data)
+                d = rc.draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
+                lines_of[ident] = d.line
+            # the difficulty offsets follow (owner, 2026-12-02: the Prologue Ch. 2 lords' nerf stayed on a Strength they no longer use)
+            by = {k: (ref, new) for k, ref, new in parts}
+            before, after = by.get(GROWTHS.key) or by[BASES.key]
+            order = shuffle_order(rng_for(seed, GROWTHS.key + "|" + ident), len(STATS) - 1) \
+                if growths == SHUFFLE and GROWTHS.key in by else None
+            for rec in rs:
+                changed = False
+                for offs in offset_blocks:
+                    o = read_stats(b, rec, offs)
+                    if not any(o):
+                        continue
+                    n = move_offsets(o, growths, order, before, after)
+                    if n != o:
+                        for s, x in zip(offs, n):
+                            out[H + rec + s:H + rec + s + 2] = x.to_bytes(2, "little", signed=True)
+                        changed = True
+                moved += changed
+    capped, capped_recs = 0, 0
+    if drawn:
+        capped, capped_recs = apply_ceiling(b, t, f, out, mods, tiers, job_bonuses(job_data), lines_of)
     out = bytes(out)
     head = "randomizer: stats: seed %d: bases %s, growths %s: %d characters" % (seed, MODES[stats], MODES[growths], drawn)
-    return out, [head] + lines + ["randomizer: Person.bin: stats on %d records (fnv1a64 %016x)" % (n_recs, fnv1a64(out))]
+    return out, [head] + lines + [
+        "randomizer: Person.bin: Prologue Ch. 2 ceiling: %d stats capped on %d records" % (capped, capped_recs),
+        "randomizer: Person.bin: stats on %d records, difficulty offsets moved on %d (fnv1a64 %016x)" % (n_recs, moved, fnv1a64(out))]
+
+
+def apply_ceiling(b, t, f, out, mods, tiers, bonus, lines_of):
+    """CEILING_RECORDS' Strength and Magic offsets lowered where the drawn stats pass the ceiling (`out`: Person.bin being edited;
+    `b`: as it came in, vanilla stats). lines_of: {identifier: its drawn class line} with randomize_classes. Returns (stats capped,
+    records)."""
+    f_level = t.field(F_LEVEL).off
+    base_f, growth_f = stat_fields(t, BASE_BLOCK), stat_fields(t, GROWTH_BLOCK)
+    offset_f = [stat_fields(t, k) for k in OFFSET_BLOCKS]
+    nb = gamedata_bin.GameDataBin(bytes(out))
+    capped = recs_n = 0
+    for rec in t.records():
+        pid = b.key(rec)
+        if pid not in CEILING_RECORDS:
+            continue
+        own, plan = CEILING_RECORDS[pid]
+        level = b.d[H + rec + f_level]
+        ident = b.string(rec + f[F_IDENT])
+        now_own = b.string(rec + f[F_CLASS]) or own
+        line = lines_of.get(ident)
+        if line is not None:
+            new_plan = [(at, k if tiers.get(k, 0) == 0 else line[max(tiers.get(k, 1), 1)]) for at, k in plan]
+        else:
+            new_plan = plan
+        vb, vg = read_stats(b, rec, base_f), read_stats(b, rec, growth_f)
+        nbase, ngrowth = read_stats(nb, rec, base_f), read_stats(nb, rec, growth_f)
+        vanilla = [level_stat(vb, vg, plan, own, level, mods, bonus, s) for s in (STR, MAG)]
+        drawn_ = [level_stat(nbase, ngrowth, new_plan, now_own, level, mods, bonus, s) for s in (STR, MAG)]
+        changed = False
+        for offs in offset_f:
+            vo, no = read_stats(b, rec, offs), read_stats(nb, rec, offs)
+            cap = max(vanilla[0] + vo[STR], vanilla[1] + vo[MAG]) + CEILING
+            for i, s in enumerate((STR, MAG)):
+                over = drawn_[i] + no[s] - cap
+                if over > 0:
+                    x = no[s] - over
+                    o = offs[s]
+                    out[H + rec + o:H + rec + o + 2] = x.to_bytes(2, "little", signed=True)
+                    capped += 1
+                    changed = True
+        recs_n += changed
+    return capped, recs_n

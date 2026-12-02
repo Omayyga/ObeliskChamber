@@ -82,6 +82,20 @@ class TestStats(unittest.TestCase):
                              "Cha": f})
         self.assertEqual(p.hp, -n)
 
+    def test_offsets(self):
+        o = [0, -8, 0, 0, -3, 0, 15, 5, 0]
+        phys, magic = [0, 45, 40, 0, 0, 0, 0, 0, 0], [0, 25, 70, 0, 0, 0, 0, 0, 0]
+        self.assertEqual(rst.move_offsets(o, rst.CLASS, None, phys, magic), [0, 0, -8, 0, -3, 0, 15, 5, 0])   # the nerf moves to Mag
+        self.assertEqual(rst.move_offsets(o, rst.CLASS, None, phys, phys), o)
+        self.assertEqual(rst.move_offsets(o, rst.OFF, None, magic, phys), [0, 0, -8, 0, -3, 0, 15, 5, 0])
+        order = [2, 1, 0, 3, 4, 5, 6, 7]                                   # new Str = old Dex, new Dex = old Str
+        self.assertEqual(rst.move_offsets(o, rst.SHUFFLE, order, phys, magic), [0, 0, 0, -8, -3, 0, 15, 5, 0])
+        # shuffle's order is the one draw_vector uses
+        for seed in range(50):
+            v = list(range(10, 19))
+            order = rst.shuffle_order(SplitMix64(seed), 8)
+            self.assertEqual(rst.draw_vector(rst.SHUFFLE, rst.GROWTHS, v, None, SplitMix64(seed)), [v[0]] + [v[1 + k] for k in order])
+
     def test_modes(self):
         self.assertEqual([rst.mode_of(m) for m in rst.MODES], list(range(5)))
         self.assertEqual(rst.mode_of(None), rst.OFF)
@@ -128,7 +142,7 @@ class TestStatsInGame(unittest.TestCase):
                 t = b.table("個人")
                 spans = []
                 for r in t.records():
-                    for blk in (rst.BASE_BLOCK, rst.GROWTH_BLOCK):
+                    for blk in (rst.BASE_BLOCK, rst.GROWTH_BLOCK) + rst.OFFSET_BLOCKS:
                         o = rst.stat_fields(t, blk)
                         spans.append((H + r + o[0], H + r + o[-1] + 2))
                 spans.sort()
@@ -143,6 +157,73 @@ class TestStatsInGame(unittest.TestCase):
                     if not any(growths):
                         self.assertEqual(ng, growths, pid)
                 self.assertEqual(int(lines[0].split(": ")[-1].split()[0]), 104)
+
+    def offsets(self, data, pid):
+        b = gb.GameDataBin(data)
+        t = b.table("個人")
+        r = next(r for r in t.records() if b.key(r) == pid)
+        return [rst.read_stats(b, r, rst.stat_fields(t, k)) for k in rst.OFFSET_BLOCKS]
+
+    def test_offsets_in_game(self):
+        # Prologue Ch. 2's Cai (vanilla Str -8 on Normal and Hard): with a magic profile the nerf moves to Magic; shuffled growths:
+        # the offsets in the growths' order
+        before = self.offsets(self.person, "PID_SC00_05_カイ")
+        saved, rst.CEILING_RECORDS = rst.CEILING_RECORDS, {}       # the offsets alone (test_ceiling checks the ceiling)
+        self.addCleanup(setattr, rst, "CEILING_RECORDS", saved)
+        for seed in range(1, 40):
+            out, lines = rst.apply_person(self.person, seed, rst.CLASS, rst.CLASS, self.job)
+            g = self.blocks(out)["PID_カイ"][2]
+            after = self.offsets(out, "PID_SC00_05_カイ")
+            want = [rst.move_offsets(o, rst.CLASS, None, self.blocks(self.person)["PID_カイ"][2], g) if any(o) else o for o in before]
+            self.assertEqual(after, want, seed)
+            self.assertIn("difficulty offsets moved on", lines[-1])
+        out, _ = rst.apply_person(self.person, 3, rst.OFF, rst.SHUFFLE, self.job)
+        order = rst.shuffle_order(rst.rng_for(3, "growths|Kai"), 8)
+        self.assertEqual(self.offsets(out, "PID_SC00_05_カイ"), [[o[0]] + [o[1 + k] for k in order] if any(o) else o for o in before])
+
+    def test_ceiling(self):
+        # Prologue Ch. 2: on every difficulty, a ceiling record's modelled Strength and Magic stay within CEILING of its vanilla attack
+        mods, tiers = rst.job_mods(self.job)
+        bonus = rst.job_bonuses(self.job)
+        b0 = gb.GameDataBin(self.person)
+        t = b0.table("個人")
+        recs = {b0.key(r): r for r in t.records()}
+        f = {n: t.field(n).off for n in ("識別子", "性別", "兵種")}
+        jobs = rc.Jobs(self.job)
+        base_f, growth_f = rst.stat_fields(t, rst.BASE_BLOCK), rst.stat_fields(t, rst.GROWTH_BLOCK)
+        offset_f = [rst.stat_fields(t, k) for k in rst.OFFSET_BLOCKS]
+        capped = 0
+        for seed in range(1, 31):
+            for classes in (False, True):
+                out, lines = rst.apply_person(self.person, seed, rst.CLASS, rst.CLASS, self.job, classes)
+                capped += int(lines[-2].split(": ")[3].split()[0])
+                b1 = gb.GameDataBin(out)
+                for pid, (own, plan) in rst.CEILING_RECORDS.items():
+                    r = recs[pid]
+                    level = b0.d[H + r + t.field("固定成長").off]
+                    ident = b0.string(r + f["識別子"])
+                    new_plan = plan
+                    if classes:
+                        d = rc.draw_character(seed, ident, jobs, b0.d[H + recs[pid] + f["性別"]] == rc.FEMALE)
+                        new_plan = [(at, k if tiers.get(k, 0) == 0 else d.line[tiers[k]]) for at, k in plan]
+                    van = [rst.level_stat(rst.read_stats(b0, r, base_f), rst.read_stats(b0, r, growth_f), plan, own, level, mods, bonus,
+                                          s) for s in (rst.STR, rst.MAG)]
+                    now = [rst.level_stat(rst.read_stats(b1, r, base_f), rst.read_stats(b1, r, growth_f), new_plan,
+                                          b0.string(r + f["兵種"]), level, mods, bonus, s) for s in (rst.STR, rst.MAG)]
+                    for offs in offset_f:
+                        vo, no = rst.read_stats(b0, r, offs), rst.read_stats(b1, r, offs)
+                        cap = max(van[0] + vo[rst.STR], van[1] + vo[rst.MAG]) + rst.CEILING
+                        self.assertLessEqual(now[0] + no[rst.STR], cap, (seed, pid))
+                        self.assertLessEqual(now[1] + no[rst.MAG], cap, (seed, pid))
+        self.assertGreater(capped, 0)
+
+    def test_level_stat(self):
+        mods = {"A": [0, 10, 0, 0, 0, 0, 0, 0, 0], "B": [0, 20, 0, 0, 0, 0, 0, 0, 0]}
+        bonus = {"B": [0, 3, 0, 0, 0, 0, 0, 0, 0]}
+        base, growth = [0, 10, 0, 0, 0, 0, 0, 0, 0], [0, 50, 0, 0, 0, 0, 0, 0, 0]
+        # levels 1-4 in A (+60 each), 5-9 in B (+70 each): 1000 + 240 + 350 = 1590 -> 16, + B's bonus 3
+        self.assertEqual(rst.level_stat(base, growth, [(1, "A"), (5, "B")], "B", 10, mods, bonus, rst.STR), 19)
+        self.assertEqual(rst.level_stat(base, growth, [], "B", 10, mods, bonus, rst.STR), 16 + 3)   # no plan: 9 level-ups in B
 
     def test_records_follow(self):
         # every record of a character keeps its own difference to the base record (Beltran's SC13_06 boss: Def +7, Res +7)

@@ -230,7 +230,7 @@ void edit_job(const NxModFile* file, void*) {
     Table t;
     uint32_t f_bans = 0;
     const bool read = b.open(file->data, file->size) && read_jobs(b, &g_jobs);
-    if (g_set.stats == kStatsClass || g_set.growths == kStatsClass) read_stat_jobs(file->data, file->size);   // randomizer_stats.cpp
+    if (g_set.stats || g_set.growths) read_stat_jobs(file->data, file->size);   // randomizer_stats.cpp (modifiers, flat bonuses)
     if (!g_set.classes) return;
     if (!read || !find_table(b, kTableJob, &t) || !find_field(b, t, kFieldBans, 16, &f_bans)) {
         NXLOG_W(kTag, "randomizer: %s: not the class table the randomizer knows: classes are not randomized", file->path);

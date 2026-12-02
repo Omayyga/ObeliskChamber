@@ -417,8 +417,8 @@ void randomizer_install() {
     if ((g_set.spells || g_set.spell_uses || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
-    // Job.bin: the classes' edit, and the growth modifiers the class-based stats read
-    if ((g_set.classes || g_set.stats == kStatsClass || g_set.growths == kStatsClass || g_set.personal) &&
+    // Job.bin: the classes' edit, and the growth modifiers and flat bonuses the stats read
+    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal) &&
         !services::modapi::add_runtime_edit("randomizer", &match_job, &edit_job, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
     // the bosses' map inventories: after Person.bin, which names the bosses (a late edit)

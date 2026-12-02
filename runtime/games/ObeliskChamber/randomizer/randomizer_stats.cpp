@@ -14,6 +14,24 @@ constexpr size_t kStats = std::size(kStatNames);
 constexpr size_t kSplit = kStats - 1;   // every stat but HP
 enum Stat : size_t { kHp, kStr, kMag, kDex, kSpd, kLck, kDef, kRes, kCha };
 constexpr size_t kBaseBlock = 0, kGrowthBlock = 4, kJobModBlock = 4;
+constexpr size_t kOffsetBlocks[] = {1, 2, 3};   // the difficulty offsets (Normal, Hard, Lunatic most likely)
+constexpr size_t kJobBonusBlock = 1;             // Job.bin: a class's flat bonus
+// Prologue Ch. 2's ceiling (randomizer/stats.py CEILING_RECORDS): on each difficulty, a record's modelled Strength and Magic stay at most
+// kCeiling above its vanilla attack; the records, their vanilla class and their class plan (level -> class)
+constexpr int kCeiling = 13;
+struct CeilingRecord {
+    const char* pid;
+    const char* own;
+    std::vector<std::pair<int, const char*>> plan;
+};
+const CeilingRecord kCeilingRecords[] = {
+    {"PID_SC00_05_\xe3\x82\xab\xe3\x82\xa4", "JID_\xe3\x82\xaa\xe3\x83\xaa\xe3\x83\x8f\xe3\x83\xab\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe9\xa3\x9b\xe9\xa7\x9d\xe5\x85\xb5"}, {20, "JID_\xe8\xbb\xbd\xe9\xa8\x8e\xe5\x85\xb5"}, {35, "JID_\xe3\x83\x90\xe3\x83\xbc\xe3\x83\x87\xe3\x82\xa3\xe3\x83\xb3\xe3\x82\xac\xe3\x83\xbc"}, {45, "JID_\xe3\x82\xaa\xe3\x83\xaa\xe3\x83\x8f\xe3\x83\xab\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2"}, {55, "JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x82\xad\xe3\x83\xa3\xe3\x83\x90\xe3\x83\xaa\xe3\x82\xa2\xe3\x83\xbc"}}},   // PID_SC00_05_カイ JID_無職 JID_飛駝兵 JID_軽騎兵 JID_バーディンガー JID_オリハルディア JID_ザ・キャバリアー
+    {"PID_SC00_05_\xe3\x83\x87\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\x88\xe3\x83\xaa\xe3\x83\x92", "JID_\xe3\x82\xbd\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe9\x97\x98\xe5\xa3\xab"}, {20, "JID_\xe5\x89\xa3\xe5\xa3\xab"}, {35, "JID_\xe3\x82\xb7\xe3\x83\x89\xe3\x83\xbc"}, {45, "JID_\xe3\x82\xbd\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc"}, {55, "JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x83\x96\xe3\x83\xac\xe3\x82\xa4\xe3\x83\x89"}}},   // PID_SC00_05_ディートリヒ JID_無職 JID_闘士 JID_剣士 JID_シドー JID_ソードマスター JID_ザ・ブレイド
+    {"PID_SC00_05_\xe3\x82\xbb\xe3\x82\xaa\xe3\x83\x89\xe3\x83\xa9", "JID_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe5\x85\xb5\xe5\xa3\xab"}, {20, "JID_\xe9\x87\x8d\xe8\xa3\x85\xe6\xad\xa9\xe5\x85\xb5"}, {35, "JID_\xe3\x82\xac\xe3\x83\xbc\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2\xe3\x83\xb3"}, {45, "JID_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc"}}},   // PID_SC00_05_セオドラ JID_無職 JID_兵士 JID_重装歩兵 JID_ガーディアン JID_ホーリーランサー
+    {"PID_SC00_05_\xe3\x83\xac\xe3\x83\x80", "JID_\xe8\xb8\x8a\xe3\x82\x8a\xe5\xad\x90", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe7\x8c\x9f\xe5\x85\xb5"}, {20, "JID_\xe3\x83\xad\xe3\x83\xbc\xe3\x82\xb0"}, {35, "JID_\xe3\x83\xac\xe3\x83\xb3\xe3\x82\xb8\xe3\x83\xa3\xe3\x83\xbc"}, {45, "JID_\xe3\x82\xb7\xe3\x83\xa3\xe3\x83\x89\xe3\x83\xbc\xe3\x82\xb7\xe3\x83\xbc\xe3\x82\xab\xe3\x83\xbc"}, {55, "JID_\xe3\x82\xb8\xe3\x83\xbb\xe3\x82\xa2\xe3\x83\x97\xe3\x82\xb5\xe3\x83\xa9\xe3\x82\xb9"}}},   // PID_SC00_05_レダ JID_無職 JID_猟兵 JID_ローグ JID_レンジャー JID_シャドーシーカー JID_ジ・アプサラス
+    {"PID_SC00_05_\xe3\x83\xaa\xe3\x83\xb3\xe3\x83\x89", "JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", {}},   // PID_SC00_05_リンド 
+};
+constexpr const char* kFieldFixedLevel = "\xe5\x9b\xba\xe5\xae\x9a\xe6\x88\x90\xe9\x95\xb7";   // 固定成長
 const char* const kStatsModes[] = {"off", "shuffle", "redistribute", "random", "class"};
 
 struct StatKind {
@@ -82,7 +100,7 @@ bool any_stat(const StatVec& v) {
 // ---- Job.bin: each class's tier and growth modifiers (randomizer/stats.py job_mods) -----------------------------------------------------
 struct StatJob {
     uint8_t tier = 0;
-    StatVec mods{};
+    StatVec mods{}, bonus{};
 };
 std::unordered_map<std::string, StatJob> g_stat_jobs;
 bool g_stat_jobs_known = false;
@@ -90,9 +108,9 @@ bool g_stat_jobs_known = false;
 void read_stat_jobs(const uint8_t* d, size_t n) {
     Bin b;
     Table t;
-    uint32_t offs[kStats], f_tier = 0;
+    uint32_t offs[kStats], boffs[kStats], f_tier = 0;
     if (!b.open(d, n) || !find_table(b, kStatsJobTable, &t) || !find_field(b, t, kStatsTier, 1, &f_tier) ||
-        !stat_fields(b, t, kJobModBlock, offs)) {
+        !stat_fields(b, t, kJobModBlock, offs) || !stat_fields(b, t, kJobBonusBlock, boffs)) {
         NXLOG_W(kTag, "randomizer: Job.bin: not the class table the randomizer knows: class-based stats use no class");
         return;
     }
@@ -103,6 +121,7 @@ void read_stat_jobs(const uint8_t* d, size_t n) {
         StatJob j;
         j.tier = b.u8(t.rec(i) + f_tier);
         j.mods = read_stats(b, t.rec(i), offs);
+        j.bonus = read_stats(b, t.rec(i), boffs);
         g_stat_jobs.emplace(k, j);
     }
     g_stat_jobs_known = true;
@@ -206,6 +225,41 @@ StatVec draw_vector(int mode, const StatKind& kind, const StatVec& vanilla, cons
 
 uint64_t stats_rng(uint64_t seed, const std::string& key) { return seed ^ kStatsSalt ^ fnv1a64_str(key); }
 
+// randomizer/stats.py level_stat(): stat s at `level`, levelled up through `plan` (none: `own`), plus `own`'s flat bonus
+int level_stat(const StatVec& base, const StatVec& growth, const std::vector<std::pair<int, std::string>>& plan, const std::string& own,
+               int level, size_t s) {
+    int tot = base[s] * 100;
+    for (int lv = 1; lv < level; ++lv) {
+        std::string cls = own;
+        for (const auto& [at, k] : plan)
+            if (at <= lv) cls = k;
+        const auto it = g_stat_jobs.find(cls);
+        tot += growth[s] + (it == g_stat_jobs.end() ? 0 : it->second.mods[s]);
+    }
+    const auto it = g_stat_jobs.find(own);
+    return floor_div(tot + 50, 100) + (it == g_stat_jobs.end() ? 0 : it->second.bonus[s]);
+}
+
+// randomizer/stats.py shuffle_order(): new split stat i takes old split stat order[i] (the same draws as draw_vector's shuffle)
+std::array<size_t, kSplit> shuffle_order(uint64_t rng) {
+    std::array<size_t, kSplit> order;
+    for (size_t i = 0; i < kSplit; ++i) order[i] = i;
+    for (size_t i = 0; i + 1 < kSplit; ++i) std::swap(order[i], order[i + static_cast<size_t>(splitmix64(rng) % (kSplit - i))]);
+    return order;
+}
+
+// randomizer/stats.py primary(), move_offsets(): the difficulty offsets follow the draw
+size_t primary(const StatVec& v) { return v[kStr] >= v[kMag] ? kStr : kMag; }
+StatVec move_offsets(const StatVec& o, int growths, const std::array<size_t, kSplit>* order, const StatVec& before, const StatVec& after) {
+    StatVec n = o;
+    if (growths == kStatsShuffle && order) {
+        for (size_t i = 0; i < kSplit; ++i) n[1 + i] = o[1 + (*order)[i]];
+        return n;
+    }
+    if (primary(before) != primary(after)) std::swap(n[kStr], n[kMag]);
+    return n;
+}
+
 std::string show_stats(const StatVec& v) {
     std::string s = std::to_string(v[kHp]) + " |";
     int sum = 0;
@@ -222,9 +276,14 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t offs[2][kStats], f_class = 0;
+    uint32_t offs[2][kStats], off_blocks[std::size(kOffsetBlocks)][kStats], f_class = 0;
+    auto offset_fields = [&] {
+        for (size_t k = 0; k < std::size(kOffsetBlocks); ++k)
+            if (!stat_fields(b, t, kOffsetBlocks[k], off_blocks[k])) return false;
+        return true;
+    };
     if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kStatsJobTable, 16, &f_class) ||
-        !stat_fields(b, t, kBaseBlock, offs[0]) || !stat_fields(b, t, kGrowthBlock, offs[1])) {
+        !stat_fields(b, t, kBaseBlock, offs[0]) || !stat_fields(b, t, kGrowthBlock, offs[1]) || !offset_fields()) {
         NXLOG_W(kTag, "randomizer: Person.bin: no stat fields: stats are not randomized");
         return d;
     }
@@ -241,7 +300,8 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
     }
     std::vector<uint8_t> out = d;
     std::vector<std::string> lines;
-    size_t n_recs = 0, drawn = 0;
+    size_t n_recs = 0, drawn = 0, moved = 0;
+    std::set<std::string> drawn_idents;
     for (const std::string& ident : idents) {
         const auto rs = recs.find(ident);
         if (rs == recs.end()) continue;
@@ -270,6 +330,8 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
         }
         std::string parts;
         std::set<uint64_t> touched;
+        bool drew[2] = {false, false};
+        StatVec refs[2], nows[2];
         for (int k = 0; k < 2; ++k) {
             if (modes[k] == kStatsOff) continue;
             StatVec ref = read_stats(b, first, offs[k]);
@@ -282,6 +344,7 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
             const StatVec now = draw_vector(modes[k], *kinds[k], ref, prof, stats_rng(seed, std::string(kinds[k]->key) + "|" + ident));
             if (!parts.empty()) parts += "; ";
             parts += std::string(kinds[k]->key) + " " + show_stats(ref) + " -> " + show_stats(now);
+            drew[k] = true, refs[k] = ref, nows[k] = now;
             for (const uint64_t rec : rs->second) {
                 const StatVec v = read_stats(b, rec, offs[k]);
                 if (!any_stat(v)) continue;
@@ -295,14 +358,94 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
         }
         if (!parts.empty()) {
             ++drawn;
+            drawn_idents.insert(ident);
             n_recs += touched.size();
             lines.push_back("randomizer: stats:   " + ident + ": " + parts);
+            // the difficulty offsets follow (randomizer/stats.py apply_person)
+            const int k = drew[1] ? 1 : 0;
+            std::array<size_t, kSplit> order{};
+            const bool shuffled = g_set.growths == kStatsShuffle && drew[1];
+            if (shuffled) order = shuffle_order(stats_rng(seed, std::string(kGrowths.key) + "|" + ident));
+            for (const uint64_t rec : rs->second) {
+                bool rec_changed = false;
+                for (const auto& ob : off_blocks) {
+                    const StatVec o = read_stats(b, rec, ob);
+                    if (!any_stat(o)) continue;
+                    const StatVec n = move_offsets(o, g_set.growths, shuffled ? &order : nullptr, refs[k], nows[k]);
+                    if (n == o) continue;
+                    for (size_t s = 0; s < kStats; ++s) {
+                        out[kHeader + rec + ob[s]] = static_cast<uint8_t>(n[s] & 0xFF);
+                        out[kHeader + rec + ob[s] + 1] = static_cast<uint8_t>((n[s] >> 8) & 0xFF);
+                    }
+                    rec_changed = true;
+                }
+                moved += rec_changed;
+            }
+        }
+    }
+    // Prologue Ch. 2's ceiling (randomizer/stats.py apply_ceiling): `b` has the vanilla stats, `out` the drawn ones and moved offsets
+    size_t capped = 0, capped_recs = 0;
+    if (drawn) {
+        uint32_t f_level = 0, off_cls = 0;
+        find_field(b, t, kFieldFixedLevel, 1, &f_level);
+        find_field(b, t, kStatsJobTable, 16, &off_cls);
+        Bin nb;
+        nb.open(out.data(), out.size());
+        for (uint32_t i = 0; i < t.count; ++i) {
+            const uint64_t rec = t.rec(i);
+            const char* pid = b.string(rec + 8);
+            const CeilingRecord* cr = nullptr;
+            for (const CeilingRecord& c : kCeilingRecords)
+                if (pid && std::strcmp(pid, c.pid) == 0) cr = &c;
+            if (!cr) continue;
+            std::vector<std::pair<int, std::string>> plan, new_plan;
+            for (const auto& [at, k] : cr->plan) plan.push_back({at, k});
+            new_plan = plan;
+            const char* idp = b.string(rec + t.f_ident);
+            const std::string ident = idp ? idp : "";
+            std::vector<std::string> line;
+            std::vector<size_t> bo, ba;
+            if (g_set.classes && drawn_idents.count(ident)) {
+                const auto bi = base.find(ident);
+                const uint64_t first = bi != base.end() ? bi->second : recs[ident].front();
+                if (stats_class_line(seed, ident, b.u8(first + t.f_gender) == kStatsFemale, &line, &bo, &ba))
+                    for (auto& [at, k] : new_plan) {
+                        const auto it = g_stat_jobs.find(k);
+                        const int tier = it == g_stat_jobs.end() ? 0 : it->second.tier;
+                        if (tier != 0) k = line[static_cast<size_t>(std::max(tier, 1)) - 1];
+                    }
+            }
+            const char* nc = b.string(rec + off_cls);
+            const std::string own = cr->own, now_own = nc ? nc : cr->own;
+            const int level = b.u8(rec + f_level);
+            const StatVec vb = read_stats(b, rec, offs[0]), vg = read_stats(b, rec, offs[1]);
+            const StatVec nbase = read_stats(nb, rec, offs[0]), ngrowth = read_stats(nb, rec, offs[1]);
+            const int van[2] = {level_stat(vb, vg, plan, own, level, kStr), level_stat(vb, vg, plan, own, level, kMag)};
+            const int now[2] = {level_stat(nbase, ngrowth, new_plan, now_own, level, kStr), level_stat(nbase, ngrowth, new_plan, now_own, level, kMag)};
+            bool rec_changed = false;
+            for (const auto& ob : off_blocks) {
+                const StatVec vo = read_stats(b, rec, ob), no = read_stats(nb, rec, ob);
+                const int cap = std::max(van[0] + vo[kStr], van[1] + vo[kMag]) + kCeiling;
+                const size_t ss[2] = {kStr, kMag};
+                for (int k2 = 0; k2 < 2; ++k2) {
+                    const int over = now[k2] + no[ss[k2]] - cap;
+                    if (over <= 0) continue;
+                    const int x = no[ss[k2]] - over;
+                    out[kHeader + rec + ob[ss[k2]]] = static_cast<uint8_t>(x & 0xFF);
+                    out[kHeader + rec + ob[ss[k2]] + 1] = static_cast<uint8_t>((x >> 8) & 0xFF);
+                    ++capped;
+                    rec_changed = true;
+                }
+            }
+            capped_recs += rec_changed;
         }
     }
     NXLOG_I(kTag, "randomizer: stats: seed %" PRIu64 ": bases %s, growths %s: %zu characters", seed, stats_mode_name(g_set.stats),
             stats_mode_name(g_set.growths), drawn);
     for (const std::string& l : lines) NXLOG_I(kTag, "%s", l.c_str());
-    NXLOG_I(kTag, "randomizer: Person.bin: stats on %zu records (fnv1a64 %016" PRIx64 ")", n_recs, fnv1a64(out));
+    NXLOG_I(kTag, "randomizer: Person.bin: Prologue Ch. 2 ceiling: %zu stats capped on %zu records", capped, capped_recs);
+    NXLOG_I(kTag, "randomizer: Person.bin: stats on %zu records, difficulty offsets moved on %zu (fnv1a64 %016" PRIx64 ")", n_recs, moved,
+            fnv1a64(out));
     *changed = out != d;
     return out;
 }

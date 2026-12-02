@@ -37,3 +37,5 @@
 2744346836398770908|Kou=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class
 11846090058017782493|Kou=Ish,Lin=Sol|hood|on|on|shuffle|on|on|class|random|random|random
 5||off|off|off|off|off|on|off|off|shuffle|class
+2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class
+7||off|off|off|off|off|on|shuffle|shuffle
