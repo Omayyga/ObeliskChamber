@@ -136,6 +136,9 @@ constexpr const char* kPersonalSuffix = "[\xe5\x80\x8b\xe6\x80\xa7]";   // [個�
 constexpr const char* kLastingSuffix = "[\xe5\xb8\xb8\xe6\x99\x82]";    // [常時]
 constexpr const char* kThermaeMark = "\xe3\x81\xae\xe5\x8a\xb9\xe8\x83\xbd";   // の効能
 constexpr uint8_t kPersonalKind = 10;
+// A skill with no icon name shows the sprite kIconPrefix + its key: a copy names its original's (its own key has no sprite)
+constexpr const char* kIconPrefix = "IconSkill_";
+constexpr const char* kFieldSkillIcon = "\xe8\xa1\xa8\xe7\xa4\xba\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb3\xe3\x83\xb3";   // 表示アイコン
 constexpr const char* kFieldSkillKind = "\xe7\xa8\xae\xe9\xa1\x9e";                       // 種類
 constexpr const char* kFieldExclusive = "\xe6\x8e\x92\xe4\xbb\x96\xe7\xbf\x92\xe5\xbe\x97";   // 排他習得
 constexpr const char* kFieldEquipFirst = "\xe8\xa3\x85\xe5\x82\x99\xe5\x84\xaa\xe5\x85\x88";  // 装備優先
@@ -492,9 +495,10 @@ void edit_growth_personal(const NxModFile* file, void*) {
 void edit_skill_personal(const NxModFile* file, void*) {
     Bin b;
     Table t;
-    uint32_t f_kind = 0, f_excl = 0, f_equip = 0;
+    uint32_t f_kind = 0, f_excl = 0, f_equip = 0, f_icon = 0;
     if (!b.open(file->data, file->size) || !find_table(b, kTableSkill, &t) || !t.count || !find_field(b, t, kFieldSkillKind, 1, &f_kind) ||
-        !find_field(b, t, kFieldExclusive, 1, &f_excl) || !find_field(b, t, kFieldEquipFirst, 1, &f_equip)) {
+        !find_field(b, t, kFieldExclusive, 1, &f_excl) || !find_field(b, t, kFieldEquipFirst, 1, &f_equip) ||
+        !find_field(b, t, kFieldSkillIcon, 8, &f_icon)) {
         NXLOG_W(kTag, "randomizer: %s: not the skill table the randomizer knows: the single skills have no personal copies", file->path);
         return;
     }
@@ -535,6 +539,7 @@ void edit_skill_personal(const NxModFile* file, void*) {
         const std::string key = want[i].first + want[i].second;
         e.set_ptr(rec + 8, key);
         e.data()[rec + f_excl] = 0;
+        if (!b.string(src + f_icon)) e.set_ptr(rec + f_icon, kIconPrefix + want[i].first);
         if (want[i].second == kPersonalSuffix) {
             e.data()[rec + f_kind] = kPersonalKind;
             e.data()[rec + f_equip] = 0;

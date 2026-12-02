@@ -171,13 +171,15 @@ class TestPersonalInGame(unittest.TestCase):
         for k, _, _ in rp.SINGLES:
             copy = dict(r1[k + rp.PERSONAL_SUFFIX])
             self.assertEqual((copy["種類"], copy["排他習得"], copy["装備優先"]), (10, 0, 0), k)
-            for f in ("$key", "種類", "排他習得", "装備優先"):
-                copy.pop(f)
-            want = {f: v for f, v in r0[k].items() if f not in ("$key", "種類", "排他習得", "装備優先")}
+            self.assertEqual(copy["表示アイコン"], rp.ICON_PREFIX + k)      # its original's sprite
+            for f in ("$key", "種類", "排他習得", "装備優先", "表示アイコン"):
+                copy.pop(f, None)
+            want = {f: v for f, v in r0[k].items() if f not in ("$key", "種類", "排他習得", "装備優先", "表示アイコン")}
             self.assertEqual(copy, want, k)
             lasting = r1.get(k + rp.LASTING_SUFFIX)
             if rp.THERMAE_MARK in k:
-                self.assertEqual((lasting["種類"], lasting["排他習得"]), (r0[k]["種類"], 0), k)
+                self.assertEqual((lasting["種類"], lasting["排他習得"], lasting["表示アイコン"]),
+                                 (r0[k]["種類"], 0, rp.ICON_PREFIX + k), k)
             else:
                 self.assertIsNone(lasting, k)
         # a drawn single is learnt as its personal copy; Eshmel's thermae extra as its lasting copy

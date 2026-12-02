@@ -134,6 +134,10 @@ NEW_LIST_PREFIX = "LID_個性_"
 # thermae skill, a copy that is only not exclusive (it stays a secondary skill). Owner, 2026-12-02: "show it as a personal skill".
 PERSONAL_SUFFIX, LASTING_SUFFIX = "[個性]", "[常時]"
 THERMAE_MARK = "の効能"
+# A skill with no icon name (表示アイコン) shows the sprite ICON_PREFIX + its key (Layout/Textures/Icon_Skill.arc); a copy has a key of
+# its own, so it names its original's sprite (owner's report 2026-12-02: Eshmel's Heal Effect had no icon). Nothing else in the files
+# or the executable names these skills: their behaviour is all in the fields the copy takes.
+ICON_PREFIX = "IconSkill_"
 PERSONAL_KIND = 10
 GENERIC_LISTS = ["LID_汎用", "LID_無し"]
 PERSONAL_SALT = 0x504552534F4E           # "PERSON"
@@ -419,7 +423,7 @@ def apply_skill(data):
     want = [(k, x) for k, x in want if k in recs and k + x not in recs]
     if not want:
         return bytes(data), "randomizer: Skill.bin: personal skills: 0 copies added (fnv1a64 %016x)" % fnv1a64(data)
-    f_kind, f_excl, f_equip = (t.field(n).off for n in ("種類", "排他習得", "装備優先"))
+    f_kind, f_excl, f_equip, f_icon = (t.field(n).off for n in ("種類", "排他習得", "装備優先", "表示アイコン"))
     end = list(t.records())[-1] + t.rec_size
     row = max(b.u32(r + 0x14) >> 16 for r in t.records())
     count = len(list(t.records()))
@@ -433,6 +437,8 @@ def apply_skill(data):
         e.u32(rec + 0x14, (row + 1 + i) << 16 | (b.u32(src + 0x14) & 0xFFFF))
         e.set_ptr(rec + 8, k + x)
         e.data[rec + f_excl] = 0
+        if b.string(src + f_icon) is None:
+            e.set_ptr(rec + f_icon, ICON_PREFIX + k)
         if x == PERSONAL_SUFFIX:
             e.data[rec + f_kind] = PERSONAL_KIND
             e.data[rec + f_equip] = 0
