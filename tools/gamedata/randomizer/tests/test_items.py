@@ -20,7 +20,7 @@ DRAW_FIELDS = [("アイテム", "data", 16, 0x20), ("比重", "u16", 2, 0x30)]
 OBJECT_FIELDS = [("配置ラベル", "string", 8, 0x20), ("タイプ", "u8", 1, 0x28), ("タイプ引数", "string[]", 16, 0x30)]
 
 # (key, 種類, 用途, フラグ[, 値段, 価値, 威力, rank]): two weapons, two others, two materials; the rest stay out of the pool
-ITEMS = [("IID_木製の剣", 0, 1, 0, 300, 1, 2, 1), ("IID_木製の剣＋１", 0, 1, 0, 400, 1, 3, 1), ("IID_木製の剣＋３", 0, 1, 0, 600, 1, 5, 1),
+ITEMS = [("IID_木製の剣", 0, 1, 0, 300, 1, 2, 1), ("IID_青銅の剣", 0, 1, 0, 500, 1, 4, 1), ("IID_木製の剣＋１", 0, 1, 0, 400, 1, 3, 1), ("IID_木製の剣＋３", 0, 1, 0, 600, 1, 5, 1),
          ("IID_銀の槍", 1, 1, 0x400, 100, 5, 14, 9), ("IID_ソレルの輝槍_SCXX_08", 1, 1, 0),
          ("IID_鉄の剣_チュートリアル", 0, 1, 0x100), ("IID_ファイアー", 5, 1, 0), ("IID_鉄の盾", 13, 26, 0, 1500, 2), ("IID_傷薬", 14, 2, 0, 300, 1),
          ("IID_質素な武具箱", 14, 17, 0x20), ("IID_金塊", 14, 22, 0), ("IID_天冠の鍵", 14, 22, 0x431), ("IID_馬毛のお守り", 13, 29, 0),
@@ -130,13 +130,13 @@ def objects(data):
 class TestItems(unittest.TestCase):
     def test_pool(self):
         pool = ri.ItemPool(item_bin())
-        self.assertEqual(pool.weapons, ["IID_木製の剣", "IID_銀の槍"])
+        self.assertEqual(pool.weapons, ["IID_木製の剣", "IID_青銅の剣", "IID_銀の槍"])
         self.assertEqual(pool.others, ["IID_鉄の盾", "IID_傷薬", "IID_下級資格手形"])
         self.assertEqual(pool.materials, ["IID_錬成石", "IID_ヤクの乳"])
-        self.assertEqual(pool.copies, {"IID_木製の剣": {1: "IID_木製の剣＋１", 3: "IID_木製の剣＋３"}, "IID_銀の槍": {}})
+        self.assertEqual(pool.copies, {"IID_木製の剣": {1: "IID_木製の剣＋１", 3: "IID_木製の剣＋３"}, "IID_青銅の剣": {}, "IID_銀の槍": {}})
         self.assertTrue(pool.is_key("IID_天冠の鍵") and pool.is_key("IID_ジール硬貨"))
         self.assertFalse(pool.is_key("IID_質素な武具箱") or pool.is_key("IID_無い"))
-        self.assertEqual(ri.pool_line(pool), "randomizer: items: pool of 2 weapons, 3 other items and 2 materials")
+        self.assertEqual(ri.pool_line(pool), "randomizer: items: pool of 3 weapons, 3 other items and 2 materials")
 
     def test_prices(self):
         pool = ri.ItemPool(item_bin())
@@ -152,7 +152,8 @@ class TestItems(unittest.TestCase):
 
     def test_shops(self):
         pool = ri.ItemPool(item_bin())
-        vanilla = shop_bin([("帝都ダグシオン_武器屋", [("IID_木製の剣", ["3部"], [], 0, 0), ("IID_木製の剣", [], [], 500, 1)]),
+        vanilla = shop_bin([("帝都ダグシオン_武器屋", [("IID_木製の剣", ["3部"], [], 0, 0), ("IID_木製の剣", [], [], 500, 1),
+                                                ("IID_青銅の剣", ["1部"], [], 0, 1)]),
                             ("帝都ダグシオン_道具屋", [("IID_傷薬", ["1部"], [], 0, 5)]),
                             ("王都メガエラ_市場", [("IID_ヤクの乳", [], [], 0, 2), ("IID_下級資格手形", [], [], 0, 3),
                                               ("IID_復興資材", ["3部"], [], 0, 3)]),
@@ -167,7 +168,8 @@ class TestItems(unittest.TestCase):
             for (g, rows0), (_, rows1) in zip(before, after):
                 for r0, r1 in zip(rows0, rows1):
                     self.assertEqual((r0[1], r0[4]), (r1[1], r1[4]))        # conditions and discount
-            weapon = after[0][1]
+            self.assertEqual(before[0][1][2], after[0][1][2])               # Dagsion's bronze weapon
+            weapon = after[0][1][:2]
             self.assertTrue(all(r[0] in pool.weapons or r[0] in pool.copies["IID_木製の剣"].values() for r in weapon))
             self.assertIn(after[1][1][0][0], pool.others)
             self.assertIn(after[2][1][0][0], pool.materials)
@@ -177,13 +179,44 @@ class TestItems(unittest.TestCase):
             for r0, r1 in zip(before[0][1], weapon):                        # silver: priced and, on the unlimited row, stock 1
                 self.assertEqual(r1[3], 22000 if r1[0] == "IID_銀の槍" else 0)
                 self.assertEqual(r1[5], 1 if r1[0] == "IID_銀の槍" else r0[5])
-            self.assertEqual(counts["kept"], 2)
+            self.assertEqual(counts["kept"], 3)
             self.assertEqual(counts["trades"], 1)
+            out2 = ri.apply_shops(shop_bin([("王都メガエラ_武器屋", [("IID_青銅の剣", ["1部"], [], 0, 1)])]), seed, pool)
+            self.assertEqual(out2[2]["kept"], 0)                             # bronze elsewhere: drawn again
             self.assertEqual(ri.apply_shops(vanilla, seed, pool)[0], out)
         lines = ri.shop_lines([("A", ["x", "y", "z"])], {"rows": 3, "kept": 1, "limited": 0, "priced": 2, "trades": 0}, b"", per_line=2)
         self.assertEqual(lines[:2], ["randomizer: shops: A: x, y", "randomizer: shops: A: z"])
-        self.assertTrue(lines[2].startswith("randomizer: Item.bin: shops: 3 rows drawn again, 1 kept (licences and key items), 0 stock "
-                                            "limits, 2 prices set, 0 trades (fnv1a64 "))
+        self.assertTrue(lines[2].startswith("randomizer: Item.bin: shops: 3 rows drawn again, 1 kept (licences, key items, Dagsion's "
+                                            "bronze weapons), 0 stock limits, 2 prices set, 0 trades (fnv1a64 "))
+
+    def test_fixed_boxes(self):
+        pool = ri.ItemPool(item_bin())
+        b = Builder()
+        objs = [(2, ["IID_金塊", "2"]), (2, ["10P", "1"]), (2, []), (1, ["IID_傷薬"]), (2, ["IID_傷薬", "1"])]
+
+        def obj(at, row):
+            b.data[at + 0x28] = row[1]
+            string_list(b, at + 0x30, row[2])
+        group_table(b, "オブジェクト", OBJECT_FIELDS, 0x40, [("オブジェクト_A1", [(None, t, a) for t, a in objs])], obj)
+        vanilla = b.build()
+        # the two item boxes share one array, as the game's often do
+        bb = gb.GameDataBin(vanilla)
+        t = bb.table("オブジェクト")
+        recs = list(t.records())
+        e = __import__("gamedata_edit").Editor(vanilla)
+        e.copy_ptr(recs[4] + 0x38, recs[0] + 0x38)
+        e.u32(recs[4] + 0x30, 2 | 8 << 16)
+        shared = e.build()
+        out, boxes = ri.apply_fixed_boxes(shared, 5, pool, "Dng_040.bin")
+        after = objects(out)
+        self.assertEqual(len(boxes), 2)
+        self.assertEqual(after[1:4], objects(shared)[1:4])
+        self.assertEqual([after[0][1][1], after[4][1][1]], ["2", "2"])
+        self.assertTrue(all(after[i][1][0] in pool.materials for i in (0, 4)))
+        self.assertEqual([(after[0][1][0], "2"), (after[4][1][0], "2")], boxes)
+        self.assertEqual(ri.apply_fixed_boxes(shared, 5, pool, "Dng_040.bin")[0], out)
+        self.assertTrue(ri.fixed_boxes_line("HubDispos/Dng_040.bin", boxes, out).startswith(
+            "randomizer: HubDispos/Dng_040.bin: 2 fixed boxes drawn again (%s x2, %s x2) (fnv1a64 " % (boxes[0][0], boxes[1][0])))
 
     def test_upgrades(self):
         pool = ri.ItemPool(item_bin())
@@ -304,7 +337,8 @@ class TestItemsInGame(unittest.TestCase):
             kind = ri.shop_kind(g)
             for r0, r1 in zip(rows0, rows1):
                 self.assertEqual((r0[1], r0[4]), (r1[1], r1[4]))
-                if kind is None or r0[0] in ("IID_復興資材",) or self.pool.is_key(r0[0]) or self.pool.use.get(r0[0]) == ri.LICENCE_USE:
+                if kind is None or self.pool.is_key(r0[0]) or self.pool.use.get(r0[0]) == ri.LICENCE_USE or \
+                        (g == ri.BASIC_SHOP and ri.BASIC_MARK in r0[0] and self.pool.is_weapon(r0[0])):
                     self.assertEqual(r0, r1)
                     continue
                 base = r1[0].rpartition(ri.UPGRADE_MARK)[0] or r1[0]
@@ -318,6 +352,24 @@ class TestItemsInGame(unittest.TestCase):
                     self.assertEqual(len(r0[2]), len(r1[2]))
                     self.assertTrue(all(m in self.pool.materials for m in r1[2]))
         self.assertEqual(counts["rows"] + counts["kept"], sum(len(r) for g, r in before if ri.shop_kind(g)))
+
+    def test_fixed_boxes(self):
+        root = os.path.join(ROMFS, "GameData", ri.HUB_DISPOS)
+        total = 0
+        for name in sorted(os.listdir(root)):
+            with open(os.path.join(root, name), "rb") as fh:
+                vanilla = fh.read()
+            out, boxes = ri.apply_fixed_boxes(vanilla, 2410912943095351064, self.pool, name)
+            total += len(boxes)
+            if not boxes:
+                self.assertEqual(out, vanilla)
+                continue
+            before, after = objects(vanilla), objects(out)
+            for x, y in zip(before, after):
+                if x != y:
+                    self.assertEqual((x[0], len(x[1]), x[1][1:]), (ri.BOX_TYPE, len(y[1]), y[1][1:]))
+                    self.assertIn(y[1][0], self.pool.materials)
+        self.assertEqual(total, 17)
 
     def test_boxes(self):
         with open(os.path.join(ROMFS, "GameData", "Dungeon.bin"), "rb") as fh:

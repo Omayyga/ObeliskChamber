@@ -498,6 +498,7 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
 void edit_item_pool(const NxModFile* file, void*);   // reads the item pool from Item.bin as it loads (no edit)
 bool match_hub_dispos(const std::string& key);
 void edit_chests(const NxModFile* file, void*);      // a late edit of a HubDispos file, after Item.bin
+void edit_fixed_boxes(const NxModFile* file, void*); // a late edit of a HubDispos file, after the chests' edit
 void edit_shops(const NxModFile* file, void*);       // Item.bin's shops, after the spells' Item.bin edit
 bool match_dungeon(const std::string& key);
 void edit_boxes(const NxModFile* file, void*);       // a late edit of Dungeon.bin (before Item.bin in path order)

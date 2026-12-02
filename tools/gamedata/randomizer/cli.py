@@ -176,8 +176,8 @@ def items_main(a):
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         pool = ri.ItemPool(fh.read())
     print(ri.pool_line(pool))
-    if a.chests:
-        chests_main(a, pool)
+    if a.chests or a.boxdrops:
+        hub_main(a, pool)
     if a.shops:
         item = getattr(a, "item_data", None)
         if item is None:
@@ -197,21 +197,29 @@ def items_main(a):
                 fh.write(out)
 
 
-def chests_main(a, pool):
-    """--chests: each HubDispos file's chests (as the runtime logs them); write --o-hubdispos."""
+def hub_main(a, pool):
+    """--chests / --boxdrops: each HubDispos file's chests, then its fixed boxes (as the runtime logs them); write --o-hubdispos."""
     from . import items as ri
     root = os.path.join(a.romfs, "GameData", ri.HUB_DISPOS)
     for name in sorted(os.listdir(root)):
         with open(os.path.join(root, name), "rb") as fh:
             d = fh.read()
-        out, drawn, kept = ri.apply_chests(d, a.seed, pool, name)
-        if not drawn and not kept:
-            continue
-        print(ri.chests_line("%s/%s" % (ri.HUB_DISPOS, name), drawn, kept, out))
-        if drawn and a.o_hubdispos:
+        rel, changed = "%s/%s" % (ri.HUB_DISPOS, name), False
+        if a.chests:
+            out, drawn, kept = ri.apply_chests(d, a.seed, pool, name)
+            if drawn or kept:
+                print(ri.chests_line(rel, drawn, kept, out))
+            if drawn:
+                d, changed = out, True
+        if a.boxdrops:
+            out, boxes = ri.apply_fixed_boxes(d, a.seed, pool, name)
+            if boxes:
+                print(ri.fixed_boxes_line(rel, boxes, out))
+                d, changed = out, True
+        if changed and a.o_hubdispos:
             os.makedirs(a.o_hubdispos, exist_ok=True)
             with open(os.path.join(a.o_hubdispos, name), "wb") as fh:
-                fh.write(out)
+                fh.write(d)
 
 
 def main(argv=None):
@@ -246,7 +254,7 @@ def main(argv=None):
     ap.add_argument("--personal", choices=["off", "shuffle", "random"], default="off", help="as [fefw] randomize_personal")
     ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
     ap.add_argument("--chests", action="store_true", help="as [fefw] randomize_chests = on")
-    ap.add_argument("--o-hubdispos", help="with --chests: write each edited HubDispos/*.bin here")
+    ap.add_argument("--o-hubdispos", help="with --chests or --boxdrops: write each edited HubDispos/*.bin here")
     ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
     ap.add_argument("--boxdrops", action="store_true", help="as [fefw] randomize_boxdrops = on")
     ap.add_argument("--o-dungeon", help="with --boxdrops: write the edited Dungeon.bin here")

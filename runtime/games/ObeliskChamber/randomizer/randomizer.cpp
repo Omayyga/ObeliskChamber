@@ -425,7 +425,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to read the item pool: chests, shops and box drops are left as they are");
     if (g_set.chests && !services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_chests, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit the chests");
-    if (g_set.boxdrops && !services::modapi::add_runtime_edit("randomizer", &match_dungeon, &edit_boxes, nullptr, true))
+    if (g_set.boxdrops && !(services::modapi::add_runtime_edit("randomizer", &match_dungeon, &edit_boxes, nullptr, true) &&
+                            services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_fixed_boxes, nullptr, true)))
         NXLOG_W(kTag, "randomizer: too late to edit the box drops");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes) &&

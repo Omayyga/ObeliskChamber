@@ -72,6 +72,11 @@ constexpr const char* kTestDungeon = "Dng_Test";
 constexpr int kBoxExtras[] = {1, 2};
 constexpr int kBoxExtraChance = 1;
 constexpr uint64_t kBoxSalt = 0x424F584553ull;                                                               // "BOXES"
+constexpr uint8_t kBoxType = 2;   // a breakable: its fixed contents (item, count) in タイプ引数, if any
+// Dagsion's weapon shop keeps its bronze weapons (owner, 2026-12-02: starting weapons to buy while saving up, in Dagsion only)
+constexpr const char* kBasicShop =
+    "\xe5\xb8\x9d\xe9\x83\xbd\xe3\x83\x80\xe3\x82\xb0\xe3\x82\xb7\xe3\x82\xaa\xe3\x83\xb3_\xe6\xad\xa6\xe5\x99\xa8\xe5\xb1\x8b";   // 帝都ダグシオン_武器屋
+constexpr const char* kBasicMark = "\xe9\x9d\x92\xe9\x8a\x85";                                                 // 青銅
 
 namespace {
 struct ItemInfo {
@@ -296,6 +301,62 @@ void edit_chests(const NxModFile* file, void*) {
             fnv1a64(out));
     if (!drawn.empty()) file->replace(file, out.data(), out.size());
 }
+// randomizer/items.py apply_fixed_boxes(): a HubDispos file's fixed boxes (a breakable whose タイプ引数 holds an item and a count) with
+// the item drawn again from the materials, each box in a new array at the end of the data (they are often shared); a late edit, after
+// the chests' edit of the same file
+void edit_fixed_boxes(const NxModFile* file, void*) {
+    const std::string rel = rel_path(file);
+    if (!g_pool.known) {
+        NXLOG_W(kTag, "randomizer: %s: no item pool (Item.bin not read): its fixed boxes are left as they are", rel.c_str());
+        return;
+    }
+    const std::string name = rel.substr(rel.rfind('/') + 1);
+    const std::vector<uint8_t> d(file->data, file->data + file->size);
+    Bin b;
+    GroupTable t;
+    uint32_t f_type = 0, f_args = 0;
+    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableObject, &t) || !find_field(b, t, kFieldType, 1, &f_type) ||
+        !find_field(b, t, kFieldArgs, 16, &f_args))
+        return;
+    std::vector<std::pair<uint64_t, std::vector<std::string>>> boxes;
+    size_t n = 0;
+    for (const uint64_t r : t.records()) {
+        if (b.u8(r + f_type) != kBoxType || !b.is_ptr(r + f_args + 8)) continue;
+        const uint32_t word = b.u32(r + f_args);
+        if (!(word & 0xFFFF) || (word >> 16) != 8) continue;
+        const uint64_t arr = b.u64(r + f_args + 8);
+        std::vector<std::string> args;
+        bool null_arg = false;
+        for (uint32_t i = 0; i < (word & 0xFFFF); ++i) {
+            const char* a = b.string(arr + 8ull * i);
+            if (!a) null_arg = true;
+            args.push_back(a ? a : "");
+        }
+        if (null_arg || !g_pool.get(args[0])) continue;
+        uint64_t s = g_set.seed ^ kBoxSalt ^ fnv1a64_str("box|" + name + "|" + std::to_string(n));
+        ++n;
+        if (g_pool.is_key(args[0])) continue;
+        args[0] = g_pool.pick(s, g_pool.materials);
+        boxes.push_back({r, args});
+    }
+    if (boxes.empty()) return;
+    Grow e(d.data(), d.size());
+    uint64_t end = b.data_size(), size = 0;
+    for (const auto& [r, args] : boxes) size += 8ull * args.size();
+    e.insert(end, std::vector<uint8_t>(static_cast<size_t>(size), 0));
+    std::string items;
+    for (const auto& [r, args] : boxes) {
+        e.set_u32(r + f_args, static_cast<uint32_t>(args.size()) | 8u << 16);
+        e.set_ptr(r + f_args + 8, end);
+        for (size_t i = 0; i < args.size(); ++i) e.set_ptr(end + 8ull * i, args[i]);
+        end += 8ull * args.size();
+        items += (items.empty() ? "" : ", ") + args[0] + " x" + (args.size() > 1 ? args[1] : std::string("1"));
+    }
+    const std::vector<uint8_t> out = e.build();
+    NXLOG_I(kTag, "randomizer: %s: %zu fixed boxes drawn again (%s) (fnv1a64 %016" PRIx64 ")", rel.c_str(), boxes.size(), items.c_str(),
+            fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+}
 // "/gamedata/hubdispos/<file>.bin"
 bool match_hub_dispos(const std::string& key) {
     const std::string head = "/gamedata/hubdispos/";
@@ -359,7 +420,8 @@ void edit_shops(const NxModFile* file, void*) {
             const char* o = b.string(r + f_item);
             uint64_t s = seed ^ kShopSalt ^ fnv1a64_str("shop|" + g.name + "|" + std::to_string(n));
             const ItemInfo* oi = o ? g_pool.get(o) : nullptr;
-            if (!oi || g_pool.is_key(o) || (oi->kind == kConsumableKind && oi->use == kLicenceUse)) {
+            if (!oi || g_pool.is_key(o) || (oi->kind == kConsumableKind && oi->use == kLicenceUse) ||
+                (g.name == kBasicShop && std::strstr(o, kBasicMark) && oi->kind < kWeaponKinds)) {
                 ++kept;
                 continue;
             }
@@ -400,7 +462,8 @@ void edit_shops(const NxModFile* file, void*) {
             NXLOG_I(kTag, "randomizer: shops: %s: %s", name.c_str(), line.c_str());
         }
     NXLOG_I(kTag,
-            "randomizer: Item.bin: shops: %zu rows drawn again, %zu kept (licences and key items), %zu stock limits, %zu prices set, %zu "
+            "randomizer: Item.bin: shops: %zu rows drawn again, %zu kept (licences, key items, Dagsion's bronze weapons), %zu stock limits, "
+            "%zu prices set, %zu "
             "trades (fnv1a64 %016" PRIx64 ")",
             rows, kept, limited, priced, trades, fnv1a64(out));
     file->replace(file, out.data(), out.size());

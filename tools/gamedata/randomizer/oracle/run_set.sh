@@ -24,9 +24,10 @@ while IFS='|' read -r seed force eshmel units diadems spells uses classes stats 
   [ "$stats" != off ] && args+=(--stats "$stats")
   [ "$growths" != off ] && args+=(--growths "$growths")
   [ "$personal" != off ] && args+=(--personal "$personal" --personal-fit "$fit")
-  [ "$chests" = on ] && args+=(--chests --o-hubdispos "$o/py/hubdispos")
+  [ "$chests" = on ] && args+=(--chests)
   [ "$shops" = on ] && args+=(--shops)
   [ "$boxdrops" = on ] && args+=(--boxdrops --o-dungeon "$o/py/Dungeon.bin")
+  { [ "$chests" = on ] || [ "$boxdrops" = on ]; } && args+=(--o-hubdispos "$o/py/hubdispos")
   python3 -I "$PY" "$R" "${args[@]}" 2>&1 | sed "s#$o#OUT#g" > "$o/py.log"
   "$CC" "$R" "$seed" "$force" "$eshmel" "$o/cc/files" "$units" "$diadems" "$spells" "$uses" "$classes" "$stats" "$growths" "$personal" "$fit" "$chests" "$shops" "$boxdrops" > "$o/cc.log" 2>&1
   echo "$n: $seed $force $eshmel units=$units diadems=$diadems spells=$spells uses=$uses classes=$classes stats=$stats growths=$growths personal=$personal fit=$fit chests=$chests shops=$shops boxdrops=$boxdrops: $(find "$o/cc/files" -type f 2>/dev/null | wc -l) files edited"

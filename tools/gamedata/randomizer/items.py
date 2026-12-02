@@ -26,7 +26,8 @@ The shops (Item.bin `店`, one group per shop): every row keeps its conditions (
 item shops (ITEM_SHOP) another item, markets (MARKET) a material, Anna's shop (ANY_SHOPS) and the Vandahl Company in Dagsion and its
 caravans (TRADE_SHOP) anything (a weapon or another item, half and half), the Vandahl rows' asked materials (交換対象) each a material.
 The tavern, the drinks vendor, the licence shop and the travelling merchants stay as they are (any other shop too), and so does every row
-selling a licence (種類 14, 用途 LICENCE_USE) or a key item (Building Materials). A drawn weapon is a base form upgraded by the row's
+selling a licence (種類 14, 用途 LICENCE_USE) or a key item (Building Materials), and every row of the Dagsion weapon shop (BASIC_SHOP)
+selling a bronze weapon (BASIC_MARK; owner, 2026-12-02: starting weapons to buy while saving up, in Dagsion only). A drawn weapon is a base form upgraded by the row's
 story stage (classes.py STAGE_ODDS: its part and chapter conditions; none: Part 1 Ch. 1). An item with no real price (Item.bin 値段 at
 most UNPRICED: the legendary, relic and Dark weapons, the relics) gets one in the row's 値段: a weapon from its rank band and might
 (WEAPON_PRICE + MIGHT_PRICE a point, at most PRICE_CAP), anything else from its value tier (価値, VALUE_PRICE); any other item's row
@@ -38,6 +39,10 @@ first two are the boxes' (the last two the crystals': untouched). Every item but
 kept), and BOX_EXTRAS (1 or 2) items from the main pool (a weapon or another item, half and half; base forms) join both sets at
 BOX_EXTRA_CHANCE % each, count 1, taken from Null's chance (else from the likeliest item's). The sets are written anew at the end of the
 data (arrays can be shared). A generator per dungeon ("boxes|<dungeon>").
+A breakable (HubDispos `タイプ` BOX_TYPE) can hold FIXED contents in `タイプ引数` (item, count), which it drops instead: the item is
+drawn again from the materials (the count kept; "10P" and anything else that is not an item stay). These arrays are often shared between
+boxes, so each box gets a new one at the end of the data. A generator per box ("box|<file name>|<n>", n its place among the file's
+fixed boxes).
 """
 import types
 import gamedata_bin
@@ -89,6 +94,8 @@ TEST_DUNGEON = "Dng_Test"
 BOX_EXTRAS = (1, 2)
 BOX_EXTRA_CHANCE = 1
 BOX_SALT = 0x424F584553                   # "BOXES"
+BOX_TYPE = 2
+BASIC_SHOP, BASIC_MARK = "帝都ダグシオン_武器屋", "青銅"
 
 
 class ItemPool:
@@ -275,7 +282,8 @@ def apply_shops(data, seed, pool):
         for n, r in enumerate(recs):
             old = b.string(r + fi)
             rng = shop_rng(seed, name, n)
-            if old is None or old not in pool.kind or pool.is_key(old) or (pool.kind[old] == 14 and pool.use[old] == LICENCE_USE):
+            if old is None or old not in pool.kind or pool.is_key(old) or (pool.kind[old] == 14 and pool.use[old] == LICENCE_USE) or \
+                    (name == BASIC_SHOP and BASIC_MARK in old and pool.is_weapon(old)):
                 counts["kept"] += 1
                 continue
             stage = row_stage(b.value(r, f_cond))
@@ -315,7 +323,7 @@ def shop_lines(shops, counts, out, per_line=20):
     for name, items in shops:
         for i in range(0, len(items), per_line):
             lines.append("randomizer: shops: %s: %s" % (name, ", ".join(items[i:i + per_line])))
-    lines.append("randomizer: Item.bin: shops: %d rows drawn again, %d kept (licences and key items), %d stock limits, %d prices set, "
+    lines.append("randomizer: Item.bin: shops: %d rows drawn again, %d kept (licences, key items, Dagsion's bronze weapons), %d stock limits, %d prices set, "
                  "%d trades (fnv1a64 %016x)" % (counts["rows"], counts["kept"], counts["limited"], counts["priced"], counts["trades"],
                                                 fnv1a64(out)))
     return lines
@@ -416,3 +424,45 @@ def box_lines(dungeons, out):
              for key, mats, extras in dungeons]
     lines.append("randomizer: Dungeon.bin: box drops on %d dungeons (fnv1a64 %016x)" % (len(dungeons), fnv1a64(out)))
     return lines
+
+
+def apply_fixed_boxes(data, seed, pool, name):
+    """A HubDispos file (`name`: its file name) with its fixed boxes' items drawn again from the materials. Returns (bytes,
+    [(new item, count)])."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = next((x for x in b.tables() if x.name == T_OBJECT), None)
+    if t is None:
+        return bytes(data), []
+    ft, fa = t.field(F_TYPE).off, t.field(F_ARGS).off
+    boxes, n = [], 0
+    for r in t.records():
+        if b.d[gamedata_bin.HEADER + r + ft] != BOX_TYPE:
+            continue
+        word, arr = b.u32(r + fa), b.ptr(r + fa + 8)
+        if arr is None or not word & 0xFFFF or word >> 16 != 8:
+            continue
+        args = [b.string(arr + 8 * i) for i in range(word & 0xFFFF)]
+        if args[0] is None or args[0] not in pool.kind or None in args:
+            continue
+        rng = SplitMix64(seed ^ BOX_SALT ^ fnv1a64(("box|%s|%d" % (name, n)).encode()))
+        n += 1
+        if pool.is_key(args[0]):
+            continue
+        boxes.append((r, [pool.materials[rng.next() % len(pool.materials)]] + args[1:]))
+    if not boxes:
+        return bytes(data), []
+    e = gamedata_edit.Editor(bytes(data))
+    end = b.data_size
+    e.insert(end, bytes(sum(8 * len(args) for _, args in boxes)))
+    for r, args in boxes:
+        e.u32(r + fa, len(args) | 8 << 16)
+        e.set_ptr(r + fa + 8, end)
+        for i, a in enumerate(args):
+            e.set_ptr(end + 8 * i, a)
+        end += 8 * len(args)
+    return e.build(), [(args[0], args[1] if len(args) > 1 else "1") for _, args in boxes]
+
+
+def fixed_boxes_line(rel, boxes, out):
+    return "randomizer: %s: %d fixed boxes drawn again (%s) (fnv1a64 %016x)" % (
+        rel, len(boxes), ", ".join("%s x%s" % x for x in boxes), fnv1a64(out))
