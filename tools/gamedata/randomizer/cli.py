@@ -169,6 +169,26 @@ def stats_main(a, person_data, look):
     return edited
 
 
+def chests_main(a):
+    """--chests: print the pool and each HubDispos file's chests (as the runtime logs them); write --o-hubdispos."""
+    from . import items as ri
+    with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+        pool = ri.ItemPool(fh.read())
+    print(ri.pool_line(pool))
+    root = os.path.join(a.romfs, "GameData", ri.HUB_DISPOS)
+    for name in sorted(os.listdir(root)):
+        with open(os.path.join(root, name), "rb") as fh:
+            d = fh.read()
+        out, drawn, kept = ri.apply_chests(d, a.seed, pool, name)
+        if not drawn and not kept:
+            continue
+        print(ri.chests_line("%s/%s" % (ri.HUB_DISPOS, name), drawn, kept, out))
+        if drawn and a.o_hubdispos:
+            os.makedirs(a.o_hubdispos, exist_ok=True)
+            with open(os.path.join(a.o_hubdispos, name), "wb") as fh:
+                fh.write(out)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("romfs", help="the RomFS folder (with GameData/Person.bin)")
@@ -200,6 +220,8 @@ def main(argv=None):
     ap.add_argument("--growths", choices=modes, default="off", help="as [fefw] randomize_growths")
     ap.add_argument("--personal", choices=["off", "shuffle", "random"], default="off", help="as [fefw] randomize_personal")
     ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
+    ap.add_argument("--chests", action="store_true", help="as [fefw] randomize_chests = on")
+    ap.add_argument("--o-hubdispos", help="with --chests: write each edited HubDispos/*.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -218,6 +240,8 @@ def main(argv=None):
             edited = stats_main(a, edited, None)
         if a.personal != "off":
             edited = personal_main(a, edited, None)
+        if a.chests:
+            chests_main(a)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -249,6 +273,8 @@ def main(argv=None):
         edited = stats_main(a, edited, look)
     if a.personal != "off":
         edited = personal_main(a, edited, look)
+    if a.chests:
+        chests_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:

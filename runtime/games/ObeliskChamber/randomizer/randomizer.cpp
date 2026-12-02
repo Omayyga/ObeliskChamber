@@ -28,6 +28,7 @@
 //   randomizer_classes.cpp   classes, boons and banes, starting and boss weapons: Job.bin, Person.bin, the maps ([fefw] randomize_classes)
 //   randomizer_stats.cpp     bases and growth rates: Person.bin, Job.bin read ([fefw] randomize_stats, randomize_growths)
 //   randomizer_personal.cpp  personal skills: Person.bin, Growth.bin, Job.bin read ([fefw] randomize_personal, randomize_personal_fit)
+//   randomizer_items.cpp     the item pool (Item.bin read) and the dungeon chests: HubDispos/*.bin ([fefw] randomize_chests)
 //   randomizer_assets.cpp    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
 //   randomizer_quotes.cpp    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
@@ -367,7 +368,9 @@ void randomizer_install() {
     // randomize_personal: off, shuffle or random; randomize_personal_fit: random or class
     g_set.personal = personal_mode();
     g_set.personal_fit = personal_fit();
-    if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal) return;
+    g_set.chests = config_get_bool("fefw", "randomize_chests", false);
+    if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal && !g_set.chests)
+        return;
     const std::string seed = trim(config_get_str("fefw", "randomize_seed", "0"));
     char* end = nullptr;
     g_set.seed = std::strtoull(seed.c_str(), &end, 10);
@@ -413,6 +416,10 @@ void randomizer_install() {
     // Skill.bin: the single skills' personal copies (after the Diadems' display-only ones, registered above)
     if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill_personal, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Skill.bin's personal skills");
+    // the chests: Item.bin's pool read as it loads, then the HubDispos files (a late edit: they come before Item.bin in path order)
+    if (g_set.chests && !(services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_pool, nullptr) &&
+                          services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_chests, nullptr, true)))
+        NXLOG_W(kTag, "randomizer: too late to edit the chests");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
@@ -432,7 +439,8 @@ void randomizer_install() {
                                       : "") +
                                (g_set.personal ? std::string(", personal skills (") + personal_mode_name(g_set.personal) + ", fit " +
                                                      (g_set.personal_fit ? "class" : "random") + ")"
-                                               : "");
+                                               : "") +
+                               (g_set.chests ? ", chests" : "");
     if (!g_set.on) {
         const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal) ||
                         services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr);

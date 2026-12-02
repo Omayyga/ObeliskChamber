@@ -125,6 +125,52 @@ def table(b, name, fields, rec_size, rows, write, label_records=False):
     b.labels.append((obj, name))
 
 
+def group_table(b, name, fields, rec_size, groups, write):
+    """Adds a table of groups (depth 2, as a map's 配置 or a HubDispos file's オブジェクト) to Builder b: schema, each group's records
+    (write(at, row) fills each), the groups, descriptor and object. groups: [(group name, rows)]."""
+    d = b.data
+    schema = len(d)
+    for fname, typ, size, off in fields:
+        at = len(d)
+        d += bytes(0x20)
+        b.strptr(at, fname)
+        b.strptr(at + 8, typ)
+        struct.pack_into("<II", d, at + 24, size, off)
+    firsts, placed = [], []
+    for gname, rows in groups:
+        firsts.append(len(d) if rows else None)
+        for i, row in enumerate(rows):
+            at = len(d)
+            d += bytes(rec_size)
+            b.strptr(at + 8, row[0])
+            struct.pack_into("<I", d, at + 0x10, 0x10000 | i)
+            placed.append((at, row))
+    for at, row in placed:          # after every record: write() may append (a string[]'s elements)
+        write(at, row)
+    garr = len(d)
+    for g, (gname, rows) in enumerate(groups):
+        go = len(d)
+        d += bytes(0x30)
+        b.strptr(go + 8, gname)
+        struct.pack_into("<I", d, go + 0x10, len(rows) << 16 | g)
+        if firsts[g] is not None:
+            struct.pack_into("<Q", d, go + 0x20, firsts[g])
+            b.rel.append(go + 0x20)
+    desc = len(d)
+    d += bytes(0x40)
+    struct.pack_into("<II", d, desc, gb.TABLE_VERSION, 2)
+    b.strptr(desc + 8, name)
+    struct.pack_into("<IIQ", d, desc + 16, rec_size, len(fields), schema)
+    b.rel.append(desc + 24)
+    obj = desc + 0x20
+    d += bytes(0x10)
+    b.strptr(obj + 8, name)
+    struct.pack_into("<I", d, obj + 0x10, len(groups) << 16)
+    struct.pack_into("<QQ", d, obj + 0x20, desc, garr)
+    b.rel += [obj + 0x20, obj + 0x28]
+    b.labels.append((obj, name))
+
+
 def string_list(b, at, items, width=8):
     """A string[] value at `at`: count | 8 << 16, then a pointer to an array of string pointers."""
     d = b.data

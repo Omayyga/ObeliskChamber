@@ -39,3 +39,7 @@
 5||off|off|off|off|off|on|off|off|shuffle|class
 2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class
 7||off|off|off|off|off|on|shuffle|shuffle
+7||off|off|off|off|off|off|off|off|off|random|on
+2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on
+1||off|on|off|off|off|off|off|off|off|random|on
+12345||off|off|off|full|on|on|off|off|off|random|on

@@ -25,7 +25,7 @@ def pairs(run):
     out = []
     for name in ("Person", "Growth", "Item", "Skill", "AssetTable", "Job"):
         out.append((os.path.join(py, name + ".bin"), "GameData/%s.bin" % name))
-    for sub, fn in (("dispos", lambda n: "GameData/Dispos/" + n),
+    for sub, fn in (("dispos", lambda n: "GameData/Dispos/" + n), ("hubdispos", lambda n: "GameData/HubDispos/" + n),
                     ("msg", lambda n: "Msg/%s/%s.msbt.zst" % tuple(n[:-5].split("_", 1))),
                     ("rigs", lambda n: "UI/Face/%s/%s.skel.zst" % (n[:-5], n[:-5])),
                     ("kasumi", lambda n: "UI/Face/%s/%s%s" % (n.split(".")[0], n, "" if n.endswith(".spdb") else ".zst"))):
