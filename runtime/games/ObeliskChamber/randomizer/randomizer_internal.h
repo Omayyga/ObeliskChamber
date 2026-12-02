@@ -141,6 +141,8 @@ struct Settings {
     bool spell_uses = false;   // randomize_spell_uses
     bool classes = false;      // randomize_classes
     int stats = 0, growths = 0;   // randomize_stats, randomize_growths: kStatsOff .. kStatsClass
+    int personal = 0;             // randomize_personal: 0 off, 1 shuffle, 2 random
+    int personal_fit = 0;         // randomize_personal_fit: 0 random, 1 class
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -473,6 +475,14 @@ bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std:
 bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes);
 bool stats_line_types(const std::vector<std::string>& line, std::vector<size_t>* needed, std::vector<size_t>* used);
 void edit_growth_plans(const NxModFile* file, void*);   // the class plans: a late edit of Growth.bin, after Person.bin
+int job_tier(const std::string& key);
+bool line_mounted(const std::vector<std::string>& line);
+// randomizer_personal.cpp
+const char* personal_mode_name(int mode);
+int personal_mode();   // the ini keys randomize_personal, randomize_personal_fit
+int personal_fit();
+std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+void edit_growth_personal(const NxModFile* file, void*);   // a late edit of Growth.bin, after Person.bin
 // randomizer_stats.cpp
 const char* stats_mode_name(int mode);
 int stats_mode(const std::string& key);   // an ini key's mode (randomize_stats, randomize_growths)

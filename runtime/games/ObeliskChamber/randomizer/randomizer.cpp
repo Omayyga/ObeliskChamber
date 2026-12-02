@@ -27,6 +27,7 @@
 //   randomizer_spells.cpp    spells: Growth.bin, Person.bin, Item.bin, the maps ([fefw] randomize_spells, randomize_spell_uses)
 //   randomizer_classes.cpp   classes, boons and banes, starting and boss weapons: Job.bin, Person.bin, the maps ([fefw] randomize_classes)
 //   randomizer_stats.cpp     bases and growth rates: Person.bin, Job.bin read ([fefw] randomize_stats, randomize_growths)
+//   randomizer_personal.cpp  personal skills: Person.bin, Growth.bin, Job.bin read ([fefw] randomize_personal, randomize_personal_fit)
 //   randomizer_assets.cpp    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
 //   randomizer_quotes.cpp    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
@@ -266,6 +267,11 @@ void edit_person(const NxModFile* file, void*) {
         out = apply_person_stats(out, g_set.seed, g_set.eshmel != 0, &c);
         changed += c;
     }
+    if (g_set.personal) {
+        bool c = false;
+        out = apply_person_personal(out, g_set.seed, g_set.eshmel != 0, &c);
+        changed += c;
+    }
     if (changed) file->replace(file, out.data(), out.size());
 }
 
@@ -358,7 +364,10 @@ void randomizer_install() {
     g_set.stats = stats_mode("randomize_stats");
     g_set.growths = stats_mode("randomize_growths");
     const bool stats = g_set.stats || g_set.growths;
-    if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats) return;
+    // randomize_personal: off, shuffle or random; randomize_personal_fit: random or class
+    g_set.personal = personal_mode();
+    g_set.personal_fit = personal_fit();
+    if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal) return;
     const std::string seed = trim(config_get_str("fefw", "randomize_seed", "0"));
     char* end = nullptr;
     g_set.seed = std::strtoull(seed.c_str(), &end, 10);
@@ -398,12 +407,15 @@ void randomizer_install() {
     // the classes' plans: after Person.bin, whose looks decide the draws (a late edit, so all of Growth.bin's edits come late)
     if (g_set.classes && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_plans, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's class plans");
+    // the personal skills' lists: after Person.bin, whose draws they hold (a late edit, after the class plans)
+    if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_personal, nullptr, true))
+        NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's personal skills");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
     // Job.bin: the classes' edit, and the growth modifiers the class-based stats read
-    if ((g_set.classes || g_set.stats == kStatsClass || g_set.growths == kStatsClass) &&
+    if ((g_set.classes || g_set.stats == kStatsClass || g_set.growths == kStatsClass || g_set.personal) &&
         !services::modapi::add_runtime_edit("randomizer", &match_job, &edit_job, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
     // the bosses' map inventories: after Person.bin, which names the bosses (a late edit)
@@ -414,9 +426,12 @@ void randomizer_install() {
                                (g_set.spell_uses ? ", spell cast limits" : "") + (g_set.classes ? ", classes" : "") +
                                (stats ? std::string(", stats (bases ") + stats_mode_name(g_set.stats) + ", growths " +
                                             stats_mode_name(g_set.growths) + ")"
-                                      : "");
+                                      : "") +
+                               (g_set.personal ? std::string(", personal skills (") + personal_mode_name(g_set.personal) + ", fit " +
+                                                     (g_set.personal_fit ? "class" : "random") + ")"
+                                               : "");
     if (!g_set.on) {
-        const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats) ||
+        const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal) ||
                         services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr);
         NXLOG_I(kTag, "randomizer: units off, seed %" PRIu64 "%s%s", g_set.seed, extras.c_str(),
                 ok ? " (the GameData files are edited as they load)" : ": too late to edit the files, applies at the next start");

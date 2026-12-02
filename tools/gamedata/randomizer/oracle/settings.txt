@@ -31,3 +31,9 @@
 6676896312784197342|Kou=Ksm|hood|on|on|shuffle|on|off|redistribute|class
 12014832595964741610||on|on|on|full|on|on|shuffle|class
 2744346836398770908|Kou=Ksm|hood|on|on|shuffle|on|on|class|class
+1||off|off|off|off|off|off|off|off|shuffle|random
+777||off|off|off|off|off|off|off|off|random|class
+42||on|on|on|full|on|on|class|class|shuffle|class
+2744346836398770908|Kou=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class
+11846090058017782493|Kou=Ish,Lin=Sol|hood|on|on|shuffle|on|on|class|random|random|random
+5||off|off|off|off|off|on|off|off|shuffle|class

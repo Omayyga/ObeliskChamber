@@ -124,6 +124,27 @@ def classes_main(a, person_data, look):
     draws, shared = rc.plan_draws(person_data, a.seed, jobs, kasumi)
     growth, line = rc.apply_growth_plans(getattr(a, "growth_data", None) or read("Growth.bin"), draws, shared, jobs)
     print(line)
+    a.growth_data = growth              # the personal skills edit it further
+    if a.o_growth:
+        with open(a.o_growth, "wb") as fh:
+            fh.write(growth)
+    return edited
+
+
+def personal_main(a, person_data, look):
+    """--personal: print what Person.bin and Growth.bin get (Growth.bin after Person.bin, as the runtime's late edit); write
+    --o-growth. Returns the edited Person.bin."""
+    from . import personal as rp
+
+    def read(name):
+        with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
+            return fh.read()
+    edited, lines, plan = rp.apply_person(person_data, a.seed, rp.mode_of(a.personal), rp.fit_of(a.personal_fit),
+                                          read("Job.bin"), a.classes, look is not None)
+    print("\n".join(lines))
+    growth, line = rp.apply_growth(getattr(a, "growth_data", None) or read("Growth.bin"), plan)
+    print(line)
+    a.growth_data = growth
     if a.o_growth:
         with open(a.o_growth, "wb") as fh:
             fh.write(growth)
@@ -170,6 +191,8 @@ def main(argv=None):
     modes = ["off", "shuffle", "redistribute", "random", "class"]
     ap.add_argument("--stats", choices=modes, default="off", help="as [fefw] randomize_stats (the bases)")
     ap.add_argument("--growths", choices=modes, default="off", help="as [fefw] randomize_growths")
+    ap.add_argument("--personal", choices=["off", "shuffle", "random"], default="off", help="as [fefw] randomize_personal")
+    ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -186,6 +209,8 @@ def main(argv=None):
             edited = classes_main(a, edited, None)
         if a.stats != "off" or a.growths != "off":
             edited = stats_main(a, edited, None)
+        if a.personal != "off":
+            edited = personal_main(a, edited, None)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -215,6 +240,8 @@ def main(argv=None):
         edited = classes_main(a, edited, look)
     if a.stats != "off" or a.growths != "off":
         edited = stats_main(a, edited, look)
+    if a.personal != "off":
+        edited = personal_main(a, edited, look)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:

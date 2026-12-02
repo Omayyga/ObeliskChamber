@@ -675,6 +675,16 @@ bool stats_line_types(const std::vector<std::string>& line, std::vector<size_t>*
     return true;
 }
 
+// A class's tier (-1: no class Job.bin knows) and whether a line has a class that rides (a horse, ornius, pegasus...); for the personal
+// skills (randomizer/personal.py Line)
+int job_tier(const std::string& key) {
+    const ClassJob* j = g_jobs.get(key);
+    return j ? j->tier : -1;
+}
+bool line_mounted(const std::vector<std::string>& line) {
+    return std::any_of(line.begin(), line.end(), [](const std::string& k) { return g_jobs.mount_kind(k) >= 0; });
+}
+
 // A record's boons and banes as Person.bin gives them (aptitude +1 / -1, every type but Special), in the types' order
 bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes) {
     boons->clear(), banes->clear();

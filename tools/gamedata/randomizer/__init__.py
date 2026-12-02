@@ -8,6 +8,7 @@ starting point for Fortuna. tools/gamedata/randomize_units.py runs its command l
     spells.py    spells: Growth.bin, Person.bin, Item.bin, the maps
     classes.py   classes, boons and banes, starting and boss weapons: Job.bin, Person.bin, the maps
     stats.py     bases and growth rates: Person.bin
+    personal.py  personal skills: Person.bin, Growth.bin
     assets.py    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
     rigs.py      the portrait rigs: red eyes, the second Eshmel's rigs and their texture
     quotes.py    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
