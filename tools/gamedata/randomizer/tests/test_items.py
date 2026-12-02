@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests of the item randomization (randomizer/items.py): the pool and the dungeon chests."""
+"""Tests of the item randomization (randomizer/items.py): the pool, the dungeon chests, the shops and the box drops."""
 import os
 import struct
 import sys
@@ -10,31 +10,104 @@ import gamedata_bin as gb  # noqa: E402
 from randomizer import items as ri  # noqa: E402
 from randomizer.tests.builders import ROMFS, Builder, group_table, string_list, table  # noqa: E402
 
-ITEM_FIELDS = [("種類", "u8", 1, 0x20), ("用途", "u8", 1, 0x21), ("フラグ", "b32", 4, 0x24)]
+ITEM_FIELDS = [("種類", "u8", 1, 0x20), ("用途", "u8", 1, 0x21), ("価値", "u8", 1, 0x22), ("威力", "u8", 1, 0x23), ("フラグ", "b32", 4, 0x24),
+               ("値段", "u32", 4, 0x28)] + [(n, "u8", 1, 0x2c + i) for i, n in enumerate(("剣", "槍", "斧", "弓", "格闘", "黒魔", "白魔", "特殊"))]
+SHOP_FIELDS = [("アイテム", "data", 16, 0x20), ("販売条件", "string[]", 16, 0x30), ("交換対象", "data[]", 16, 0x40), ("交換個数", "u8[]", 16, 0x50),
+               ("値段", "u16", 2, 0x60), ("割引率", "s8", 1, 0x62), ("在庫数", "u8", 1, 0x63), ("章補給", "u8", 1, 0x64)]
+DUNGEON_FIELDS = [(n, t, 16, 0x20 + 0x30 * k + 0x10 * j) for k in range(4)
+                  for j, (n, t) in enumerate((("アイテム", "string[]"), ("出現数", "s16[]"), ("確率", "s8[]")))]
 DRAW_FIELDS = [("アイテム", "data", 16, 0x20), ("比重", "u16", 2, 0x30)]
 OBJECT_FIELDS = [("配置ラベル", "string", 8, 0x20), ("タイプ", "u8", 1, 0x28), ("タイプ引数", "string[]", 16, 0x30)]
 
-# (key, 種類, 用途, フラグ): two weapons, two others; the rest stay out of the pool
-ITEMS = [("IID_木製の剣", 0, 1, 0), ("IID_木製の剣＋１", 0, 1, 0), ("IID_銀の槍", 1, 1, 0x400), ("IID_ソレルの輝槍_SCXX_08", 1, 1, 0),
-         ("IID_鉄の剣_チュートリアル", 0, 1, 0x100), ("IID_ファイアー", 5, 1, 0), ("IID_鉄の盾", 13, 26, 0), ("IID_傷薬", 14, 2, 0),
+# (key, 種類, 用途, フラグ[, 値段, 価値, 威力, rank]): two weapons, two others, two materials; the rest stay out of the pool
+ITEMS = [("IID_木製の剣", 0, 1, 0, 300, 1, 2, 1), ("IID_木製の剣＋１", 0, 1, 0, 400, 1, 3, 1), ("IID_木製の剣＋３", 0, 1, 0, 600, 1, 5, 1),
+         ("IID_銀の槍", 1, 1, 0x400, 100, 5, 14, 9), ("IID_ソレルの輝槍_SCXX_08", 1, 1, 0),
+         ("IID_鉄の剣_チュートリアル", 0, 1, 0x100), ("IID_ファイアー", 5, 1, 0), ("IID_鉄の盾", 13, 26, 0, 1500, 2), ("IID_傷薬", 14, 2, 0, 300, 1),
          ("IID_質素な武具箱", 14, 17, 0x20), ("IID_金塊", 14, 22, 0), ("IID_天冠の鍵", 14, 22, 0x431), ("IID_馬毛のお守り", 13, 29, 0),
-         ("IID_闇弦・黒曜[コーエン]", 13, 29, 0), ("IID_ジール硬貨", 14, 22, 0x2031)]
+         ("IID_闇弦・黒曜[コーエン]", 13, 29, 0), ("IID_ジール硬貨", 14, 22, 0x2031), ("IID_錬成石", 14, 13, 0, 100, 1),
+         ("IID_ヤクの乳", 14, 19, 0, 50, 1), ("IID_下級資格手形", 14, 14, 0, 300, 1), ("IID_復興資材", 14, 22, 0x31, 500, 1)]
 
 
 def item_bin(items=ITEMS, mounts=("IID_馬毛のお守り",)):
     b = Builder()
 
     def item(at, row):
-        _, kind, use, flags = row
-        b.data[at + 0x20], b.data[at + 0x21] = kind, use
-        struct.pack_into("<I", b.data, at + 0x24, flags)
-    table(b, "アイテム", ITEM_FIELDS, 0x28, items, item)
+        _, kind, use, flags, price, value, might, rank = tuple(row) + (0, 0, 0, 0)[len(row) - 4:]
+        b.data[at + 0x20], b.data[at + 0x21], b.data[at + 0x22], b.data[at + 0x23] = kind, use, value, might
+        struct.pack_into("<II", b.data, at + 0x24, flags, price)
+        b.data[at + 0x2c + min(kind, 7)] = rank
+    table(b, "アイテム", ITEM_FIELDS, 0x38, items, item)
 
     def draw(at, row):
         b.strptr(at + 0x20, row[1])
     group_table(b, "抽選", DRAW_FIELDS, 0x38, [("指輪箱", [(None, "IID_鉄の盾")]), ("馬_友好LV_1", [(None, m) for m in mounts])],
                 draw)
     return b.build()
+
+
+def shop_bin(shops):
+    """shops: (name, [(item, conditions, trades, price, stock)]) each."""
+    b = Builder()
+    rows = [(name, [(None,) + row for row in rows]) for name, rows in shops]
+
+    def row(at, r):
+        _, item, conds, trades, price, stock = r
+        b.strptr(at + 0x20, item)
+        string_list(b, at + 0x30, conds)
+        struct.pack_into("<I", b.data, at + 0x40, len(trades) | 16 << 16)
+        if trades:
+            arr = len(b.data)
+            b.data += bytes(16 * len(trades))
+            for i, t in enumerate(trades):
+                b.strptr(arr + 16 * i, t)
+            struct.pack_into("<Q", b.data, at + 0x48, arr)
+            b.rel.append(at + 0x48)
+        struct.pack_into("<HbBB", b.data, at + 0x60, price, 25, stock, stock)
+    group_table(b, "店", SHOP_FIELDS, 0x68, rows, row)
+    return b.build()
+
+
+def shop_rows(data):
+    b = gb.GameDataBin(data)
+    t = b.table("店")
+    return [(g, [(b.value(r, t.field("アイテム")), b.value(r, t.field("販売条件")), b.value(r, t.field("交換対象")),
+                  b.value(r, t.field("値段")), b.value(r, t.field("割引率")), b.value(r, t.field("在庫数")))
+                 for r in recs]) for g, recs in t.groups]
+
+
+def dungeon_bin(dungeons):
+    """dungeons: (key, [([items], [counts], [chances]) x 4]) each."""
+    b = Builder()
+    rows, later = [(k, sets) for k, sets in dungeons], []
+    table(b, "各ダンジョン", DUNGEON_FIELDS, 0x20 + 0x30 * 4, rows, lambda at, row: later.append((at, row)))
+    for at, (_, sets) in later:
+        for k, (items, counts, chances) in enumerate(sets):
+            base = at + 0x20 + 0x30 * k
+            string_list(b, base, items)
+            for off, vals, es, fmt in ((base + 0x10, counts, 2, "<h"), (base + 0x20, chances, 1, "<b")):
+                struct.pack_into("<I", b.data, off, len(vals) | es << 16)
+                arr = len(b.data)
+                b.data += bytes(8)
+                for i, v in enumerate(vals):
+                    struct.pack_into(fmt, b.data, arr + es * i, v)
+                struct.pack_into("<Q", b.data, off + 8, arr)
+                b.rel.append(off + 8)
+    return b.build()
+
+
+def drop_sets(data):
+    b = gb.GameDataBin(data)
+    t = b.table("各ダンジョン")
+    fields = [f for f in t.fields if f.name in ("アイテム", "出現数", "確率")]
+    out = {}
+    for r in t.records():
+        sets = []
+        for k in range(4):
+            items, counts, chances = (b.value(r, fields[3 * k + j]) for j in range(3))
+            sets.append((items, [int.from_bytes(bytes.fromhex(c), "little", signed=True) for c in counts],
+                         [int.from_bytes(bytes.fromhex(c), "little", signed=True) for c in chances]))
+        out[b.key(r)] = sets
+    return out
 
 
 def hub_dispos(objects):
@@ -58,10 +131,94 @@ class TestItems(unittest.TestCase):
     def test_pool(self):
         pool = ri.ItemPool(item_bin())
         self.assertEqual(pool.weapons, ["IID_木製の剣", "IID_銀の槍"])
-        self.assertEqual(pool.others, ["IID_鉄の盾", "IID_傷薬"])
+        self.assertEqual(pool.others, ["IID_鉄の盾", "IID_傷薬", "IID_下級資格手形"])
+        self.assertEqual(pool.materials, ["IID_錬成石", "IID_ヤクの乳"])
+        self.assertEqual(pool.copies, {"IID_木製の剣": {1: "IID_木製の剣＋１", 3: "IID_木製の剣＋３"}, "IID_銀の槍": {}})
         self.assertTrue(pool.is_key("IID_天冠の鍵") and pool.is_key("IID_ジール硬貨"))
         self.assertFalse(pool.is_key("IID_質素な武具箱") or pool.is_key("IID_無い"))
-        self.assertEqual(ri.pool_line(pool), "randomizer: chests: pool of 2 weapons and 2 other items")
+        self.assertEqual(ri.pool_line(pool), "randomizer: items: pool of 2 weapons, 3 other items and 2 materials")
+
+    def test_prices(self):
+        pool = ri.ItemPool(item_bin())
+        self.assertEqual(pool.shop_price("IID_木製の剣"), 0)                    # a real price: its own
+        self.assertEqual(pool.shop_price("IID_銀の槍"), 15000 + 500 * 14)       # rank A, might 14
+        self.assertEqual(pool.shop_price("IID_ジール硬貨"), 1000)               # no price, value 0
+        self.assertTrue(pool.strong("IID_銀の槍"))
+        self.assertFalse(pool.strong("IID_木製の剣") or pool.strong("IID_傷薬"))
+
+    def test_row_stage(self):
+        self.assertEqual([ri.row_stage(c) for c in ([], ["1部"], ["1部", "8章以降"], ["9章", "1部"], ["1部", "!8章以降"], ["3部"],
+                                                       ["2部"], ["4章以降", "5章以前", "1部"])], [1, 1, 2, 2, 1, 4, 3, 1])
+
+    def test_shops(self):
+        pool = ri.ItemPool(item_bin())
+        vanilla = shop_bin([("帝都ダグシオン_武器屋", [("IID_木製の剣", ["3部"], [], 0, 0), ("IID_木製の剣", [], [], 500, 1)]),
+                            ("帝都ダグシオン_道具屋", [("IID_傷薬", ["1部"], [], 0, 5)]),
+                            ("王都メガエラ_市場", [("IID_ヤクの乳", [], [], 0, 2), ("IID_下級資格手形", [], [], 0, 3),
+                                              ("IID_復興資材", ["3部"], [], 0, 3)]),
+                            ("帝都ダグシオン_酒場", [("IID_ヤクの乳", [], [], 0, 2)]),
+                            ("ブレストン商人", [("IID_木製の剣", [], [], 0, 1)]),
+                            ("ヴァンダル商会_001", [("IID_傷薬", [], ["IID_錬成石", "IID_ヤクの乳"], 0, 1)])])
+        for seed in range(1, 40):
+            out, shops, counts = ri.apply_shops(vanilla, seed, pool)
+            before, after = shop_rows(vanilla), shop_rows(out)
+            self.assertEqual(before[3:5], after[3:5])                       # the tavern and a travelling merchant
+            self.assertEqual(before[2][1][1:], after[2][1][1:])             # a licence and Building Materials
+            for (g, rows0), (_, rows1) in zip(before, after):
+                for r0, r1 in zip(rows0, rows1):
+                    self.assertEqual((r0[1], r0[4]), (r1[1], r1[4]))        # conditions and discount
+            weapon = after[0][1]
+            self.assertTrue(all(r[0] in pool.weapons or r[0] in pool.copies["IID_木製の剣"].values() for r in weapon))
+            self.assertIn(after[1][1][0][0], pool.others)
+            self.assertIn(after[2][1][0][0], pool.materials)
+            self.assertIn(after[5][1][0][0], pool.weapons + pool.others + list(pool.copies["IID_木製の剣"].values()))
+            self.assertEqual(len(after[5][1][0][2]), 2)
+            self.assertTrue(all(m in pool.materials for m in after[5][1][0][2]))
+            for r0, r1 in zip(before[0][1], weapon):                        # silver: priced and, on the unlimited row, stock 1
+                self.assertEqual(r1[3], 22000 if r1[0] == "IID_銀の槍" else 0)
+                self.assertEqual(r1[5], 1 if r1[0] == "IID_銀の槍" else r0[5])
+            self.assertEqual(counts["kept"], 2)
+            self.assertEqual(counts["trades"], 1)
+            self.assertEqual(ri.apply_shops(vanilla, seed, pool)[0], out)
+        lines = ri.shop_lines([("A", ["x", "y", "z"])], {"rows": 3, "kept": 1, "limited": 0, "priced": 2, "trades": 0}, b"", per_line=2)
+        self.assertEqual(lines[:2], ["randomizer: shops: A: x, y", "randomizer: shops: A: z"])
+        self.assertTrue(lines[2].startswith("randomizer: Item.bin: shops: 3 rows drawn again, 1 kept (licences and key items), 0 stock "
+                                            "limits, 2 prices set, 0 trades (fnv1a64 "))
+
+    def test_upgrades(self):
+        pool = ri.ItemPool(item_bin())
+        rng = ri.SplitMix64(3)
+        self.assertEqual({pool.upgraded(rng, "IID_木製の剣", 1) for _ in range(50)}, {"IID_木製の剣"})
+        self.assertEqual({pool.upgraded(rng, "IID_木製の剣", 4) for _ in range(300)}, {"IID_木製の剣", "IID_木製の剣＋１", "IID_木製の剣＋３"})
+        self.assertEqual(pool.upgraded(rng, "IID_傷薬", 4), "IID_傷薬")
+
+    def test_boxes(self):
+        pool = ri.ItemPool(item_bin())
+        null_only = (["Null"], [0], [100])
+        vanilla = dungeon_bin([("Dng_010", [(["Null", "IID_金塊", "IID_傷薬"], [0, 1, 2], [70, 20, 10]),
+                                            (["Null", "IID_金塊"], [0, 1], [90, 10]), (["IID_錬成石"], [1], [100]), null_only]),
+                               ("Dng_042", [(["IID_傷薬", "IID_金塊"], [1, 3], [85, 15]), (["IID_傷薬"], [1], [100]), null_only, null_only]),
+                               ("Dng_Test", [null_only, null_only, null_only, null_only])])
+        out, dungeons = ri.apply_boxes(vanilla, 9, pool)
+        before, after = drop_sets(vanilla), drop_sets(out)
+        self.assertEqual(before["Dng_Test"], after["Dng_Test"])
+        self.assertEqual([d[0] for d in dungeons], ["Dng_010", "Dng_042"])
+        for key in ("Dng_010", "Dng_042"):
+            self.assertEqual(before[key][2:], after[key][2:])               # the crystals' sets
+            extras = next(x for k, _, x in dungeons if k == key)
+            self.assertIn(len(extras), (1, 2))
+            for (items0, counts0, chances0), (items1, counts1, chances1) in zip(before[key][:2], after[key][:2]):
+                n = len(items0)
+                self.assertEqual(items1[n:], extras)
+                self.assertEqual(counts1, counts0 + [1] * len(extras))
+                self.assertEqual(sum(chances1), sum(chances0))
+                self.assertEqual(chances1[n:], [1] * len(extras))
+                for i0, i1 in zip(items0, items1):
+                    self.assertTrue(i1 == "Null" if i0 == "Null" else i1 in pool.materials)
+        self.assertEqual(after["Dng_010"][0][2][0], 70 - len(dungeons[0][2]))   # from Null's chance
+        self.assertEqual(after["Dng_042"][0][2][0], 85 - len(dungeons[1][2]))   # no Null: from the likeliest
+        self.assertEqual(ri.apply_boxes(vanilla, 9, pool)[0], out)
+        self.assertTrue(ri.box_lines(dungeons, out)[-1].startswith("randomizer: Dungeon.bin: box drops on 2 dungeons (fnv1a64 "))
 
     def test_half_and_half(self):
         pool = ri.ItemPool(item_bin())
@@ -106,7 +263,7 @@ class TestItemsInGame(unittest.TestCase):
 
     def test_pool(self):
         p = self.pool
-        self.assertEqual((len(p.weapons), len(p.others)), (117, 118))
+        self.assertEqual((len(p.weapons), len(p.others), len(p.materials)), (117, 118, 251))
         for k in ("IID_アウロラの星槍", "IID_アンスウェラー", "IID_闇剣エンジュラ", "IID_カーラの聖弓", "IID_木製の剣"):
             self.assertIn(k, p.weapons)
         for k in ("IID_下級資格手形", "IID_最上級資格手形", "IID_力のしずく", "IID_傷薬", "IID_魔除けの盾", "IID_射手の指輪"):
@@ -137,6 +294,45 @@ class TestItemsInGame(unittest.TestCase):
                     self.assertNotIn(ri.UPGRADE_MARK, k)
             self.assertEqual(gb.GameDataBin(out).data_size, gb.GameDataBin(vanilla).data_size)
         self.assertEqual((n_drawn, n_kept), (98, 13))
+
+    def test_shops(self):
+        with open(os.path.join(ROMFS, "GameData", "Item.bin"), "rb") as fh:
+            vanilla = fh.read()
+        out, shops, counts = ri.apply_shops(vanilla, 2410912943095351064, self.pool)
+        before, after = shop_rows(vanilla), shop_rows(out)
+        for (g, rows0), (_, rows1) in zip(before, after):
+            kind = ri.shop_kind(g)
+            for r0, r1 in zip(rows0, rows1):
+                self.assertEqual((r0[1], r0[4]), (r1[1], r1[4]))
+                if kind is None or r0[0] in ("IID_復興資材",) or self.pool.is_key(r0[0]) or self.pool.use.get(r0[0]) == ri.LICENCE_USE:
+                    self.assertEqual(r0, r1)
+                    continue
+                base = r1[0].rpartition(ri.UPGRADE_MARK)[0] or r1[0]
+                if kind == "weapon":
+                    self.assertIn(base, self.pool.weapons)
+                elif kind == "other":
+                    self.assertIn(r1[0], self.pool.others)
+                elif kind == "material":
+                    self.assertIn(r1[0], self.pool.materials)
+                if kind == "trade":
+                    self.assertEqual(len(r0[2]), len(r1[2]))
+                    self.assertTrue(all(m in self.pool.materials for m in r1[2]))
+        self.assertEqual(counts["rows"] + counts["kept"], sum(len(r) for g, r in before if ri.shop_kind(g)))
+
+    def test_boxes(self):
+        with open(os.path.join(ROMFS, "GameData", "Dungeon.bin"), "rb") as fh:
+            vanilla = fh.read()
+        out, dungeons = ri.apply_boxes(vanilla, 2410912943095351064, self.pool)
+        before, after = drop_sets(vanilla), drop_sets(out)
+        self.assertEqual(len(dungeons), 37)
+        for key in before:
+            self.assertEqual(before[key][2:], after[key][2:])
+            if key.startswith(ri.TEST_DUNGEON):
+                self.assertEqual(before[key], after[key])
+                continue
+            for (i0, c0, p0), (i1, c1, p1) in zip(before[key][:2], after[key][:2]):
+                self.assertEqual(sum(p0), sum(p1))
+                self.assertEqual(c1[:len(c0)], c0)
 
 
 if __name__ == "__main__":

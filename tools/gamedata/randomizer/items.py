@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Items ([fefw] randomize_chests): the item pool, and the dungeon chests (GameData/HubDispos/*.bin). The runtime:
-runtime/games/ObeliskChamber/randomizer/randomizer_items.cpp.
+"""Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops): the item pool, the dungeon chests (GameData/HubDispos/*.bin),
+the shops (Item.bin `店`) and the breakable boxes' drops (Dungeon.bin). The runtime: runtime/games/ObeliskChamber/randomizer/
+randomizer_items.cpp.
 
 The pool (owner, 2026-12-02), from Item.bin `アイテム` in file order: the weapons (種類 0-4, base forms only: no ＋N copy) and the
 other items a player can hold and use (shields, staves, masks, accessories, healing, linking and status items, stat boosters and
@@ -16,11 +17,34 @@ holding a key item (Item.bin フラグ with all of KEY_FLAGS: the Divine class-c
 player keeps the vanilla Divine unlocks and Diadem keys; so does a chest whose item array another object shares. Subquest pickups are
 `タイプ` 4: never touched. Every chest has a generator of its own (the seed, CHEST_SALT and "chest|<file name>|<n>", n its place among
 the file's chests), so one chest's draw never moves another's.
+
+The MATERIALS pool (shops' markets, Vandahl's asked materials, the boxes' materials): 種類 14 of 用途 MATERIAL_USES (ores, cooked food
+and gifts, ingredients), with the same flag and variant exclusions.
+
+The shops (Item.bin `店`, one group per shop): every row keeps its conditions (販売条件), stock (在庫数), restock (章補給), discount
+(割引率) and trade counts (交換個数); its item is drawn again by the shop's kind (its group name): weapon shops (WEAPON_SHOP) a weapon,
+item shops (ITEM_SHOP) another item, markets (MARKET) a material, Anna's shop (ANY_SHOPS) and the Vandahl Company in Dagsion and its
+caravans (TRADE_SHOP) anything (a weapon or another item, half and half), the Vandahl rows' asked materials (交換対象) each a material.
+The tavern, the drinks vendor, the licence shop and the travelling merchants stay as they are (any other shop too), and so does every row
+selling a licence (種類 14, 用途 LICENCE_USE) or a key item (Building Materials). A drawn weapon is a base form upgraded by the row's
+story stage (classes.py STAGE_ODDS: its part and chapter conditions; none: Part 1 Ch. 1). An item with no real price (Item.bin 値段 at
+most UNPRICED: the legendary, relic and Dark weapons, the relics) gets one in the row's 値段: a weapon from its rank band and might
+(WEAPON_PRICE + MIGHT_PRICE a point, at most PRICE_CAP), anything else from its value tier (価値, VALUE_PRICE); any other item's row
+price is 0 (its own). A STRONG item (a weapon of rank B, STRONG_RANK, or higher, a legendary, relic or Dark weapon, or a price of
+STRONG_PRICE or more) drawn on an unlimited row (stock 0) gets a stock of 1. Every row has a generator of its own ("shop|<shop>|<n>").
+
+The breakable boxes (Dungeon.bin `各ダンジョン`, one record per dungeon but the test ones): of the four (アイテム, 出現数, 確率) sets, the
+first two are the boxes' (the last two the crystals': untouched). Every item but Null is drawn again from the materials (count and chance
+kept), and BOX_EXTRAS (1 or 2) items from the main pool (a weapon or another item, half and half; base forms) join both sets at
+BOX_EXTRA_CHANCE % each, count 1, taken from Null's chance (else from the likeliest item's). The sets are written anew at the end of the
+data (arrays can be shared). A generator per dungeon ("boxes|<dungeon>").
 """
+import types
 import gamedata_bin
 import gamedata_edit
 
 from .common import SplitMix64, fnv1a64
+from .classes import STAGE_ODDS, stage_of, upgrade
 
 T_ITEM, T_DRAW, T_OBJECT = "アイテム", "抽選", "オブジェクト"
 F_KIND, F_USE, F_FLAGS, F_DRAW_ITEM = "種類", "用途", "フラグ", "アイテム"
@@ -38,15 +62,46 @@ MOUNT_DRAW_MARK = "_友好LV_"
 CHEST_TYPE = 1
 CHEST_SALT = 0x434845535453               # "CHESTS"
 HUB_DISPOS = "HubDispos"
+MATERIAL_USES = (13, 19, 20)              # 種類 14: ores, cooked food and gifts, ingredients
+LICENCE_USE = 14                          # 種類 14: licences (and the Divine class-change items, key items)
+F_PRICE, F_VALUE, F_MIGHT = "値段", "価値", "威力"
+RANK_FIELDS = ("剣", "槍", "斧", "弓", "格闘", "黒魔", "白魔", "特殊")
+T_SHOP = "店"
+F_SHOP_ITEM, F_CONDITIONS, F_TRADE, F_ROW_PRICE, F_STOCK, F_RESTOCK = "アイテム", "販売条件", "交換対象", "値段", "在庫数", "章補給"
+WEAPON_SHOP, ITEM_SHOP, MARKET = "_武器屋", "_道具屋", "_市場"
+ANY_SHOPS = ("帝都ダグシオン_アンナの店",)
+TRADE_SHOP = "ヴァンダル商会"
+PART_MARK, CHAPTER_MARK, FROM_MARK = "部", "章", "以降"
+UNPRICED = 100
+WEAPON_PRICE = ((9, 15000), (7, 10000), (5, 6000), (3, 4000), (0, 2000))   # (rank from, base price): A, B, C, D, E
+MIGHT_PRICE = 500
+PRICE_CAP = 30000
+VALUE_PRICE = {0: 1000, 1: 1000, 2: 3000, 3: 6000, 4: 10000, 5: 20000}
+STRONG_RANK = 7
+STRONG_FLAGS = 0x2 | 0x400 | 0x4000      # legendary, unique and relic weapons, the lords' own
+STRONG_PRICE = 10000
+SHOP_SALT = 0x53484F5053                  # "SHOPS"
+T_DUNGEON = "各ダンジョン"
+F_DROP_ITEMS, F_DROP_COUNTS, F_DROP_CHANCES = "アイテム", "出現数", "確率"
+BOX_SETS = 2                              # the first two sets: the boxes'
+NO_DROP = "Null"
+TEST_DUNGEON = "Dng_Test"
+BOX_EXTRAS = (1, 2)
+BOX_EXTRA_CHANCE = 1
+BOX_SALT = 0x424F584553                   # "BOXES"
 
 
 class ItemPool:
-    """Item.bin's pool: `weapons` and `others` (keys, file order), and `flags` of every item (key -> フラグ)."""
+    """Item.bin's pools: `weapons`, `others` and `materials` (keys, file order); of every item (key -> value) `kind`, `use`, `flags`,
+    `price`, `value`, `might`, `rank` (its highest rank requirement); `copies` of each pool weapon ({level: ＋N copy's key})."""
 
     def __init__(self, data):
         b = gamedata_bin.GameDataBin(bytes(data))
         t = b.table(T_ITEM)
+        H = gamedata_bin.HEADER
         fk, fu, ff = (t.field(n).off for n in (F_KIND, F_USE, F_FLAGS))
+        fp, fv, fm = (t.field(n).off for n in (F_PRICE, F_VALUE, F_MIGHT))
+        fr = [t.field(n).off for n in RANK_FIELDS]
         mounts = set()
         d = next((x for x in b.tables() if x.name == T_DRAW), None)
         if d is not None:
@@ -54,20 +109,31 @@ class ItemPool:
             for name, recs in d.groups:
                 if name and MOUNT_DRAW_MARK in name:
                     mounts.update(b.string(r + fi) for r in recs)
-        self.weapons, self.others, self.flags = [], [], {}
+        self.weapons, self.others, self.materials = [], [], []
+        self.kind, self.use, self.flags, self.price, self.value, self.might, self.rank = {}, {}, {}, {}, {}, {}, {}
+        forged = []
         for r in t.records():
             key = b.key(r)
-            kind, use, flags = b.d[gamedata_bin.HEADER + r + fk], b.d[gamedata_bin.HEADER + r + fu], b.u32(r + ff)
-            self.flags[key] = flags
+            kind, use, flags = b.d[H + r + fk], b.d[H + r + fu], b.u32(r + ff)
+            self.kind[key], self.use[key], self.flags[key] = kind, use, flags
+            self.price[key], self.value[key], self.might[key] = b.u32(r + fp), b.d[H + r + fv], b.d[H + r + fm]
+            self.rank[key] = max(b.d[H + r + o] for o in fr)
             if kind in NOT_POOL_KINDS or flags & NOT_POOL_FLAGS or key in mounts:
                 continue
             if any(m in key[4:] for m in VARIANT_MARKS):
                 continue
             if kind < WEAPON_KINDS:
-                if UPGRADE_MARK not in key:
-                    self.weapons.append(key)
+                (forged if UPGRADE_MARK in key else self.weapons).append(key)
+            elif kind == 14 and use in MATERIAL_USES:
+                self.materials.append(key)
             elif kind in OTHER_KINDS and not (kind == 14 and use in NOT_POOL_USES):
                 self.others.append(key)
+        # each pool weapon's forged copies (its key + ＋ + one full-width digit)
+        self.copies = {k: {} for k in self.weapons}
+        for key in forged:
+            base, _, level = key.rpartition(UPGRADE_MARK)
+            if base in self.copies and len(level) == 1 and "０" <= level <= "９":
+                self.copies[base][ord(level) - ord("０")] = key
 
     def draw(self, rng):
         """One item: a weapon or another item, half and half, then one of them."""
@@ -77,13 +143,40 @@ class ItemPool:
     def is_key(self, key):
         return (self.flags.get(key, 0) & KEY_FLAGS) == KEY_FLAGS
 
+    def is_weapon(self, key):
+        return self.kind.get(key, 255) < WEAPON_KINDS
+
+    def upgraded(self, rng, key, stage):
+        """A pool weapon's copy for the story stage (classes.py upgrade(): STAGE_ODDS); anything else as it is."""
+        if key not in self.copies:
+            return key
+        return upgrade(rng, types.SimpleNamespace(key=key, copies=self.copies[key]), stage)
+
+    def shop_price(self, key):
+        """The row price for `key`: 0 (its own price) when it has a real one, else one from its rank and might (a weapon) or its value."""
+        if self.price.get(key, 0) > UNPRICED:
+            return 0
+        if self.is_weapon(key):
+            base = next(p for r, p in WEAPON_PRICE if self.rank[key] >= r)
+            return min(PRICE_CAP, base + MIGHT_PRICE * self.might[key])
+        return VALUE_PRICE.get(self.value.get(key, 0), VALUE_PRICE[0])
+
+    def strong(self, key):
+        """A weapon of rank B or higher, a legendary, relic or Dark weapon (no real price), or a price of STRONG_PRICE or more."""
+        price = self.shop_price(key) or self.price.get(key, 0)
+        if self.is_weapon(key) and (self.rank[key] >= STRONG_RANK or self.flags[key] & STRONG_FLAGS or
+                                    self.price[key] <= UNPRICED):
+            return True
+        return price >= STRONG_PRICE
+
 
 def chest_rng(seed, name, n):
     return SplitMix64(seed ^ CHEST_SALT ^ fnv1a64(("chest|%s|%d" % (name, n)).encode()))
 
 
 def pool_line(pool):
-    return "randomizer: chests: pool of %d weapons and %d other items" % (len(pool.weapons), len(pool.others))
+    return "randomizer: items: pool of %d weapons, %d other items and %d materials" % (
+        len(pool.weapons), len(pool.others), len(pool.materials))
 
 
 def apply_chests(data, seed, pool, name):
@@ -126,3 +219,200 @@ def chests_line(rel, drawn, kept, out):
     return "randomizer: %s: %d chests drawn again%s%s (fnv1a64 %016x)" % (
         rel, len(drawn), " (%s)" % ", ".join(" + ".join(new) for _, new in drawn) if drawn else "",
         ", %d with a key item kept" % len(kept) if kept else "", fnv1a64(out))
+
+
+# ---- the shops ---------------------------------------------------------------------------------------------------------------------
+def shop_kind(name):
+    """What a shop's rows draw: "weapon", "other", "material", "any" (Anna's), "trade" (the Vandahl Company), or None (as it is)."""
+    if name.startswith(TRADE_SHOP):
+        return "trade"
+    if name in ANY_SHOPS:
+        return "any"
+    for mark, kind in ((WEAPON_SHOP, "weapon"), (ITEM_SHOP, "other"), (MARKET, "material")):
+        if name.endswith(mark):
+            return kind
+    return None
+
+
+def row_stage(conditions):
+    """A row's story stage from its conditions: the part (N部) and the chapter (N章 or N章以降); none: Part 1 Ch. 1."""
+    def number(t):
+        return int(t) if t and all("0" <= ch <= "9" for ch in t) else None
+    part = chapter = None
+    for c in conditions:
+        if c.startswith("!"):
+            continue
+        if c.endswith(PART_MARK) and number(c[:-1]) is not None:
+            part = number(c[:-1])
+        n = c[:-len(FROM_MARK)] if c.endswith(FROM_MARK) else c
+        if n.endswith(CHAPTER_MARK) and number(n[:-1]) is not None:
+            chapter = number(n[:-1])
+    return stage_of(1 if part is None else part, 1 if chapter is None else chapter)
+
+
+def shop_rng(seed, shop, n):
+    return SplitMix64(seed ^ SHOP_SALT ^ fnv1a64(("shop|%s|%d" % (shop, n)).encode()))
+
+
+def apply_shops(data, seed, pool):
+    """Item.bin (as the spells left it) with its shops' rows drawn again. Returns (bytes, [(shop, [new items])], counts): counts =
+    {"rows", "kept", "limited", "priced", "trades"}."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = next((x for x in b.tables() if x.name == T_SHOP), None)
+    counts = {"rows": 0, "kept": 0, "limited": 0, "priced": 0, "trades": 0}
+    if t is None or t.depth != 2:
+        return bytes(data), [], counts
+    H = gamedata_bin.HEADER
+    fi, ft, f_cond = t.field(F_SHOP_ITEM).off, t.field(F_TRADE).off, t.field(F_CONDITIONS)
+    fp, fs = t.field(F_ROW_PRICE).off, t.field(F_STOCK).off
+    e = gamedata_edit.Editor(bytes(data))
+    shops, arrays = [], []
+    for name, recs in t.groups:
+        kind = shop_kind(name or "")
+        if kind is None:
+            continue
+        drawn = []
+        for n, r in enumerate(recs):
+            old = b.string(r + fi)
+            rng = shop_rng(seed, name, n)
+            if old is None or old not in pool.kind or pool.is_key(old) or (pool.kind[old] == 14 and pool.use[old] == LICENCE_USE):
+                counts["kept"] += 1
+                continue
+            stage = row_stage(b.value(r, f_cond))
+            if kind == "weapon":
+                new = pool.weapons[rng.next() % len(pool.weapons)]
+            elif kind == "other":
+                new = pool.others[rng.next() % len(pool.others)]
+            elif kind == "material":
+                new = pool.materials[rng.next() % len(pool.materials)]
+            else:
+                new = pool.draw(rng)
+            new = pool.upgraded(rng, new, stage)
+            e.set_ptr(r + fi, new)
+            price = pool.shop_price(new)
+            e.data[r + fp:r + fp + 2] = price.to_bytes(2, "little")
+            counts["priced"] += bool(price)
+            if b.d[H + r + fs] == 0 and pool.strong(new):
+                e.data[r + fs] = 1
+                counts["limited"] += 1
+            if kind == "trade":
+                word, arr = b.u32(r + ft), b.ptr(r + ft + 8)
+                if arr is not None and word & 0xFFFF:
+                    arrays.append((r + ft, [pool.materials[rng.next() % len(pool.materials)] for _ in range(word & 0xFFFF)]))
+                    counts["trades"] += 1
+            counts["rows"] += 1
+            drawn.append(new)
+        if drawn:
+            shops.append((name, drawn))
+    from .spells import write_arrays
+    write_arrays(e, b.data_size, arrays)
+    return e.build(), shops, counts
+
+
+def shop_lines(shops, counts, out, per_line=20):
+    """The log lines: each shop's new items, per_line to a line, then the summary."""
+    lines = []
+    for name, items in shops:
+        for i in range(0, len(items), per_line):
+            lines.append("randomizer: shops: %s: %s" % (name, ", ".join(items[i:i + per_line])))
+    lines.append("randomizer: Item.bin: shops: %d rows drawn again, %d kept (licences and key items), %d stock limits, %d prices set, "
+                 "%d trades (fnv1a64 %016x)" % (counts["rows"], counts["kept"], counts["limited"], counts["priced"], counts["trades"],
+                                                fnv1a64(out)))
+    return lines
+
+
+# ---- the breakable boxes -------------------------------------------------------------------------------------------------------------
+def box_rng(seed, dungeon):
+    return SplitMix64(seed ^ BOX_SALT ^ fnv1a64(("boxes|%s" % dungeon).encode()))
+
+
+def _pad8(n):
+    return (n + 7) & ~7
+
+
+def apply_boxes(data, seed, pool):
+    """Dungeon.bin with each dungeon's box sets drawn again. Returns (bytes, [(dungeon, [materials], [extras])])."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = next((x for x in b.tables() if x.name == T_DUNGEON), None)
+    if t is None:
+        return bytes(data), []
+    H = gamedata_bin.HEADER
+    fi = [f.off for f in t.fields if f.name == F_DROP_ITEMS][:BOX_SETS]
+    fn = [f.off for f in t.fields if f.name == F_DROP_COUNTS][:BOX_SETS]
+    fc = [f.off for f in t.fields if f.name == F_DROP_CHANCES][:BOX_SETS]
+    if len(fi) < BOX_SETS or len(fn) < BOX_SETS or len(fc) < BOX_SETS:
+        return bytes(data), []
+
+    def arr(r, off, es):
+        word, at = b.u32(r + off), b.ptr(r + off + 8)
+        if at is None:
+            return []
+        return [b.d[H + at + es * i:H + at + es * (i + 1)] for i in range(word & 0xFFFF)]
+    sets, out_lines = [], []         # (record, set index, [items, counts (s16), chances (s8)])
+    for r in t.records():
+        key = b.key(r) or ""
+        if key.startswith(TEST_DUNGEON):
+            continue
+        rng = box_rng(seed, key)
+        mats, ok, old = [], True, []
+        for k in range(BOX_SETS):
+            word, at = b.u32(r + fi[k]), b.ptr(r + fi[k] + 8)
+            items = [b.string(at + 8 * i) for i in range(word & 0xFFFF)] if at is not None else []
+            cnts = [int.from_bytes(x, "little", signed=True) for x in arr(r, fn[k], 2)]
+            chs = [int.from_bytes(x, "little", signed=True) for x in arr(r, fc[k], 1)]
+            if not items or None in items or len(cnts) != len(items) or len(chs) != len(items):
+                ok = False
+            old.append((items, cnts, chs))
+        if not ok:
+            continue
+        new_sets = []
+        for items, cnts, chs in old:
+            items = list(items)
+            for i, it in enumerate(items):
+                if it != NO_DROP:
+                    items[i] = pool.materials[rng.next() % len(pool.materials)]
+                    mats.append(items[i])
+            new_sets.append([items, list(cnts), list(chs)])
+        extras = [pool.draw(rng) for _ in range(BOX_EXTRAS[rng.next() % len(BOX_EXTRAS)])]
+        for items, cnts, chs in new_sets:
+            for x in extras:
+                src = items.index(NO_DROP) if NO_DROP in items and chs[items.index(NO_DROP)] >= BOX_EXTRA_CHANCE else \
+                    max(range(len(chs)), key=lambda i: (chs[i], -i))
+                chs[src] -= BOX_EXTRA_CHANCE
+                items.append(x)
+                cnts.append(1)
+                chs.append(BOX_EXTRA_CHANCE)
+        for k, s in enumerate(new_sets):
+            sets.append((r, k, s))
+        out_lines.append((key, mats, extras))
+    if not sets:
+        return bytes(data), []
+    e = gamedata_edit.Editor(bytes(data))
+    end = b.data_size
+    size = sum(_pad8(8 * len(s[0])) + _pad8(2 * len(s[0])) + _pad8(len(s[0])) for _, _, s in sets)
+    e.insert(end, bytes(size))
+    for r, k, (items, cnts, chs) in sets:
+        n = len(items)
+        e.u32(r + fi[k], n | 8 << 16)
+        e.set_ptr(r + fi[k] + 8, end)
+        for i, it in enumerate(items):
+            e.set_ptr(end + 8 * i, it)
+        end += _pad8(8 * n)
+        e.u32(r + fn[k], n | 2 << 16)
+        e.set_ptr(r + fn[k] + 8, end)
+        for i, c in enumerate(cnts):
+            e.data[end + 2 * i:end + 2 * i + 2] = c.to_bytes(2, "little", signed=True)
+        end += _pad8(2 * n)
+        e.u32(r + fc[k], n | 1 << 16)
+        e.set_ptr(r + fc[k] + 8, end)
+        for i, c in enumerate(chs):
+            e.data[end + i] = c & 0xFF
+        end += _pad8(n)
+    return e.build(), out_lines
+
+
+def box_lines(dungeons, out):
+    lines = ["randomizer: boxes: %s: materials %s; at %d%%: %s" % (key, ", ".join(mats) or "-", BOX_EXTRA_CHANCE, " + ".join(extras))
+             for key, mats, extras in dungeons]
+    lines.append("randomizer: Dungeon.bin: box drops on %d dungeons (fnv1a64 %016x)" % (len(dungeons), fnv1a64(out)))
+    return lines

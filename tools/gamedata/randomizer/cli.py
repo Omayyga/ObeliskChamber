@@ -65,7 +65,8 @@ def spells_main(a, person_data, look):
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         item, lines = rs.apply_item(fh.read(), a.seed, a.spells, a.spell_uses)
     print("\n".join(lines))
-    if a.o_item:
+    a.item_data = item                  # the shops edit it further
+    if a.o_item and not a.shops:
         with open(a.o_item, "wb") as fh:
             fh.write(item)
     return edited
@@ -169,12 +170,36 @@ def stats_main(a, person_data, look):
     return edited
 
 
-def chests_main(a):
-    """--chests: print the pool and each HubDispos file's chests (as the runtime logs them); write --o-hubdispos."""
+def items_main(a):
+    """--chests / --shops / --boxdrops: print the item pool, then each part's lines (as the runtime logs them)."""
     from . import items as ri
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         pool = ri.ItemPool(fh.read())
     print(ri.pool_line(pool))
+    if a.chests:
+        chests_main(a, pool)
+    if a.shops:
+        item = getattr(a, "item_data", None)
+        if item is None:
+            with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+                item = fh.read()
+        out, shops, counts = ri.apply_shops(item, a.seed, pool)
+        print("\n".join(ri.shop_lines(shops, counts, out)))
+        if a.o_item:
+            with open(a.o_item, "wb") as fh:
+                fh.write(out)
+    if a.boxdrops:
+        with open(os.path.join(a.romfs, "GameData", "Dungeon.bin"), "rb") as fh:
+            out, dungeons = ri.apply_boxes(fh.read(), a.seed, pool)
+        print("\n".join(ri.box_lines(dungeons, out)))
+        if a.o_dungeon:
+            with open(a.o_dungeon, "wb") as fh:
+                fh.write(out)
+
+
+def chests_main(a, pool):
+    """--chests: each HubDispos file's chests (as the runtime logs them); write --o-hubdispos."""
+    from . import items as ri
     root = os.path.join(a.romfs, "GameData", ri.HUB_DISPOS)
     for name in sorted(os.listdir(root)):
         with open(os.path.join(root, name), "rb") as fh:
@@ -211,7 +236,7 @@ def main(argv=None):
     ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
-    ap.add_argument("--o-item", help="with --spells or --spell-uses: write the edited Item.bin here")
+    ap.add_argument("--o-item", help="with --spells, --spell-uses or --shops: write the edited Item.bin here")
     ap.add_argument("--o-dispos", help="with --spells or --classes: write each edited Dispos/*.bin here")
     ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
@@ -222,6 +247,9 @@ def main(argv=None):
     ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
     ap.add_argument("--chests", action="store_true", help="as [fefw] randomize_chests = on")
     ap.add_argument("--o-hubdispos", help="with --chests: write each edited HubDispos/*.bin here")
+    ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
+    ap.add_argument("--boxdrops", action="store_true", help="as [fefw] randomize_boxdrops = on")
+    ap.add_argument("--o-dungeon", help="with --boxdrops: write the edited Dungeon.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -240,8 +268,8 @@ def main(argv=None):
             edited = stats_main(a, edited, None)
         if a.personal != "off":
             edited = personal_main(a, edited, None)
-        if a.chests:
-            chests_main(a)
+        if a.chests or a.shops or a.boxdrops:
+            items_main(a)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -273,8 +301,8 @@ def main(argv=None):
         edited = stats_main(a, edited, look)
     if a.personal != "off":
         edited = personal_main(a, edited, look)
-    if a.chests:
-        chests_main(a)
+    if a.chests or a.shops or a.boxdrops:
+        items_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:

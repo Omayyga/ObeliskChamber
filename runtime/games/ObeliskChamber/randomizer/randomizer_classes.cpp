@@ -121,6 +121,8 @@ constexpr uint8_t kERank = 1;   // the E rank a unit gets in its class's best we
 const std::vector<std::pair<int, uint64_t>> kStageOdds[] = {
     {}, {{0, 100}}, {{0, 70}, {1, 25}, {2, 5}}, {{0, 35}, {1, 30}, {2, 25}, {3, 10}}, {{0, 15}, {1, 15}, {2, 20}, {3, 20}, {4, 30}},
     {{1, 30}, {2, 20}, {3, 20}, {4, 30}}};   // 5: the Prologue, never plain (owner, 2026-12-01)
+constexpr int kStageChapter = 8;        // Part 1 from this chapter on is stage 2 (owner; randomizer/classes.py STAGE_CHAPTER)
+constexpr uint8_t kPrologueStage = 5;   // the Prologue's (classes.py PROLOGUE)
 constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
 // Each story map's stage and each recruit's join stage (randomizer/classes.py MAP_STAGES, RECRUIT_STAGES; generated from them)
 const std::pair<const char*, uint8_t> kMapStages[] = {
@@ -521,9 +523,14 @@ uint8_t record_stage(const std::string& pid, const std::string& ident, bool base
     return recruit_stage(ident);
 }
 
-// the copy of plain weapon `w` a draw at `stage` gives: its upgrade level by kStageOdds, the highest copy at or below it (4: any copy from
-// ＋4, else the highest)
-std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
+// randomizer/classes.py stage_of(): the story stage of a part and chapter (kStageOdds)
+uint8_t stage_of(int part, int chapter) {
+    if (part == 1) return chapter < kStageChapter ? 1 : 2;
+    return part == 0 ? kPrologueStage : part == 2 ? 3 : part == 3 ? 4 : 1;
+}
+
+// An upgrade level drawn by kStageOdds for `stage` (4: "4 and up"); the first step of randomizer/classes.py upgrade()
+int upgrade_level(uint64_t& s, uint8_t stage) {
     const auto& odds = kStageOdds[stage];
     uint64_t r = splitmix64(s) % 100;
     int level = odds.back().first;
@@ -534,6 +541,13 @@ std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
         }
         r -= weight;
     }
+    return level;
+}
+
+// the copy of plain weapon `w` a draw at `stage` gives: its upgrade level by kStageOdds, the highest copy at or below it (4: any copy from
+// ＋4, else the highest)
+std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
+    const int level = upgrade_level(s, stage);
     if (level >= 4) {
         std::vector<size_t> high;
         for (const auto& [n, i] : w.copies)

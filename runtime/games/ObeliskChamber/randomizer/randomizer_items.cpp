@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Items ([fefw] randomize_chests): the item pool (Item.bin read) and the dungeon chests (HubDispos/*.bin). randomizer/items.py ItemPool,
-// apply_chests() etc. in Python, which says what the pool holds and why.
+// Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops): the item pool (Item.bin read), the dungeon chests
+// (HubDispos/*.bin), the shops (Item.bin 店) and the breakable boxes' drops (Dungeon.bin). randomizer/items.py ItemPool, apply_chests(),
+// apply_shops(), apply_boxes() etc. in Python, which says what the pools hold and why.
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
-// The pool (randomizer/items.py): Item.bin's weapons (種類 0-4, base forms: no ＋N copy) and other items (種類 13, and 14 but for the
-// 用途 kNotPoolUses), leaving out the kNotPoolKinds, every item with a kNotPoolFlags bit, a map's or story's own variant (an ID with one
-// of kVariantMarks after its IID_) and the mount charms (the items of an Item.bin 抽選 group named <mount>_友好LV_<n>).
+// The pools (randomizer/items.py): Item.bin's weapons (種類 0-4, base forms: no ＋N copy), other items (種類 13, and 14 but for the 用途
+// kNotPoolUses) and materials (種類 14 of 用途 kMaterialUses), leaving out the kNotPoolKinds, every item with a kNotPoolFlags bit, a map's
+// or story's own variant (an ID with one of kVariantMarks after its IID_) and the mount charms (the items of an Item.bin 抽選 group
+// named <mount>_友好LV_<n>).
 constexpr const char* kTableDraw = "\xe6\x8a\xbd\xe9\x81\xb8";                                                  // 抽選
 constexpr const char* kTableObject = "\xe3\x82\xaa\xe3\x83\x96\xe3\x82\xb8\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88";   // オブジェクト
 constexpr const char* kFieldKind = "\xe7\xa8\xae\xe9\xa1\x9e";                                                  // 種類
 constexpr const char* kFieldUse = "\xe7\x94\xa8\xe9\x80\x94";                                                   // 用途
 constexpr const char* kFieldFlags = "\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xb0";                                     // フラグ
+constexpr const char* kFieldPrice = "\xe5\x80\xa4\xe6\xae\xb5";                                                 // 値段
+constexpr const char* kFieldValue = "\xe4\xbe\xa1\xe5\x80\xa4";                                                 // 価値
+constexpr const char* kFieldMight = "\xe5\xa8\x81\xe5\x8a\x9b";                                                 // 威力
+// 剣 槍 斧 弓 格闘 黒魔 白魔 特殊: an item's rank requirement in each type
+const char* const kRankFields[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7", "\xe5\xbc\x93", "\xe6\xa0\xbc\xe9\x97\x98",
+                                   "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a"};
 constexpr const char* kFieldType = "\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";                                      // タイプ
 constexpr const char* kFieldArgs = "\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97\xe5\xbc\x95\xe6\x95\xb0";              // タイプ引数
 constexpr uint8_t kWeaponKinds = 5;
@@ -20,35 +28,140 @@ constexpr uint8_t kNotPoolKinds[] = {5, 6, 7, 15};
 constexpr uint8_t kOtherKinds[] = {13, 14};
 constexpr uint8_t kConsumableKind = 14;
 constexpr uint8_t kNotPoolUses[] = {12, 13, 17, 18, 19, 20, 21, 22, 23, 24, 25};
+constexpr uint8_t kMaterialUses[] = {13, 19, 20};   // ores, cooked food and gifts, ingredients
+constexpr uint8_t kLicenceUse = 14;
 constexpr uint32_t kNotPoolFlags = 0x1 | 0x4 | 0x10 | 0x100 | 0x2000;
-constexpr uint32_t kKeyFlags = 0x31;   // a key item: a chest holding one stays as it is
+constexpr uint32_t kKeyFlags = 0x31;   // a key item: a chest or a shop row holding one stays as it is
 const char* const kVariantMarks[] = {"_", "\xef\xbc\x88", "["};                                              // _ （ [
 constexpr const char* kUpgradeMark = "\xef\xbc\x8b";                                                         // ＋
 constexpr const char* kMountDrawMark = "_\xe5\x8f\x8b\xe5\xa5\xbdLV_";                                       // _友好LV_
 constexpr uint8_t kChestType = 1;
 constexpr uint64_t kChestSalt = 0x434845535453ull;                                                           // "CHESTS"
+// The shops (randomizer/items.py apply_shops())
+constexpr const char* kTableShop = "\xe5\xba\x97";                                                          // 店
+constexpr const char* kFieldConditions = "\xe8\xb2\xa9\xe5\xa3\xb2\xe6\x9d\xa1\xe4\xbb\xb6";                 // 販売条件
+constexpr const char* kFieldTrade = "\xe4\xba\xa4\xe6\x8f\x9b\xe5\xaf\xbe\xe8\xb1\xa1";                     // 交換対象
+constexpr const char* kFieldStock = "\xe5\x9c\xa8\xe5\xba\xab\xe6\x95\xb0";                                 // 在庫数
+constexpr const char* kWeaponShop = "_\xe6\xad\xa6\xe5\x99\xa8\xe5\xb1\x8b";                                // _武器屋
+constexpr const char* kItemShop = "_\xe9\x81\x93\xe5\x85\xb7\xe5\xb1\x8b";                                  // _道具屋
+constexpr const char* kMarket = "_\xe5\xb8\x82\xe5\xa0\xb4";                                                // _市場
+const char* const kAnyShops[] = {
+    "\xe5\xb8\x9d\xe9\x83\xbd\xe3\x83\x80\xe3\x82\xb0\xe3\x82\xb7\xe3\x82\xaa\xe3\x83\xb3_\xe3\x82\xa2\xe3\x83\xb3\xe3\x83\x8a\xe3\x81\xae"
+    "\xe5\xba\x97"};                                                                                         // 帝都ダグシオン_アンナの店
+constexpr const char* kTradeShop = "\xe3\x83\xb4\xe3\x82\xa1\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xab\xe5\x95\x86\xe4\xbc\x9a";   // ヴァンダル商会
+constexpr const char* kPartMark = "\xe9\x83\xa8";                                                           // 部
+constexpr const char* kChapterMark = "\xe7\xab\xa0";                                                        // 章
+constexpr const char* kFromMark = "\xe4\xbb\xa5\xe9\x99\x8d";                                               // 以降
+constexpr uint32_t kUnpriced = 100;
+constexpr std::pair<uint8_t, uint32_t> kWeaponPrice[] = {{9, 15000}, {7, 10000}, {5, 6000}, {3, 4000}, {0, 2000}};
+constexpr uint32_t kMightPrice = 500, kPriceCap = 30000;
+constexpr uint32_t kValuePrice[] = {1000, 1000, 3000, 6000, 10000, 20000};   // by 価値 0-5
+constexpr uint8_t kStrongRank = 7;
+constexpr uint32_t kStrongFlags = 0x2 | 0x400 | 0x4000;
+constexpr uint32_t kStrongPrice = 10000;
+constexpr uint64_t kShopSalt = 0x53484F5053ull;                                                              // "SHOPS"
+constexpr size_t kShopsPerLine = 20;
+// The breakable boxes (randomizer/items.py apply_boxes())
+constexpr const char* kTableDungeon = "\xe5\x90\x84\xe3\x83\x80\xe3\x83\xb3\xe3\x82\xb8\xe3\x83\xa7\xe3\x83\xb3";   // 各ダンジョン
+constexpr const char* kFieldDropItems = kTableItem;                                                          // アイテム
+constexpr const char* kFieldDropCounts = "\xe5\x87\xba\xe7\x8f\xbe\xe6\x95\xb0";                            // 出現数
+constexpr const char* kFieldDropChances = "\xe7\xa2\xba\xe7\x8e\x87";                                       // 確率
+constexpr size_t kBoxSets = 2;
+constexpr const char* kNoDrop = "Null";
+constexpr const char* kTestDungeon = "Dng_Test";
+constexpr int kBoxExtras[] = {1, 2};
+constexpr int kBoxExtraChance = 1;
+constexpr uint64_t kBoxSalt = 0x424F584553ull;                                                               // "BOXES"
 
 namespace {
+struct ItemInfo {
+    uint8_t kind = 255, use = 0, value = 0, might = 0, rank = 0;
+    uint32_t flags = 0, price = 0;
+};
 struct ItemPool {
-    std::vector<std::string> weapons, others;
-    std::unordered_map<std::string, uint32_t> flags;
+    std::vector<std::string> weapons, others, materials;
+    std::unordered_map<std::string, ItemInfo> info;
+    std::unordered_map<std::string, std::map<int, std::string>> copies;   // each pool weapon's forged copies: level -> key
     bool known = false;
+    const ItemInfo* get(const std::string& key) const {
+        const auto it = info.find(key);
+        return it == info.end() ? nullptr : &it->second;
+    }
     bool is_key(const std::string& key) const {
-        const auto it = flags.find(key);
-        return it != flags.end() && (it->second & kKeyFlags) == kKeyFlags;
+        const ItemInfo* i = get(key);
+        return i && (i->flags & kKeyFlags) == kKeyFlags;
+    }
+    bool is_weapon(const std::string& key) const {
+        const ItemInfo* i = get(key);
+        return i && i->kind < kWeaponKinds;
     }
     // A weapon or another item, half and half, then one of them
     const std::string& draw(uint64_t& s) const {
         const std::vector<std::string>& group = splitmix64(s) % 2 == 0 ? weapons : others;
         return group[splitmix64(s) % group.size()];
     }
+    const std::string& pick(uint64_t& s, const std::vector<std::string>& group) const { return group[splitmix64(s) % group.size()]; }
+    // A pool weapon's copy for the story stage (randomizer/classes.py upgrade()); anything else as it is
+    std::string upgraded(uint64_t& s, const std::string& key, uint8_t stage) const {
+        const auto c = copies.find(key);
+        if (c == copies.end()) return key;
+        const int level = upgrade_level(s, stage);
+        if (level >= 4) {
+            std::vector<std::string> high;
+            for (const auto& [n, k] : c->second)
+                if (n >= 4) high.push_back(k);
+            if (!high.empty()) return high[static_cast<size_t>(splitmix64(s) % high.size())];
+        }
+        std::string best = key;
+        for (const auto& [n, k] : c->second)
+            if (n <= level) best = k;
+        return best;
+    }
+    // The row price: 0 (its own) with a real price, else from its rank and might (a weapon) or its value
+    uint32_t shop_price(const std::string& key) const {
+        const ItemInfo* i = get(key);
+        if (i && i->price > kUnpriced) return 0;
+        if (i && i->kind < kWeaponKinds) {
+            uint32_t base = 0;
+            for (const auto& [r, p] : kWeaponPrice)
+                if (i->rank >= r) {
+                    base = p;
+                    break;
+                }
+            return std::min(kPriceCap, base + kMightPrice * i->might);
+        }
+        const uint8_t v = i ? i->value : 0;
+        return v < std::size(kValuePrice) ? kValuePrice[v] : kValuePrice[0];
+    }
+    bool strong(const std::string& key) const {
+        const ItemInfo* i = get(key);
+        if (!i) return false;
+        const uint32_t own = shop_price(key);
+        const uint32_t price = own ? own : i->price;
+        if (i->kind < kWeaponKinds && (i->rank >= kStrongRank || (i->flags & kStrongFlags) || i->price <= kUnpriced)) return true;
+        return price >= kStrongPrice;
+    }
 };
-// Read from Item.bin as it loads (edit_item_pool), before the HubDispos files (a late edit) are edited
+// Read from Item.bin as it loads (edit_item_pool), before the files that use it: the shops (Item.bin, a later edit of it), the
+// HubDispos files and Dungeon.bin (late edits)
 ItemPool g_pool;
 
 template <typename T, size_t N>
 bool in(const T (&list)[N], T v) {
     return std::find(std::begin(list), std::end(list), v) != std::end(list);
+}
+bool ends_in(const std::string& s, const std::string& end) { return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0; }
+// A number written in ASCII digits, or -1
+int number(const std::string& t) {
+    if (t.empty() || t.size() > 6 || !std::all_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; })) return -1;
+    return std::atoi(t.c_str());
+}
+// "GameData/x/y.bin" -> "x/y.bin"
+std::string rel_path(const NxModFile* file) {
+    std::string path = file->path ? file->path : "";
+    if (!path.empty() && path[0] == '/') path.erase(0, 1);
+    const size_t gd = path.find("GameData/");
+    return gd == std::string::npos ? path : path.substr(gd + 9);
 }
 }  // namespace
 
@@ -56,10 +169,14 @@ bool in(const T (&list)[N], T v) {
 void edit_item_pool(const NxModFile* file, void*) {
     Bin b;
     Table t;
-    uint32_t f_kind = 0, f_use = 0, f_flags = 0;
-    if (!b.open(file->data, file->size) || !find_table(b, kTableItem, &t) || !find_field(b, t, kFieldKind, 1, &f_kind) ||
-        !find_field(b, t, kFieldUse, 1, &f_use) || !find_field(b, t, kFieldFlags, 4, &f_flags)) {
-        NXLOG_W(kTag, "randomizer: %s: not the item table the randomizer knows: the chests are left as they are", file->path);
+    uint32_t f_kind = 0, f_use = 0, f_flags = 0, f_price = 0, f_value = 0, f_might = 0, f_rank[std::size(kRankFields)] = {};
+    bool ok = b.open(file->data, file->size) && find_table(b, kTableItem, &t) && find_field(b, t, kFieldKind, 1, &f_kind) &&
+              find_field(b, t, kFieldUse, 1, &f_use) && find_field(b, t, kFieldFlags, 4, &f_flags) &&
+              find_field(b, t, kFieldPrice, 4, &f_price) && find_field(b, t, kFieldValue, 1, &f_value) &&
+              find_field(b, t, kFieldMight, 1, &f_might);
+    for (size_t i = 0; ok && i < std::size(kRankFields); ++i) ok = find_field(b, t, kRankFields[i], 1, &f_rank[i]);
+    if (!ok) {
+        NXLOG_W(kTag, "randomizer: %s: not the item table the randomizer knows: chests, shops and box drops are left as they are", file->path);
         return;
     }
     std::set<std::string> mounts;
@@ -71,28 +188,47 @@ void edit_item_pool(const NxModFile* file, void*) {
                 for (uint32_t i = 0; i < g.n; ++i)
                     if (const char* k = b.string(g.child + uint64_t(d.rec_size) * i + f_item)) mounts.insert(k);
     ItemPool p;
+    std::vector<std::string> forged;
     for (uint32_t i = 0; i < t.count; ++i) {
-        const char* k = b.string(t.rec(i) + 8);
+        const uint64_t r = t.rec(i);
+        const char* k = b.string(r + 8);
         if (!k) continue;
         const std::string key = k;
-        const uint8_t kind = b.u8(t.rec(i) + f_kind), use = b.u8(t.rec(i) + f_use);
-        const uint32_t flags = b.u32(t.rec(i) + f_flags);
-        p.flags[key] = flags;
-        if (in(kNotPoolKinds, kind) || (flags & kNotPoolFlags) || mounts.count(key)) continue;
+        ItemInfo x;
+        x.kind = b.u8(r + f_kind), x.use = b.u8(r + f_use), x.flags = b.u32(r + f_flags), x.price = b.u32(r + f_price);
+        x.value = b.u8(r + f_value), x.might = b.u8(r + f_might);
+        for (const uint32_t o : f_rank) x.rank = std::max(x.rank, b.u8(r + o));
+        p.info[key] = x;
+        if (in(kNotPoolKinds, x.kind) || (x.flags & kNotPoolFlags) || mounts.count(key)) continue;
         const std::string tail = key.size() > 4 ? key.substr(4) : std::string();
         if (std::any_of(std::begin(kVariantMarks), std::end(kVariantMarks), [&](const char* m) { return tail.find(m) != std::string::npos; }))
             continue;
-        if (kind < kWeaponKinds) {
-            if (key.find(kUpgradeMark) == std::string::npos) p.weapons.push_back(key);
-        } else if (in(kOtherKinds, kind) && !(kind == kConsumableKind && in(kNotPoolUses, use))) {
+        if (x.kind < kWeaponKinds) {
+            (key.find(kUpgradeMark) == std::string::npos ? p.weapons : forged).push_back(key);
+        } else if (x.kind == kConsumableKind && in(kMaterialUses, x.use)) {
+            p.materials.push_back(key);
+        } else if (in(kOtherKinds, x.kind) && !(x.kind == kConsumableKind && in(kNotPoolUses, x.use))) {
             p.others.push_back(key);
         }
     }
-    p.known = !p.weapons.empty() && !p.others.empty();
+    // each pool weapon's forged copies (its key + ＋ + one full-width digit, ０-９: EF BC 90-99)
+    for (const std::string& w : p.weapons) p.copies[w];
+    const std::string mark = kUpgradeMark;
+    for (const std::string& c : forged) {
+        const size_t at = c.rfind(mark);
+        const std::string digit = c.substr(at + mark.size());
+        if (digit.size() != 3 || uint8_t(digit[0]) != 0xEF || uint8_t(digit[1]) != 0xBC || uint8_t(digit[2]) < 0x90 || uint8_t(digit[2]) > 0x99)
+            continue;
+        const auto base = p.copies.find(c.substr(0, at));
+        if (base != p.copies.end()) base->second[uint8_t(digit[2]) - 0x90] = c;
+    }
+    p.known = !p.weapons.empty() && !p.others.empty() && !p.materials.empty();
     g_pool = std::move(p);
-    NXLOG_I(kTag, "randomizer: chests: pool of %zu weapons and %zu other items", g_pool.weapons.size(), g_pool.others.size());
+    NXLOG_I(kTag, "randomizer: items: pool of %zu weapons, %zu other items and %zu materials", g_pool.weapons.size(), g_pool.others.size(),
+            g_pool.materials.size());
 }
 
+// ---- the dungeon chests ---------------------------------------------------------------------------------------------------------------
 // randomizer/items.py apply_chests(): a HubDispos file (name: its file name) with its chests drawn again; each drawn chest's new items
 // in `drawn`, how many kept in `kept`
 std::vector<uint8_t> apply_chests(const std::vector<uint8_t>& d, uint64_t seed, const std::string& name,
@@ -140,10 +276,7 @@ std::vector<uint8_t> apply_chests(const std::vector<uint8_t>& d, uint64_t seed, 
 
 // A HubDispos file's chests (a late edit: after Item.bin, read by edit_item_pool); the CLI's chests_main()
 void edit_chests(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
-    const size_t gd = path.find("GameData/");
-    const std::string rel = gd == std::string::npos ? path : path.substr(gd + 9);
+    const std::string rel = rel_path(file);
     if (!g_pool.known) {
         NXLOG_W(kTag, "randomizer: %s: no item pool (Item.bin not read): its chests are left as they are", rel.c_str());
         return;
@@ -168,4 +301,230 @@ bool match_hub_dispos(const std::string& key) {
     const std::string head = "/gamedata/hubdispos/";
     return key.rfind(head, 0) == 0 && ends_with_str(key, ".bin") && key.find('/', head.size()) == std::string::npos;
 }
+
+// ---- the shops ------------------------------------------------------------------------------------------------------------------------
+namespace {
+enum class ShopKind { None, Weapon, Other, Material, Any, Trade };
+// randomizer/items.py shop_kind(): what a shop's rows draw, by its name
+ShopKind shop_kind(const std::string& name) {
+    if (name.rfind(kTradeShop, 0) == 0) return ShopKind::Trade;
+    if (std::any_of(std::begin(kAnyShops), std::end(kAnyShops), [&](const char* s) { return name == s; })) return ShopKind::Any;
+    if (ends_in(name, kWeaponShop)) return ShopKind::Weapon;
+    if (ends_in(name, kItemShop)) return ShopKind::Other;
+    if (ends_in(name, kMarket)) return ShopKind::Material;
+    return ShopKind::None;
+}
+// randomizer/items.py row_stage(): a row's story stage from its part (N部) and chapter (N章, N章以降) conditions; none: Part 1 Ch. 1
+uint8_t row_stage(const std::vector<std::string>& conditions) {
+    int part = -1, chapter = -1;
+    for (const std::string& c : conditions) {
+        if (!c.empty() && c[0] == '!') continue;
+        if (ends_in(c, kPartMark) && number(c.substr(0, c.size() - std::strlen(kPartMark))) >= 0)
+            part = number(c.substr(0, c.size() - std::strlen(kPartMark)));
+        const std::string n = ends_in(c, kFromMark) ? c.substr(0, c.size() - std::strlen(kFromMark)) : c;
+        if (ends_in(n, kChapterMark) && number(n.substr(0, n.size() - std::strlen(kChapterMark))) >= 0)
+            chapter = number(n.substr(0, n.size() - std::strlen(kChapterMark)));
+    }
+    return stage_of(part < 0 ? 1 : part, chapter < 0 ? 1 : chapter);
+}
+}  // namespace
+
+// randomizer/items.py apply_shops(): Item.bin's shop rows drawn again (a later edit of Item.bin than the spells')
+void edit_shops(const NxModFile* file, void*) {
+    if (!g_pool.known) {
+        NXLOG_W(kTag, "randomizer: Item.bin: no item pool: the shops are left as they are");
+        return;
+    }
+    const std::vector<uint8_t> d(file->data, file->data + file->size);
+    Bin b;
+    GroupTable t;
+    uint32_t f_item = 0, f_cond = 0, f_trade = 0, f_price = 0, f_stock = 0;
+    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableShop, &t) || t.depth != 2 || !find_field(b, t, kTableItem, 16, &f_item) ||
+        !find_field(b, t, kFieldConditions, 16, &f_cond) || !find_field(b, t, kFieldTrade, 16, &f_trade) ||
+        !find_field(b, t, kFieldPrice, 2, &f_price) || !find_field(b, t, kFieldStock, 1, &f_stock)) {
+        NXLOG_W(kTag, "randomizer: Item.bin: no shop table the randomizer knows: the shops are left as they are");
+        return;
+    }
+    const uint64_t seed = g_set.seed;
+    Grow e(d.data(), d.size());
+    size_t rows = 0, kept = 0, limited = 0, priced = 0, trades = 0;
+    std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
+    std::vector<std::pair<std::string, std::vector<std::string>>> shops;
+    for (const GroupTable::Group& g : t.groups) {
+        const ShopKind kind = shop_kind(g.name);
+        if (kind == ShopKind::None || !g.has_child) continue;
+        std::vector<std::string> drawn;
+        for (uint32_t n = 0; n < g.n; ++n) {
+            const uint64_t r = g.child + uint64_t(t.rec_size) * n;
+            const char* o = b.string(r + f_item);
+            uint64_t s = seed ^ kShopSalt ^ fnv1a64_str("shop|" + g.name + "|" + std::to_string(n));
+            const ItemInfo* oi = o ? g_pool.get(o) : nullptr;
+            if (!oi || g_pool.is_key(o) || (oi->kind == kConsumableKind && oi->use == kLicenceUse)) {
+                ++kept;
+                continue;
+            }
+            const uint8_t stage = row_stage(str_array(b, r + f_cond));
+            std::string now;
+            switch (kind) {
+                case ShopKind::Weapon: now = g_pool.pick(s, g_pool.weapons); break;
+                case ShopKind::Other: now = g_pool.pick(s, g_pool.others); break;
+                case ShopKind::Material: now = g_pool.pick(s, g_pool.materials); break;
+                default: now = g_pool.draw(s); break;
+            }
+            now = g_pool.upgraded(s, now, stage);
+            e.set_ptr(r + f_item, now);
+            const uint32_t price = g_pool.shop_price(now);
+            e.data()[r + f_price] = uint8_t(price & 0xFF), e.data()[r + f_price + 1] = uint8_t(price >> 8);
+            priced += price != 0;
+            if (b.u8(r + f_stock) == 0 && g_pool.strong(now)) {
+                e.data()[r + f_stock] = 1;
+                ++limited;
+            }
+            if (kind == ShopKind::Trade && b.is_ptr(r + f_trade + 8) && (b.u32(r + f_trade) & 0xFFFF)) {
+                std::vector<std::string> mats;
+                for (uint32_t i = 0; i < (b.u32(r + f_trade) & 0xFFFF); ++i) mats.push_back(g_pool.pick(s, g_pool.materials));
+                arrays.push_back({r + f_trade, mats});
+                ++trades;
+            }
+            ++rows;
+            drawn.push_back(now);
+        }
+        if (!drawn.empty()) shops.push_back({g.name, drawn});
+    }
+    write_arrays(e, b.data_size(), arrays);
+    const std::vector<uint8_t> out = e.build();
+    for (const auto& [name, items] : shops)
+        for (size_t i = 0; i < items.size(); i += kShopsPerLine) {
+            std::string line;
+            for (size_t j = i; j < std::min(items.size(), i + kShopsPerLine); ++j) line += (j > i ? ", " : "") + items[j];
+            NXLOG_I(kTag, "randomizer: shops: %s: %s", name.c_str(), line.c_str());
+        }
+    NXLOG_I(kTag,
+            "randomizer: Item.bin: shops: %zu rows drawn again, %zu kept (licences and key items), %zu stock limits, %zu prices set, %zu "
+            "trades (fnv1a64 %016" PRIx64 ")",
+            rows, kept, limited, priced, trades, fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+}
+
+// ---- the breakable boxes --------------------------------------------------------------------------------------------------------------
+// randomizer/items.py apply_boxes(): Dungeon.bin with each dungeon's box sets drawn again (a late edit: after Item.bin)
+void edit_boxes(const NxModFile* file, void*) {
+    if (!g_pool.known) {
+        NXLOG_W(kTag, "randomizer: Dungeon.bin: no item pool (Item.bin not read): the box drops are left as they are");
+        return;
+    }
+    const std::vector<uint8_t> d(file->data, file->data + file->size);
+    Bin b;
+    Table t;
+    if (!b.open(d.data(), d.size()) || !find_table(b, kTableDungeon, &t)) {
+        NXLOG_W(kTag, "randomizer: Dungeon.bin: no dungeon table the randomizer knows: the box drops are left as they are");
+        return;
+    }
+    std::vector<uint32_t> fi, fn, fc;   // each set's fields, in schema order
+    for (uint32_t i = 0; i < t.nfields; ++i) {
+        const uint64_t f = t.schema + 0x20ull * i;
+        const char* name = b.string(f);
+        if (!name || b.u32(f + 24) != 16) continue;
+        const uint32_t off = b.u32(f + 28);
+        if (std::strcmp(name, kFieldDropItems) == 0) fi.push_back(off);
+        else if (std::strcmp(name, kFieldDropCounts) == 0) fn.push_back(off);
+        else if (std::strcmp(name, kFieldDropChances) == 0) fc.push_back(off);
+    }
+    if (fi.size() < kBoxSets || fn.size() < kBoxSets || fc.size() < kBoxSets) {
+        NXLOG_W(kTag, "randomizer: Dungeon.bin: no box drop sets: the box drops are left as they are");
+        return;
+    }
+    struct Set {
+        uint64_t rec;
+        size_t k;
+        std::vector<std::string> items;
+        std::vector<int> counts, chances;
+    };
+    std::vector<Set> sets;
+    std::vector<std::string> lines;
+    for (uint32_t ri = 0; ri < t.count; ++ri) {
+        const uint64_t r = t.rec(ri);
+        const std::string key = b.string(r + 8) ? b.string(r + 8) : "";
+        if (key.rfind(kTestDungeon, 0) == 0) continue;
+        uint64_t s = g_set.seed ^ kBoxSalt ^ fnv1a64_str("boxes|" + key);
+        std::vector<Set> mine;
+        bool ok = true;
+        for (size_t k = 0; k < kBoxSets; ++k) {
+            Set x;
+            x.rec = r, x.k = k;
+            const uint32_t ni = b.u32(r + fi[k]) & 0xFFFF, nn = b.u32(r + fn[k]) & 0xFFFF, nc = b.u32(r + fc[k]) & 0xFFFF;
+            const bool pi = b.is_ptr(r + fi[k] + 8), pn = b.is_ptr(r + fn[k] + 8), pc = b.is_ptr(r + fc[k] + 8);
+            for (uint32_t i = 0; pi && i < ni; ++i) {
+                const char* it = b.string(b.u64(r + fi[k] + 8) + 8ull * i);
+                if (!it) ok = false;
+                x.items.push_back(it ? it : "");
+            }
+            for (uint32_t i = 0; pn && i < nn; ++i) {
+                const uint64_t at = b.u64(r + fn[k] + 8) + 2ull * i;
+                x.counts.push_back(int16_t(b.u8(at) | b.u8(at + 1) << 8));
+            }
+            for (uint32_t i = 0; pc && i < nc; ++i) x.chances.push_back(int8_t(b.u8(b.u64(r + fc[k] + 8) + i)));
+            if (x.items.empty() || x.counts.size() != x.items.size() || x.chances.size() != x.items.size()) ok = false;
+            mine.push_back(std::move(x));
+        }
+        if (!ok) continue;
+        std::vector<std::string> mats;
+        for (Set& x : mine)
+            for (std::string& it : x.items)
+                if (it != kNoDrop) {
+                    it = g_pool.pick(s, g_pool.materials);
+                    mats.push_back(it);
+                }
+        std::vector<std::string> extras;
+        const int n_extras = kBoxExtras[splitmix64(s) % std::size(kBoxExtras)];
+        for (int i = 0; i < n_extras; ++i) extras.push_back(g_pool.draw(s));
+        for (Set& x : mine)
+            for (const std::string& add : extras) {
+                const auto null_at = std::find(x.items.begin(), x.items.end(), kNoDrop);
+                size_t src = 0;
+                if (null_at != x.items.end() && x.chances[size_t(null_at - x.items.begin())] >= kBoxExtraChance) {
+                    src = size_t(null_at - x.items.begin());
+                } else {
+                    for (size_t i = 1; i < x.chances.size(); ++i)
+                        if (x.chances[i] > x.chances[src]) src = i;
+                }
+                x.chances[src] -= kBoxExtraChance;
+                x.items.push_back(add), x.counts.push_back(1), x.chances.push_back(kBoxExtraChance);
+            }
+        for (Set& x : mine) sets.push_back(std::move(x));
+        std::string m, xs;
+        for (size_t i = 0; i < mats.size(); ++i) m += (i ? ", " : "") + mats[i];
+        for (size_t i = 0; i < extras.size(); ++i) xs += (i ? " + " : "") + extras[i];
+        lines.push_back(key + ": materials " + (m.empty() ? "-" : m) + "; at " + std::to_string(kBoxExtraChance) + "%: " + xs);
+    }
+    if (sets.empty()) return;
+    auto pad8 = [](uint64_t n) { return (n + 7) & ~uint64_t(7); };
+    Grow e(d.data(), d.size());
+    uint64_t end = b.data_size(), size = 0;
+    for (const Set& x : sets) size += pad8(8 * x.items.size()) + pad8(2 * x.items.size()) + pad8(x.items.size());
+    e.insert(end, std::vector<uint8_t>(static_cast<size_t>(size), 0));
+    for (const Set& x : sets) {
+        const uint32_t n = static_cast<uint32_t>(x.items.size());
+        e.set_u32(x.rec + fi[x.k], n | 8u << 16);
+        e.set_ptr(x.rec + fi[x.k] + 8, end);
+        for (uint32_t i = 0; i < n; ++i) e.set_ptr(end + 8ull * i, x.items[i]);
+        end += pad8(8ull * n);
+        e.set_u32(x.rec + fn[x.k], n | 2u << 16);
+        e.set_ptr(x.rec + fn[x.k] + 8, end);
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint16_t c = static_cast<uint16_t>(x.counts[i]);
+            e.data()[end + 2ull * i] = uint8_t(c & 0xFF), e.data()[end + 2ull * i + 1] = uint8_t(c >> 8);
+        }
+        end += pad8(2ull * n);
+        e.set_u32(x.rec + fc[x.k], n | 1u << 16);
+        e.set_ptr(x.rec + fc[x.k] + 8, end);
+        for (uint32_t i = 0; i < n; ++i) e.data()[end + i] = uint8_t(x.chances[i] & 0xFF);
+        end += pad8(n);
+    }
+    const std::vector<uint8_t> out = e.build();
+    for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: boxes: %s", l.c_str());
+    NXLOG_I(kTag, "randomizer: Dungeon.bin: box drops on %zu dungeons (fnv1a64 %016" PRIx64 ")", lines.size(), fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+}
+bool match_dungeon(const std::string& key) { return key == "/gamedata/dungeon.bin"; }
 }  // namespace nxrt::games::ObeliskChamber::randomizer

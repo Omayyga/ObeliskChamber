@@ -23,7 +23,7 @@ def pairs(run):
     """(Python output, C++ file or the vanilla file when the C++ edit left it) for every file Python wrote."""
     py, cc = os.path.join(run, "py"), os.path.join(run, "cc", "files")
     out = []
-    for name in ("Person", "Growth", "Item", "Skill", "AssetTable", "Job"):
+    for name in ("Person", "Growth", "Item", "Skill", "AssetTable", "Job", "Dungeon"):
         out.append((os.path.join(py, name + ".bin"), "GameData/%s.bin" % name))
     for sub, fn in (("dispos", lambda n: "GameData/Dispos/" + n), ("hubdispos", lambda n: "GameData/HubDispos/" + n),
                     ("msg", lambda n: "Msg/%s/%s.msbt.zst" % tuple(n[:-5].split("_", 1))),

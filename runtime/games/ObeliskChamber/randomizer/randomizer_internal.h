@@ -144,6 +144,8 @@ struct Settings {
     int personal = 0;             // randomize_personal: 0 off, 1 shuffle, 2 random
     int personal_fit = 0;         // randomize_personal_fit: 0 random, 1 class
     bool chests = false;          // randomize_chests
+    bool shops = false;           // randomize_shops
+    bool boxdrops = false;        // randomize_boxdrops
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -477,6 +479,8 @@ bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector
 bool stats_line_types(const std::vector<std::string>& line, std::vector<size_t>* needed, std::vector<size_t>* used);
 void edit_growth_plans(const NxModFile* file, void*);   // the class plans: a late edit of Growth.bin, after Person.bin
 int job_tier(const std::string& key);
+uint8_t stage_of(int part, int chapter);         // randomizer/classes.py stage_of(): a part's and chapter's story stage
+int upgrade_level(uint64_t& s, uint8_t stage);   // an upgrade level drawn by the stage's odds (4: "4 and up")
 bool line_mounted(const std::vector<std::string>& line);
 // randomizer_personal.cpp
 const char* personal_mode_name(int mode);
@@ -494,6 +498,9 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
 void edit_item_pool(const NxModFile* file, void*);   // reads the item pool from Item.bin as it loads (no edit)
 bool match_hub_dispos(const std::string& key);
 void edit_chests(const NxModFile* file, void*);      // a late edit of a HubDispos file, after Item.bin
+void edit_shops(const NxModFile* file, void*);       // Item.bin's shops, after the spells' Item.bin edit
+bool match_dungeon(const std::string& key);
+void edit_boxes(const NxModFile* file, void*);       // a late edit of Dungeon.bin (before Item.bin in path order)
 // randomizer_assets.cpp
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);
