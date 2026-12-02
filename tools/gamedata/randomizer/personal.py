@@ -20,7 +20,8 @@ drawn one, else its records' classes). Heavyweight Class (HEAVYWEIGHT: no mounte
 a mounted or flying class, in both fits (owner).
 The files: every learning list of these characters (but LID_汎用) loses its kit rows (any row teaching a skill of KITS), their records
 lose the forced personal skills (FORCED_PERSONAL), and each character gets a new list, NEW_LIST_PREFIX + identifier, with its item's
-rows (the personal skill(s) at level 0 for a lord, 1 for the others; the follow-ups at their levels), named on all its records and on
+rows (the personal skill(s) at level 0 for a lord, 1 for the others; the follow-ups at their levels; a single skill as its personal
+copy, PERSONAL_SUFFIX, added to Skill.bin), named on all its records and on
 any other record (the stand-ins, 代理) that names a list of that character alone. One generator (the seed and PERSONAL_SALT) deals
 in character order; Eshmel's extra has its own ("personal|Ism").
 """
@@ -128,6 +129,12 @@ FORCED_PERSONAL = ["SID_暴風", "SID_気の熟知", "SID_兄妹の連携", "SID
 HEAVYWEIGHT = "SID_重量級の戦士"
 ESHMEL = "Ism"
 NEW_LIST_PREFIX = "LID_個性_"
+# A single skill drawn as a personal one is a copy of it (Skill.bin, apply_skill) of 種類 10 (the personal slot), not exclusive (排他習得
+# 0: the thermae ones are 2, the baths' rule) and with no equip priority (装備優先 0, as the personal skills); Eshmel's extra, when a
+# thermae skill, a copy that is only not exclusive (it stays a secondary skill). Owner, 2026-12-02: "show it as a personal skill".
+PERSONAL_SUFFIX, LASTING_SUFFIX = "[個性]", "[常時]"
+THERMAE_MARK = "の効能"
+PERSONAL_KIND = 10
 GENERIC_LISTS = ["LID_汎用", "LID_無し"]
 PERSONAL_SALT = 0x504552534F4E           # "PERSON"
 MODES = ["off", "shuffle", "random"]
@@ -145,14 +152,21 @@ H = gamedata_bin.HEADER
 
 
 class Item:
-    """A kit or a single skill: its rows ((personal?, level, skill)), its owner (None for a single) and its condition."""
+    """A kit or a single skill: its skills, its owner (None for a single) and its condition."""
 
     def __init__(self, owner, name, personal, follow, conditions):
         self.owner, self.name, self.conditions = owner, name, conditions
         self.personal, self.follow = list(personal), list(follow)
 
     def rows(self, level):
+        """A drawing character's rows: a single skill as its personal copy (PERSONAL_SUFFIX)."""
+        if self.owner is None:
+            return [(level, s + PERSONAL_SUFFIX) for s in self.personal]
         return [(level, s) for s in self.personal] + list(self.follow)
+
+    def extra_rows(self, level):
+        """Eshmel's extra (a single, a secondary skill): a thermae skill as its lasting copy (LASTING_SUFFIX)."""
+        return [(level, s + LASTING_SUFFIX if THERMAE_MARK in s else s) for s in self.personal]
 
 
 ITEMS = [Item(o, n, p, f, c) for o, n, p, f, c in KITS] + [Item(None, n, [k], [], c) for k, n, c in SINGLES]
@@ -289,7 +303,7 @@ def apply_person(data, seed, mode, fit, job_data, classes=False, kasumi=False):
     for ident, it in draws.items():
         plan.new.append((new_list_name(ident), it.rows(0 if ident in LORDS else 1)))
     if extra is not None:
-        plan.new.append((new_list_name(ESHMEL), extra.rows(1)))
+        plan.new.append((new_list_name(ESHMEL), extra.extra_rows(1)))
     alone = {x: who[0] for x, who in owners.items() if len(who) == 1}
     arrays, named, removed = [], 0, 0
     for rec in t.records():
@@ -393,3 +407,35 @@ def apply_growth(data, plan):
     out = e.build() if (removed or new) else bytes(data)
     return out, "randomizer: Growth.bin: personal skills: %d rows removed from %d lists, %d new lists (fnv1a64 %016x)" % (
         removed, lists, len(new), fnv1a64(out))
+
+
+def apply_skill(data):
+    """Skill.bin with the copies of SINGLES: each one's personal copy, and each thermae one's lasting copy (see PERSONAL_SUFFIX),
+    after the last record (labelled, as every record is). Returns (bytes, log line)."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = b.table("スキル")
+    recs = {b.key(r): r for r in t.records()}
+    want = [(k, PERSONAL_SUFFIX) for k, _, _ in SINGLES] + [(k, LASTING_SUFFIX) for k, _, _ in SINGLES if THERMAE_MARK in k]
+    want = [(k, x) for k, x in want if k in recs and k + x not in recs]
+    if not want:
+        return bytes(data), "randomizer: Skill.bin: personal skills: 0 copies added (fnv1a64 %016x)" % fnv1a64(data)
+    f_kind, f_excl, f_equip = (t.field(n).off for n in ("種類", "排他習得", "装備優先"))
+    end = list(t.records())[-1] + t.rec_size
+    row = max(b.u32(r + 0x14) >> 16 for r in t.records())
+    count = len(list(t.records()))
+    e = gamedata_edit.Editor(bytes(data))
+    e.u32(next(at for at, name in b.labels if name == "スキル") + 0x10, (count + len(want)) << 16)
+    e.insert(end, b"".join(bytes(b.d[H + recs[k]:H + recs[k] + t.rec_size]) for k, _ in want))
+    for i, (k, x) in enumerate(want):
+        rec, src = end + t.rec_size * i, recs[k]
+        e.copy_ptrs([(rec + o, src + o) for o in range(0, t.rec_size, 8) if src + o in b.ptrs])
+        e.u32(rec + 0x10, 0x10000 | (count + i))
+        e.u32(rec + 0x14, (row + 1 + i) << 16 | (b.u32(src + 0x14) & 0xFFFF))
+        e.set_ptr(rec + 8, k + x)
+        e.data[rec + f_excl] = 0
+        if x == PERSONAL_SUFFIX:
+            e.data[rec + f_kind] = PERSONAL_KIND
+            e.data[rec + f_equip] = 0
+        e.add_label(rec, k + x)
+    out = e.build()
+    return out, "randomizer: Skill.bin: personal skills: %d copies added (fnv1a64 %016x)" % (len(want), fnv1a64(out))

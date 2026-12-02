@@ -156,6 +156,37 @@ class TestPersonalInGame(unittest.TestCase):
             self.assertTrue(any(n == rp.new_list_name(rp.ESHMEL) for n, _ in plan.new))
             self.assertTrue(lines[0].startswith("randomizer: personal: seed 42"))
 
+    def test_skill_copies(self):
+        out, line = rp.apply_skill(self.skill)
+        self.assertIn("27 copies added", line)
+        self.assertEqual(ge.Editor(out).build(), out)
+        b0, b1 = gb.GameDataBin(self.skill), gb.GameDataBin(out)
+        t0, t1 = b0.table("スキル"), b1.table("スキル")
+        def plain(rec):     # raw nested arrays (data[,]: offsets that move with the insert) left out
+            return {k: v for k, v in rec.items() if not (isinstance(v, list) and v and isinstance(v[0], str) and
+                                                         all(len(x) == 32 and "_" not in x for x in v))}
+        r0 = {b0.key(r): plain(b0.record(t0, r)) for r in t0.records()}
+        r1 = {b1.key(r): plain(b1.record(t1, r)) for r in t1.records()}
+        self.assertEqual({k: v for k, v in r1.items() if k in r0}, r0)        # every vanilla skill as it was
+        for k, _, _ in rp.SINGLES:
+            copy = dict(r1[k + rp.PERSONAL_SUFFIX])
+            self.assertEqual((copy["種類"], copy["排他習得"], copy["装備優先"]), (10, 0, 0), k)
+            for f in ("$key", "種類", "排他習得", "装備優先"):
+                copy.pop(f)
+            want = {f: v for f, v in r0[k].items() if f not in ("$key", "種類", "排他習得", "装備優先")}
+            self.assertEqual(copy, want, k)
+            lasting = r1.get(k + rp.LASTING_SUFFIX)
+            if rp.THERMAE_MARK in k:
+                self.assertEqual((lasting["種類"], lasting["排他習得"]), (r0[k]["種類"], 0), k)
+            else:
+                self.assertIsNone(lasting, k)
+        # a drawn single is learnt as its personal copy; Eshmel's thermae extra as its lasting copy
+        single = rp.SINGLE_ITEMS[0]
+        self.assertEqual(single.rows(1), [(1, single.personal[0] + rp.PERSONAL_SUFFIX)])
+        thermae = next(i for i in rp.SINGLE_ITEMS if rp.THERMAE_MARK in i.personal[0])
+        self.assertEqual(thermae.extra_rows(1), [(1, thermae.personal[0] + rp.LASTING_SUFFIX)])
+        self.assertEqual(single.extra_rows(1), [(1, single.personal[0])])
+
     def test_lords_and_fit_in_game(self):
         person, _, plan = rp.apply_person(self.person, 9, rp.SHUFFLE, rp.FIT_CLASS, self.job, True)
         new = dict(plan.new)

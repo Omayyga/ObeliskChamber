@@ -130,6 +130,15 @@ constexpr const char* kFieldLearnLevel = "\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";
 constexpr const char* kFieldLearnKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 技能タイプ
 constexpr const char* kFieldLearnRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
 constexpr uint8_t kPersonalFemale = 2, kPersonalDivine = 5;
+// A single skill drawn as a personal one is a copy of it (edit_skill_personal) of 種類 10 (the personal slot), not exclusive (排他習得 0;
+// the thermae ones are 2) and with no equip priority (装備優先 0); Eshmel's extra, when a thermae skill, a copy only not exclusive
+constexpr const char* kPersonalSuffix = "[\xe5\x80\x8b\xe6\x80\xa7]";   // [個性]
+constexpr const char* kLastingSuffix = "[\xe5\xb8\xb8\xe6\x99\x82]";    // [常時]
+constexpr const char* kThermaeMark = "\xe3\x81\xae\xe5\x8a\xb9\xe8\x83\xbd";   // の効能
+constexpr uint8_t kPersonalKind = 10;
+constexpr const char* kFieldSkillKind = "\xe7\xa8\xae\xe9\xa1\x9e";                       // 種類
+constexpr const char* kFieldExclusive = "\xe6\x8e\x92\xe4\xbb\x96\xe7\xbf\x92\xe5\xbe\x97";   // 排他習得
+constexpr const char* kFieldEquipFirst = "\xe8\xa3\x85\xe5\x82\x99\xe5\x84\xaa\xe5\x85\x88";  // 装備優先
 
 template <class T, size_t N>
 bool in_list(const T (&a)[N], const std::string& s) {
@@ -185,10 +194,17 @@ bool meets(const PersonalItem& it, const PersonalLine& line, int fit) {
     return false;
 }
 
+// A drawing character's rows: a single skill as its personal copy
 std::vector<std::pair<int, std::string>> item_rows(const PersonalItem& it, int level) {
     std::vector<std::pair<int, std::string>> rows;
-    for (const char* s : it.personal) rows.push_back({level, s});
+    for (const char* s : it.personal) rows.push_back({level, it.owner ? std::string(s) : std::string(s) + kPersonalSuffix});
     for (const auto& [lv, s] : it.follow) rows.push_back({lv, s});
+    return rows;
+}
+// Eshmel's extra (a single, a secondary skill): a thermae skill as its lasting copy
+std::vector<std::pair<int, std::string>> extra_rows(const PersonalItem& it, int level) {
+    std::vector<std::pair<int, std::string>> rows;
+    for (const char* s : it.personal) rows.push_back({level, std::strstr(s, kThermaeMark) ? std::string(s) + kLastingSuffix : std::string(s)});
     return rows;
 }
 
@@ -302,7 +318,7 @@ std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64
         drawn_list[ident] = kPersonalPrefix + ident;
     }
     if (extra) {
-        g_personal_new.push_back({std::string(kPersonalPrefix) + kPersonalEshmel, item_rows(*extra, 1)});
+        g_personal_new.push_back({std::string(kPersonalPrefix) + kPersonalEshmel, extra_rows(*extra, 1)});
         drawn_list[kPersonalEshmel] = std::string(kPersonalPrefix) + kPersonalEshmel;
     }
     g_personal_known = true;
@@ -470,6 +486,64 @@ void edit_growth_personal(const NxModFile* file, void*) {
     NXLOG_I(kTag, "randomizer: Growth.bin: personal skills: %zu rows removed from %zu lists, %zu new lists (fnv1a64 %016" PRIx64 ")", removed,
             lists, fresh.size(), fnv1a64(out));
     if (removed || !fresh.empty()) file->replace(file, out.data(), out.size());
+}
+
+// ---- Skill.bin (randomizer/personal.py apply_skill): the single skills' copies ----------------------------------------------------------
+void edit_skill_personal(const NxModFile* file, void*) {
+    Bin b;
+    Table t;
+    uint32_t f_kind = 0, f_excl = 0, f_equip = 0;
+    if (!b.open(file->data, file->size) || !find_table(b, kTableSkill, &t) || !t.count || !find_field(b, t, kFieldSkillKind, 1, &f_kind) ||
+        !find_field(b, t, kFieldExclusive, 1, &f_excl) || !find_field(b, t, kFieldEquipFirst, 1, &f_equip)) {
+        NXLOG_W(kTag, "randomizer: %s: not the skill table the randomizer knows: the single skills have no personal copies", file->path);
+        return;
+    }
+    std::unordered_map<std::string, uint64_t> recs;
+    uint32_t row = 0;
+    for (uint32_t i = 0; i < t.count; ++i) {
+        if (const char* k = b.string(t.rec(i) + 8)) recs[k] = t.rec(i);
+        row = std::max(row, b.u32(t.rec(i) + 0x14) >> 16);
+    }
+    std::vector<std::pair<std::string, const char*>> want;
+    for (int pass = 0; pass < 2; ++pass)
+        for (const PersonalItem& it : kPersonalItems) {
+            if (it.owner) continue;
+            const std::string k = it.personal[0];
+            if (pass == 1 && !std::strstr(k.c_str(), kThermaeMark)) continue;
+            const char* x = pass == 0 ? kPersonalSuffix : kLastingSuffix;
+            if (recs.count(k) && !recs.count(k + x)) want.push_back({k, x});
+        }
+    if (want.empty()) {
+        NXLOG_I(kTag, "randomizer: Skill.bin: personal skills: 0 copies added (fnv1a64 %016" PRIx64 ")",
+                fnv1a64(std::vector<uint8_t>(file->data, file->data + file->size)));
+        return;
+    }
+    const uint64_t end = t.rec(t.count - 1) + t.rec_size;
+    Grow e(file->data, file->size);
+    e.set_u32(t.obj + 0x10, uint32_t(t.count + want.size()) << 16);
+    std::vector<uint8_t> raw;
+    for (const auto& [k, x] : want) raw.insert(raw.end(), file->data + kHeader + recs.at(k), file->data + kHeader + recs.at(k) + t.rec_size);
+    e.insert(end, raw);
+    for (size_t i = 0; i < want.size(); ++i) {
+        const uint64_t rec = end + uint64_t(t.rec_size) * i, src = recs.at(want[i].first);
+        std::vector<std::pair<uint64_t, uint64_t>> copies;
+        for (uint32_t o = 0; o < t.rec_size; o += 8)
+            if (b.is_ptr(src + o)) copies.push_back({rec + o, src + o});
+        e.copy_ptrs(copies);
+        e.set_u32(rec + 0x10, 0x10000u | uint32_t(t.count + i));
+        e.set_u32(rec + 0x14, uint32_t(row + 1 + i) << 16 | (b.u32(src + 0x14) & 0xFFFF));
+        const std::string key = want[i].first + want[i].second;
+        e.set_ptr(rec + 8, key);
+        e.data()[rec + f_excl] = 0;
+        if (want[i].second == kPersonalSuffix) {
+            e.data()[rec + f_kind] = kPersonalKind;
+            e.data()[rec + f_equip] = 0;
+        }
+        e.add_label(rec, key);
+    }
+    const std::vector<uint8_t> out = e.build();
+    NXLOG_I(kTag, "randomizer: Skill.bin: personal skills: %zu copies added (fnv1a64 %016" PRIx64 ")", want.size(), fnv1a64(out));
+    file->replace(file, out.data(), out.size());
 }
 
 }  // namespace nxrt::games::ObeliskChamber::randomizer

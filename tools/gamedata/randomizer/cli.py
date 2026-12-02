@@ -32,6 +32,8 @@ def diadems_main(a, person_data, look):
             name, "%d Diadem rows removed" % what if name == "Growth" else "%d display-only Diadems added" % len(what), fnv1a64(d)))
         if name == "Growth":
             a.growth_data = d           # the spells edit it further (spells_main writes --o-growth then)
+        else:
+            a.skill_data = d            # the personal skills add their copies
         if out and not (name == "Growth" and a.spells):
             with open(out, "wb") as fh:
                 fh.write(d)
@@ -148,6 +150,11 @@ def personal_main(a, person_data, look):
     if a.o_growth:
         with open(a.o_growth, "wb") as fh:
             fh.write(growth)
+    skill, line = rp.apply_skill(getattr(a, "skill_data", None) or read("Skill.bin"))
+    print(line)
+    if a.o_skill:
+        with open(a.o_skill, "wb") as fh:
+            fh.write(skill)
     return edited
 
 
@@ -179,7 +186,7 @@ def main(argv=None):
                                        "900.skel, 900.spdb and the same for 901, uncompressed")
     ap.add_argument("--diadems", action="store_true", help="as [fefw] randomize_diadems = on")
     ap.add_argument("--no-units", action="store_true", help="as [fefw] randomize_units = off (with --diadems: the Diadems only)")
-    ap.add_argument("--o-skill", help="with --diadems: write the edited Skill.bin here")
+    ap.add_argument("--o-skill", help="with --diadems or --personal: write the edited Skill.bin here")
     ap.add_argument("--o-growth", help="with --diadems: write the edited Growth.bin here")
     ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")

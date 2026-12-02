@@ -410,6 +410,9 @@ void randomizer_install() {
     // the personal skills' lists: after Person.bin, whose draws they hold (a late edit, after the class plans)
     if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_personal, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's personal skills");
+    // Skill.bin: the single skills' personal copies (after the Diadems' display-only ones, registered above)
+    if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill_personal, nullptr))
+        NXLOG_W(kTag, "randomizer: too late to edit Skill.bin's personal skills");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))

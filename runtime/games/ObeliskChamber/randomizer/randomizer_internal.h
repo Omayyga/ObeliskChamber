@@ -483,6 +483,7 @@ int personal_mode();   // the ini keys randomize_personal, randomize_personal_fi
 int personal_fit();
 std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
 void edit_growth_personal(const NxModFile* file, void*);   // a late edit of Growth.bin, after Person.bin
+void edit_skill_personal(const NxModFile* file, void*);    // the single skills' personal copies (Skill.bin)
 // randomizer_stats.cpp
 const char* stats_mode_name(int mode);
 int stats_mode(const std::string& key);   // an ini key's mode (randomize_stats, randomize_growths)
