@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The randomizer's runtime edits, run on a RomFS dump the way the RomFS image build runs them (services/fs_romfs.cpp): the copies
 // first, then every matching file in path order, the late edits' files last. Usage:
-//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops>]]]]]
+//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests>]]]]]]
 // Every file an edit replaced is written to <outdir>/<its path>; the log goes to stdout.
 #include <algorithm>
 #include <cctype>
@@ -40,7 +40,7 @@ std::vector<uint8_t> read(const fs::path& p) {
 
 int main(int argc, char** argv) {
     if (argc < 10) {
-        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops>]]]]]\n");
+        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests>]]]]]]\n");
         return 2;
     }
     const fs::path romfs = argv[1], outdir = argv[5];
@@ -52,11 +52,12 @@ int main(int argc, char** argv) {
     c["randomize_personal"] = argc > 13 ? argv[13] : "off", c["randomize_personal_fit"] = argc > 14 ? argv[14] : "random";
     c["randomize_chests"] = argc > 15 ? argv[15] : "off";
     c["randomize_shops"] = argc > 16 ? argv[16] : "off", c["randomize_boxdrops"] = argc > 17 ? argv[17] : "off";
+    c["randomize_gifts"] = argc > 18 ? argv[18] : "off", c["randomize_mapchests"] = argc > 19 ? argv[19] : "off";
     nxrt::games::ObeliskChamber::randomizer_install();
     const auto& edits = nxrt::services::modapi::edits();
     // the image's files (path -> source on disk): the folders the randomizer edits, then the copies
     std::map<std::string, fs::path> files;
-    for (const char* dir : {"GameData", "UI/Face", "Msg"})
+    for (const char* dir : {"GameData", "UI/Face", "Msg", "Script"})
         for (const auto& e : fs::recursive_directory_iterator(romfs / dir))
             if (e.is_regular_file()) files[fs::relative(e.path(), romfs).generic_string()] = e.path();
     for (const auto& [src, dst] : nxrt::services::modapi::copies()) {

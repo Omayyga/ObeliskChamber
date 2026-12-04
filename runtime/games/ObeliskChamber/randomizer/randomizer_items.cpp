@@ -590,4 +590,33 @@ void edit_boxes(const NxModFile* file, void*) {
     file->replace(file, out.data(), out.size());
 }
 bool match_dungeon(const std::string& key) { return key == "/gamedata/dungeon.bin"; }
+
+// ---- what the story gifts draw from (randomizer_gifts.cpp; randomizer/gifts.py Gifts) -------------------------------------------------
+bool pool_known() { return g_pool.known; }
+std::string pool_draw(uint64_t& s) { return g_pool.draw(s); }
+// randomizer/gifts.py draw_anything(): a weapon, another item or a material (a third each), then one of them
+std::string pool_anything(uint64_t& s) {
+    const uint64_t g = splitmix64(s) % 3;
+    return g_pool.pick(s, g == 0 ? g_pool.weapons : g == 1 ? g_pool.others : g_pool.materials);
+}
+// a pool weapon at `level` (randomizer/gifts.py at_level())
+std::string pool_weapon_at(uint64_t& s, int level) {
+    const std::string& w = g_pool.pick(s, g_pool.weapons);
+    std::string best = w;
+    const auto c = g_pool.copies.find(w);
+    if (c != g_pool.copies.end())
+        for (const auto& [n, k] : c->second)
+            if (level > 0 && n <= level) best = k;
+    return best;
+}
+int pool_kind(const std::string& key) {   // Item.bin 種類, 255 for no item
+    const ItemInfo* i = g_pool.get(key);
+    return i ? i->kind : 255;
+}
+// an item of the same pool group as `key` (others, then materials), or "" when it is in neither
+std::string pool_same_group(uint64_t& s, const std::string& key) {
+    for (const std::vector<std::string>* g : {&g_pool.others, &g_pool.materials})
+        if (std::find(g->begin(), g->end(), key) != g->end()) return g_pool.pick(s, *g);
+    return "";
+}
 }  // namespace nxrt::games::ObeliskChamber::randomizer

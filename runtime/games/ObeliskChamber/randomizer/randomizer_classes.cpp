@@ -560,9 +560,9 @@ std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
     return best->key;
 }
 
-// a weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type it can wield (its own level), upgraded by
-// the story stage, or ""
-std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons, uint8_t stage) {
+// randomizer/classes.py pick_weapon(): a plain weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type
+// it can wield (its own level), or nullptr
+const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons) {
     const ClassJob& j = *g_jobs.get(job);
     std::vector<size_t> kinds;
     for (size_t k = 0; k < kWeaponKinds; ++k)
@@ -574,7 +574,7 @@ std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* rank
     for (size_t k : kinds)
         if (std::any_of(g_weapons.pool[k].begin(), g_weapons.pool[k].end(), [&](size_t i) { return g_weapons.list[i].wieldable(ranks); }))
             usable.push_back(k);
-    if (usable.empty()) return "";
+    if (usable.empty()) return nullptr;
     std::vector<uint64_t> ws;
     uint64_t total = 0;
     for (size_t k : usable) {
@@ -596,8 +596,90 @@ std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* rank
     std::vector<size_t> pool;
     for (size_t i : g_weapons.pool[kind])
         if (g_weapons.list[i].wieldable(ranks) && g_weapons.list[i].need[kind] == band) pool.push_back(i);
-    const ClassWeapon& w = g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]];
-    return upgrade(s, w, stage);
+    return &g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]];
+}
+
+// a weapon a unit of class `job` with `ranks` can wield (pick_weapon), upgraded by the story stage, or ""
+std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons, uint8_t stage) {
+    const ClassWeapon* w = pick_weapon(s, job, ranks, boons);
+    return w ? upgrade(s, *w, stage) : std::string();
+}
+
+// ---- story gifts (randomizer/gifts.py): what they read of the classes' data -----------------------------------------------------------
+namespace {
+// randomizer/gifts.py at_level(): a plain class weapon at `level`: its copy there, else its highest below, else itself
+std::string class_at_level(const ClassWeapon& w, int level) {
+    const ClassWeapon* best = &w;
+    for (const auto& [n, i] : w.copies)
+        if (level > 0 && n <= level) best = &g_weapons.list[i];
+    return best->key;
+}
+}  // namespace
+
+bool gift_classes_known() { return !g_jobs.list.empty() && g_weapons_known; }
+
+// randomizer/gifts.py receivers(): each character's base record (its own model, none borrowed; the first) and every record's identifier
+void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::string, GiftReceiver>* out,
+                    std::unordered_map<std::string, std::string>* idents) {
+    out->clear(), idents->clear();
+    Bin b;
+    PersonTable t;
+    std::string why;
+    uint32_t f_class = 0, rank[kTypes] = {}, apt[kTypes] = {};
+    if (!b.open(person.data(), person.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class)) return;
+    for (size_t i = 0; i < kTypes; ++i)
+        if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank[i]) || !find_typed_field(b, t, kClassTypes[i], "s8", &apt[i])) return;
+    for (uint32_t n = 0; n < t.count; ++n) {
+        const uint64_t rec = t.rec(n);
+        const char* ident = b.string(rec + t.f_ident);
+        const char* pid = b.string(rec + 8);
+        if (!ident) continue;
+        if (pid) (*idents)[pid] = ident;
+        if (out->count(ident) || !b.is_ptr(rec + t.f_aid) || b.is_ptr(rec + t.f_reuse)) continue;
+        GiftReceiver r;
+        r.job = b.string(rec + f_class) ? b.string(rec + f_class) : "";
+        for (size_t i = 0; i < kTypes; ++i) {
+            r.ranks[i] = b.u8(rec + rank[i]);
+            const uint8_t a = b.u8(rec + apt[i]);
+            if (i != kSpecial && a > 0 && a < 128) r.boons.push_back(i);
+        }
+        // randomizer/classes.py apply_person's rule: no rank in any weapon type the class can use: E in its best one
+        if (const ClassJob* j = g_jobs.get(r.job)) {
+            int best = -1;
+            bool any = false;
+            for (size_t k = 0; k < kWeaponKinds; ++k) {
+                if (j->apt[k] < 0) continue;
+                if (best < 0 || j->apt[k] > j->apt[best]) best = static_cast<int>(k);
+                any = any || r.ranks[k];
+            }
+            if (best >= 0 && !any) r.ranks[best] = kERank;
+        }
+        (*out)[ident] = std::move(r);
+    }
+}
+
+// randomizer/gifts.py Gifts.draw(), a known receiver's part: a weapon it can wield at `level`, or "" (its class unknown, or none fits)
+std::string gift_weapon(uint64_t& s, const GiftReceiver& r, int level) {
+    if (!g_jobs.get(r.job)) return "";
+    const ClassWeapon* w = pick_weapon(s, r.job, r.ranks, r.boons);
+    return w ? class_at_level(*w, level) : std::string();
+}
+
+// randomizer/gifts.py Gifts.supply(), a weapon's part: a plain weapon of `base`'s type and rank need (a ranged one, outer range >=
+// `min_range`), at `level`; "" when it stays
+std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8_t min_range,
+                          const std::unordered_map<std::string, uint8_t>& range) {
+    const ClassWeapon* plain = g_weapons.get(base);
+    if (!plain || plain->kind >= kWeaponKinds) return "";
+    const size_t k = plain->kind;
+    const uint8_t band = plain->need[k];
+    std::vector<size_t> cands;
+    for (size_t i : g_weapons.pool[k]) {
+        const auto it = range.find(g_weapons.list[i].key);
+        if (g_weapons.list[i].need[k] == band && (it == range.end() ? 0 : it->second) >= min_range) cands.push_back(i);
+    }
+    if (cands.empty()) return "";
+    return class_at_level(g_weapons.list[cands[static_cast<size_t>(splitmix64(s) % cands.size())]], level);
 }
 
 // randomizer/classes.py new_items(): a special weapon stays, any other becomes the class's own or a random one; one is added when a special

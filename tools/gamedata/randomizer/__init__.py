@@ -10,6 +10,8 @@ starting point for Fortuna. tools/gamedata/randomize_units.py runs its command l
     stats.py     bases and growth rates: Person.bin
     personal.py  personal skills: Person.bin, Growth.bin
     items.py     the item pool, the dungeon chests, the shops, the box drops: HubDispos/*.bin, Item.bin, Dungeon.bin
+    gifts.py     story gifts and battle-map chests: the scripts (asf.py), Facility, Growth, Reward, SideStory.bin
+    asf.py       the compiled scripts: their constants table
     assets.py    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
     rigs.py      the portrait rigs: red eyes, the second Eshmel's rigs and their texture
     quotes.py    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt

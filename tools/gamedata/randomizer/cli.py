@@ -222,6 +222,51 @@ def hub_main(a, pool):
                 fh.write(d)
 
 
+def gifts_main(a, person_data):
+    """--gifts / --mapchests: the scripts' listed constants (written to --o-scripts as <dir>/<name>.bin, decompressed), then the
+    GameData tables' gifts (Growth.bin to --o-growth, the others to --o-gifts), as the runtime logs them. person_data: Person.bin as
+    every other part left it (the receivers' classes)."""
+    from . import gifts as rg, items as ri, classes as rc
+    import inspect_romfs
+
+    def read(name):
+        with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
+            return fh.read()
+    item = read("Item.bin")
+    g = rg.Gifts(ri.ItemPool(item), rc.Weapons(item), rc.Jobs(read("Job.bin")), person_data, item)
+    if not (a.chests or a.shops or a.boxdrops):
+        print(ri.pool_line(g.pool))     # the runtime reads the pool once, for every part that uses it
+    for path, entries in rg.script_paths(a.mapchests, a.gifts):
+        src = os.path.join(a.romfs, path + rg.SCRIPT_ZST)
+        if not os.path.exists(src):
+            continue
+        with open(src, "rb") as fh:
+            d = inspect_romfs.unzstd(fh.read())
+        out, done = rg.apply_script(d, a.seed, g, path, entries)
+        print(rg.script_line(path, done, out))
+        if a.o_scripts and out != d:
+            sub, name = path.split("/")[-2:]
+            os.makedirs(os.path.join(a.o_scripts, sub), exist_ok=True)
+            with open(os.path.join(a.o_scripts, sub, name), "wb") as fh:
+                fh.write(out)
+    if not a.gifts:
+        return
+    for name in rg.TABLE_FILES:
+        d = getattr(a, "growth_data", None) if name == rg.GROWTH else None
+        d = d or read(name)
+        out, done = rg.apply_table_file(d, a.seed, g, name)
+        print(rg.table_line(name, done, out))
+        if name == rg.GROWTH:
+            a.growth_data = out
+            if a.o_growth:
+                with open(a.o_growth, "wb") as fh:
+                    fh.write(out)
+        elif a.o_gifts and out != d:
+            os.makedirs(a.o_gifts, exist_ok=True)
+            with open(os.path.join(a.o_gifts, name), "wb") as fh:
+                fh.write(out)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("romfs", help="the RomFS folder (with GameData/Person.bin)")
@@ -258,6 +303,11 @@ def main(argv=None):
     ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
     ap.add_argument("--boxdrops", action="store_true", help="as [fefw] randomize_boxdrops = on")
     ap.add_argument("--o-dungeon", help="with --boxdrops: write the edited Dungeon.bin here")
+    ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
+    ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
+    ap.add_argument("--o-scripts", help="with --gifts or --mapchests: write each edited script here, as <bmap|hub>/<name>.bin, "
+                                        "decompressed")
+    ap.add_argument("--o-gifts", help="with --gifts: write the edited Facility.bin, Reward.bin and SideStory.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
@@ -278,6 +328,8 @@ def main(argv=None):
             edited = personal_main(a, edited, None)
         if a.chests or a.shops or a.boxdrops:
             items_main(a)
+        if a.gifts or a.mapchests:
+            gifts_main(a, edited)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -311,6 +363,8 @@ def main(argv=None):
         edited = personal_main(a, edited, look)
     if a.chests or a.shops or a.boxdrops:
         items_main(a)
+    if a.gifts or a.mapchests:
+        gifts_main(a, edited)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:

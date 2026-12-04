@@ -497,9 +497,15 @@ def upgrade(rng, w, stage):
 
 
 def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage):
-    """A weapon a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a boon type
-    BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), upgraded by the
-    story stage (upgrade()), or None."""
+    """A weapon a unit of class `job` with `ranks` can wield (pick_weapon()), upgraded by the story stage (upgrade()), or None."""
+    w = pick_weapon(rng, weapons, jobs, job, ranks, boons)
+    return None if w is None else upgrade(rng, w, stage)
+
+
+def pick_weapon(rng, weapons, jobs, job, ranks, boons):
+    """A plain weapon (Weapon) a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a
+    boon type BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), or None. The
+    story gifts (gifts.py) draw with it too."""
     j = jobs.by_key[job]
     kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k] and j.apt[k] >= 0]
     kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k] and j.apt[k] >= 0]
@@ -517,7 +523,7 @@ def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage):
     pool = [w for w in weapons.pool[kind] if w.wieldable(ranks)]
     band = max(w.need[kind] for w in pool)
     pool = [w for w in pool if w.need[kind] == band]
-    return upgrade(rng, pool[rng.next() % len(pool)], stage)
+    return pool[rng.next() % len(pool)]
 
 
 def class_idents(kasumi):

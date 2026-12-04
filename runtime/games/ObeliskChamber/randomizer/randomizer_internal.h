@@ -146,6 +146,8 @@ struct Settings {
     bool chests = false;          // randomize_chests
     bool shops = false;           // randomize_shops
     bool boxdrops = false;        // randomize_boxdrops
+    bool gifts = false;           // randomize_gifts
+    bool mapchests = false;       // randomize_mapchests
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -166,6 +168,8 @@ extern std::unordered_map<std::string, std::string> g_swaps;
 // Level-up speakers (randomizer/units.py speaker_renames): a replacement's lines name the slot that wears its look (クラプカ -> ライラー)
 extern std::unordered_map<std::string, std::string> g_speakers;
 extern bool g_mapped;
+// Person.bin as edit_person left it (every part's edit), for the story gifts' receivers (randomizer_gifts.cpp); empty when not read
+extern std::vector<uint8_t> g_person_final;
 
 // ---- the container ----------------------------------------------------------------------------------------------------------------------
 // Offsets are data offsets (from 0x20), as the file's pointers are. Every read is bounds-checked: a file that does not look right is left alone.
@@ -478,6 +482,18 @@ bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std:
 bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes);
 bool stats_line_types(const std::vector<std::string>& line, std::vector<size_t>* needed, std::vector<size_t>* used);
 void edit_growth_plans(const NxModFile* file, void*);   // the class plans: a late edit of Growth.bin, after Person.bin
+// the story gifts (randomizer/gifts.py): a receiver's base record as the other parts left Person.bin
+struct GiftReceiver {
+    std::string job;
+    uint8_t ranks[13] = {};          // randomizer/classes.py PERSON_RANKS
+    std::vector<size_t> boons;
+};
+bool gift_classes_known();          // Job.bin and Item.bin were read
+void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::string, GiftReceiver>* out,
+                    std::unordered_map<std::string, std::string>* idents);
+std::string gift_weapon(uint64_t& s, const GiftReceiver& r, int level);   // "" when its class is unknown or no weapon fits
+std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8_t min_range,
+                          const std::unordered_map<std::string, uint8_t>& range);   // "" when it stays
 int job_tier(const std::string& key);
 uint8_t stage_of(int part, int chapter);         // randomizer/classes.py stage_of(): a part's and chapter's story stage
 int upgrade_level(uint64_t& s, uint8_t stage);   // an upgrade level drawn by the stage's odds (4: "4 and up")
@@ -502,6 +518,18 @@ void edit_fixed_boxes(const NxModFile* file, void*); // a late edit of a HubDisp
 void edit_shops(const NxModFile* file, void*);       // Item.bin's shops, after the spells' Item.bin edit
 bool match_dungeon(const std::string& key);
 void edit_boxes(const NxModFile* file, void*);       // a late edit of Dungeon.bin (before Item.bin in path order)
+bool pool_known();
+std::string pool_draw(uint64_t& s);                   // a weapon or another item, half and half (ItemPool.draw)
+std::string pool_anything(uint64_t& s);               // a weapon, another item or a material
+std::string pool_weapon_at(uint64_t& s, int level);   // a pool weapon at an upgrade level
+int pool_kind(const std::string& key);                // Item.bin 種類, 255 for no item
+std::string pool_same_group(uint64_t& s, const std::string& key);   // "" when the item is in no pool group
+// randomizer_gifts.cpp
+bool match_gift_script(const std::string& key);
+void edit_gift_script(const NxModFile* file, void*);   // the scripts' listed constants
+void edit_gift_items(const NxModFile* file, void*);    // reads Item.bin's outer ranges as it loads (no edit)
+bool match_gift_table(const std::string& key);
+void edit_gift_table(const NxModFile* file, void*);    // a late edit of Facility, Growth, Reward, SideStory.bin
 // randomizer_assets.cpp
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);
