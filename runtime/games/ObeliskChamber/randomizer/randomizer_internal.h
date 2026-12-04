@@ -148,6 +148,7 @@ struct Settings {
     bool boxdrops = false;        // randomize_boxdrops
     bool gifts = false;           // randomize_gifts
     bool mapchests = false;       // randomize_mapchests
+    bool townitems = false;       // randomize_townitems
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -518,6 +519,8 @@ void edit_fixed_boxes(const NxModFile* file, void*); // a late edit of a HubDisp
 void edit_shops(const NxModFile* file, void*);       // Item.bin's shops, after the spells' Item.bin edit
 bool match_dungeon(const std::string& key);
 void edit_boxes(const NxModFile* file, void*);       // a late edit of Dungeon.bin (before Item.bin in path order)
+bool match_hub(const std::string& key);
+void edit_town_items(const NxModFile* file, void*);  // a late edit of Hub.bin (before Item.bin in path order)
 bool pool_known();
 std::string pool_draw(uint64_t& s);                   // a weapon or another item, half and half (ItemPool.draw)
 std::string pool_anything(uint64_t& s);               // a weapon, another item or a material

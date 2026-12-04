@@ -42,6 +42,7 @@ constexpr StatKind kBases = {"bases", 1, 1, 15, 20, 22, 32};
 constexpr StatKind kGrowths = {"growths", 5, 5, 70, 40, 30, 70};
 constexpr uint64_t kRandomWeight = 8;
 constexpr int kWFloor = 10, kNudge = 10;
+constexpr int kMageDefNudge = 15;   // a magic line (Magic's weight above Strength's) adds this to Defence (randomizer/stats.py MAGE_DEF_NUDGE)
 constexpr uint64_t kClassJitter = 15;
 constexpr int kHpMid = 15, kHpShift = 5;
 const size_t kSwordPick[] = {kStr, kDex};
@@ -157,6 +158,7 @@ StatProfile stat_profile(const std::vector<std::string>& line, const std::vector
             for (size_t s : kBoonStats[i]) nudge[s == kNone ? sword : s] += sign * kNudge;
     StatProfile p;
     for (size_t s = kStr; s < kStats; ++s) p.weights[s - 1] = std::max(1, kWFloor + cls[s] + nudge[s]);
+    if (p.weights[kMag - 1] > p.weights[kStr - 1]) p.weights[kDef - 1] += kMageDefNudge;
     p.hp = cls[kHp] + nudge[kHp];
     return p;
 }

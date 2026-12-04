@@ -386,6 +386,36 @@ class TestItemsInGame(unittest.TestCase):
                 self.assertEqual(sum(p0), sum(p1))
                 self.assertEqual(c1[:len(c0)], c0)
 
+    def test_box_material_groups(self):
+        # a group first (ores, cooked food and gifts, ingredients), a third each: no longer mostly gifts (owner, 2026-12-04)
+        from randomizer.common import SplitMix64
+        p = self.pool
+        self.assertEqual([p.use[g[0]] for g in p.material_groups], list(ri.MATERIAL_USES))
+        self.assertEqual(sorted(k for g in p.material_groups for k in g), sorted(p.materials))
+        rng, seen = SplitMix64(1), {u: 0 for u in ri.MATERIAL_USES}
+        for _ in range(3000):
+            seen[p.use[p.box_material(rng)]] += 1
+        self.assertTrue(all(800 < n < 1200 for n in seen.values()), seen)
+
+    def test_town_items(self):
+        import gamedata_bin
+        with open(os.path.join(ROMFS, "GameData", "Hub.bin"), "rb") as fh:
+            vanilla = fh.read()
+        out, lists = ri.apply_town_items(vanilla, 7, self.pool)
+        self.assertEqual((len(lists), sum(len(x) for _, _, x in lists)), (79, 383))
+        anything = set(self.pool.weapons) | set(self.pool.others) | set(self.pool.materials)
+        self.assertTrue(all(k in anything for _, _, x in lists for k in x))
+
+        def rows(data):
+            b = gamedata_bin.GameDataBin(data)
+            t = b.table(ri.T_TOWN)
+            return [(g, {k: v for k, v in b.record(t, r).items() if k != ri.F_TOWN_ITEMS}, b.record(t, r)[ri.F_TOWN_ITEMS])
+                    for g, recs in t.groups for r in recs]
+        before, after = rows(vanilla), rows(out)
+        self.assertEqual([(g, x) for g, x, _ in before], [(g, x) for g, x, _ in after])   # conditions, weights, counts kept
+        self.assertEqual([len(i) for _, _, i in before], [len(i) for _, _, i in after])
+        self.assertEqual([i for _, _, i in after], [x for _, _, x in lists])
+
 
 if __name__ == "__main__":
     unittest.main()

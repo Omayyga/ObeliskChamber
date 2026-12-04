@@ -85,6 +85,7 @@ struct ItemInfo {
 };
 struct ItemPool {
     std::vector<std::string> weapons, others, materials;
+    std::vector<std::vector<std::string>> material_groups;   // the materials by 用途, in kMaterialUses' order (empty ones left out)
     std::unordered_map<std::string, ItemInfo> info;
     std::unordered_map<std::string, std::map<int, std::string>> copies;   // each pool weapon's forged copies: level -> key
     bool known = false;
@@ -106,6 +107,11 @@ struct ItemPool {
         return group[splitmix64(s) % group.size()];
     }
     const std::string& pick(uint64_t& s, const std::vector<std::string>& group) const { return group[splitmix64(s) % group.size()]; }
+    // randomizer/items.py ItemPool.box_material(): a material group first (a third each), then one of it
+    const std::string& box_material(uint64_t& s) const {
+        const std::vector<std::string>& g = material_groups[splitmix64(s) % material_groups.size()];
+        return pick(s, g);
+    }
     // A pool weapon's copy for the story stage (randomizer/classes.py upgrade()); anything else as it is
     std::string upgraded(uint64_t& s, const std::string& key, uint8_t stage) const {
         const auto c = copies.find(key);
@@ -215,6 +221,12 @@ void edit_item_pool(const NxModFile* file, void*) {
         } else if (in(kOtherKinds, x.kind) && !(x.kind == kConsumableKind && in(kNotPoolUses, x.use))) {
             p.others.push_back(key);
         }
+    }
+    for (const uint8_t u : kMaterialUses) {
+        std::vector<std::string> g;
+        for (const std::string& k : p.materials)
+            if (p.info[k].use == u) g.push_back(k);
+        if (!g.empty()) p.material_groups.push_back(std::move(g));
     }
     // each pool weapon's forged copies (its key + ＋ + one full-width digit, ０-９: EF BC 90-99)
     for (const std::string& w : p.weapons) p.copies[w];
@@ -336,7 +348,7 @@ void edit_fixed_boxes(const NxModFile* file, void*) {
         uint64_t s = g_set.seed ^ kBoxSalt ^ fnv1a64_str("box|" + name + "|" + std::to_string(n));
         ++n;
         if (g_pool.is_key(args[0])) continue;
-        args[0] = g_pool.pick(s, g_pool.materials);
+        args[0] = g_pool.box_material(s);
         boxes.push_back({r, args});
     }
     if (boxes.empty()) return;
@@ -535,7 +547,7 @@ void edit_boxes(const NxModFile* file, void*) {
         for (Set& x : mine)
             for (std::string& it : x.items)
                 if (it != kNoDrop) {
-                    it = g_pool.pick(s, g_pool.materials);
+                    it = g_pool.box_material(s);
                     mats.push_back(it);
                 }
         std::vector<std::string> extras;
@@ -590,6 +602,61 @@ void edit_boxes(const NxModFile* file, void*) {
     file->replace(file, out.data(), out.size());
 }
 bool match_dungeon(const std::string& key) { return key == "/gamedata/dungeon.bin"; }
+
+// ---- the towns' pickups (randomizer/items.py apply_town_items): a late edit of Hub.bin (before Item.bin in path order) ---------------
+namespace {
+constexpr const char* kTableTown = "\xe3\x83\xa9\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xa0\xe9\x85\x8d\xe7\xbd\xae";   // ランダム配置
+constexpr const char* kFieldTownTag = "\xe6\x8a\xbd\xe9\x81\xb8\xe3\x82\xbf\xe3\x82\xb0\xe5\x90\x8d";              // 抽選タグ名
+constexpr const char* kFieldTownItems = "\xe9\x85\x8d\xe7\xbd\xae\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // 配置アイテム
+constexpr uint64_t kTownSalt = 0x544F574E53ull;                                                                           // "TOWNS"
+}  // namespace
+
+void edit_town_items(const NxModFile* file, void*) {
+    if (!g_pool.known) {
+        NXLOG_W(kTag, "randomizer: Hub.bin: no item pool (Item.bin not read): the town pickups are left as they are");
+        return;
+    }
+    const std::vector<uint8_t> d(file->data, file->data + file->size);
+    Bin b;
+    GroupTable t;
+    uint32_t f_tag = 0, f_items = 0;
+    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableTown, &t) || t.depth != 2 || !find_field(b, t, kFieldTownTag, 8, &f_tag) ||
+        !find_field(b, t, kFieldTownItems, 16, &f_items)) {
+        NXLOG_W(kTag, "randomizer: Hub.bin: no town pickup table the randomizer knows: the town pickups are left as they are");
+        return;
+    }
+    std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
+    std::vector<std::string> lines;
+    size_t items = 0;
+    for (const GroupTable::Group& g : t.groups) {
+        if (!g.has_child) continue;
+        for (uint32_t n = 0; n < g.n; ++n) {
+            const uint64_t r = g.child + uint64_t(t.rec_size) * n;
+            const std::vector<std::string> old = str_array(b, r + f_items);
+            if (old.empty() || std::find(old.begin(), old.end(), std::string()) != old.end()) continue;
+            uint64_t s = g_set.seed ^ kTownSalt ^ fnv1a64_str("town|" + g.name + "|" + std::to_string(n));
+            std::vector<std::string> now;
+            std::string list;
+            for (size_t i = 0; i < old.size(); ++i) {
+                now.push_back(pool_anything(s));
+                list += (i ? ", " : "") + now.back();
+            }
+            items += now.size();
+            const char* tag = b.string(r + f_tag);
+            lines.push_back(g.name + " " + (tag ? tag : "None") + ": " + list);
+            arrays.push_back({r + f_items, now});
+        }
+    }
+    if (arrays.empty()) return;
+    Grow e(d.data(), d.size());
+    write_arrays(e, b.data_size(), arrays);
+    const std::vector<uint8_t> out = e.build();
+    for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: towns: %s", l.c_str());
+    NXLOG_I(kTag, "randomizer: Hub.bin: town pickups: %zu lists, %zu items drawn again (fnv1a64 %016" PRIx64 ")", lines.size(), items,
+            fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+}
+bool match_hub(const std::string& key) { return key == "/gamedata/hub.bin"; }
 
 // ---- what the story gifts draw from (randomizer_gifts.cpp; randomizer/gifts.py Gifts) -------------------------------------------------
 bool pool_known() { return g_pool.known; }

@@ -376,7 +376,8 @@ void randomizer_install() {
     g_set.boxdrops = config_get_bool("fefw", "randomize_boxdrops", false);
     g_set.gifts = config_get_bool("fefw", "randomize_gifts", false);
     g_set.mapchests = config_get_bool("fefw", "randomize_mapchests", false);
-    const bool items = g_set.chests || g_set.shops || g_set.boxdrops;
+    g_set.townitems = config_get_bool("fefw", "randomize_townitems", false);
+    const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems;
     const bool gifts = g_set.gifts || g_set.mapchests;
     if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal && !items &&
         !gifts)
@@ -435,6 +436,8 @@ void randomizer_install() {
     if (g_set.boxdrops && !(services::modapi::add_runtime_edit("randomizer", &match_dungeon, &edit_boxes, nullptr, true) &&
                             services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_fixed_boxes, nullptr, true)))
         NXLOG_W(kTag, "randomizer: too late to edit the box drops");
+    if (g_set.townitems && !services::modapi::add_runtime_edit("randomizer", &match_hub, &edit_town_items, nullptr, true))
+        NXLOG_W(kTag, "randomizer: too late to edit the town pickups");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
@@ -465,7 +468,7 @@ void randomizer_install() {
                                (g_set.personal ? std::string(", personal skills (") + personal_mode_name(g_set.personal) + ", fit " +
                                                      (g_set.personal_fit ? "class" : "random") + ")"
                                                : "") +
-                               (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") +
+                               (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") +
                                (g_set.gifts ? ", gifts" : "") + (g_set.mapchests ? ", map chests" : "");
     if (!g_set.on) {
         const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal && !g_set.gifts) ||

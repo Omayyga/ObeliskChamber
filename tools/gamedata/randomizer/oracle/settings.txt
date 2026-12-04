@@ -53,3 +53,6 @@
 7||off|off|off|off|off|off|off|off|off|random|off|off|off|off|on
 12345||off|on|off|off|off|on|off|off|off|random|off|off|off|on|on
 1||off|off|off|full|on|on|class|class|random|class|on|on|on|on|off
+2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
+7||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|on
+17353055651477478407||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on

@@ -19,7 +19,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5c): two settin
     line needs and for each boon in a type the line uses (needs, or is strong in) pointing to it (BOON_STATS: a sword gives Speed and
     one of Strength or Dexterity, drawn per character), minus NUDGE for each bane (owner, 2026-12-01: a Dragoon with magic boons had
     Mag 39; the boons stay its proficiencies, but its stats follow the lance); 1 at least; plus a
-    jitter (0 to CLASS_JITTER - 1). Each stat gets its share of the total by weight, the rest one step at a time by weight.
+    jitter (0 to CLASS_JITTER - 1). A magic line (Magic's weight above Strength's) adds MAGE_DEF_NUDGE to Defence (owner,
+    2026-12-04: its secondary defence). Each stat gets its share of the total by weight, the rest one step at a time by weight.
 The difficulty offsets (Person.bin blocks 1-3: vanilla nerfs a boss's attack stat, Cai's Str -8 in Prologue Ch. 2) follow the draw:
 with growths shuffled they move in the growths' order; else, when the attack stat (primary: Strength or Magic, by growth, or by base
 with growths off) changes, the Strength and Magic offsets swap. HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
@@ -79,6 +80,10 @@ BASES = Kind("bases", 1, 1, 15, 20, 22, 32)
 GROWTHS = Kind("growths", 5, 5, 70, 40, 30, 70)
 RANDOM_WEIGHT = 8                         # redistribute / random: each stat's weight 1 to this
 W_FLOOR, NUDGE = 10, 10                   # class: a stat's least weight; what a boon adds (a bane takes)
+# class: a magic line (Magic's weight above Strength's) adds this to Defence's weight (owner, 2026-12-04: mages "can't really survive
+# ANY physical hits"; over 5 seeds their Def went from base 3.9 / growth 22% to 6.2 / 34%, vanilla's mages 6.0 / 30%; physical units
+# keep theirs, their stronger attacks balance it)
+MAGE_DEF_NUDGE = 15
 CLASS_JITTER = 15                         # class: each weight gets 0 to this - 1 more, drawn per character and block
 HP_MID, HP_SHIFT = 15, 5                  # class: HP moves one step (1 base HP, 5% growth) per HP_SHIFT of the line's HP above HP_MID
 SWORD_PICK = (STR, DEX)
@@ -164,7 +169,10 @@ def profile(line, mods, boons, banes, sword, needed=(), used=None):
         for i in types:
             for s in BOON_STATS[i]:
                 nudge[sword if s is None else s] += sign * NUDGE
-    return Profile([max(1, W_FLOOR + cls[s] + nudge[s]) for s in range(STR, len(STATS))], cls[HP] + nudge[HP])
+    weights = [max(1, W_FLOOR + cls[s] + nudge[s]) for s in range(STR, len(STATS))]
+    if weights[MAG - STR] > weights[0]:
+        weights[DEF - STR] += MAGE_DEF_NUDGE
+    return Profile(weights, cls[HP] + nudge[HP])
 
 
 def allocate(rng, units, weights, floor, cap, share=False):

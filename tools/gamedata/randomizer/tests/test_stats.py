@@ -61,8 +61,13 @@ class TestStats(unittest.TestCase):
         p = rst.profile(["a", "b"], {"a": [20, 0, 30, 0, 0, 0, 0, 0, 0], "b": [10, -5, 10, 0, 0, 0, 0, 0, 0]}, [5], [0], rst.STR)
         w = dict(zip(rst.STAT_NAMES[1:], p.weights))
         f, n = rst.W_FLOOR, rst.NUDGE
-        self.assertEqual(w, {"Str": max(1, f - n), "Mag": f + 20 + n, "Dex": f, "Spd": max(1, f - n), "Lck": f, "Def": f, "Res": f + n, "Cha": f})
+        # a magic line: Defence gets MAGE_DEF_NUDGE (owner, 2026-12-04)
+        self.assertEqual(w, {"Str": max(1, f - n), "Mag": f + 20 + n, "Dex": f, "Spd": max(1, f - n), "Lck": f,
+                             "Def": f + rst.MAGE_DEF_NUDGE, "Res": f + n, "Cha": f})
         self.assertEqual(p.hp, 15)
+        # a physical line (an axe boon: Strength above Magic) and an even one: no nudge
+        self.assertEqual(rst.profile([], {}, [2], [], rst.STR).weights[rst.DEF - 1], f)
+        self.assertEqual(rst.profile([], {}, [], [], rst.STR).weights[rst.DEF - 1], f)
         self.assertEqual(rst.profile([], {}, [0], [], rst.DEX).weights[rst.DEX - 1], rst.W_FLOOR + rst.NUDGE)   # the sword's pick
         self.assertEqual(rst.profile([], {}, [2, 10], [], rst.STR).hp, 2 * rst.NUDGE)                           # axe, armour: HP
         # class HP: shifted by the lean, kept in vanilla's range

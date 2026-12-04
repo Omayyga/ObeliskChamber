@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops): the item pool, the dungeon chests (GameData/HubDispos/*.bin),
-the shops (Item.bin `店`) and the breakable boxes' drops (Dungeon.bin). The runtime: runtime/games/ObeliskChamber/randomizer/
+"""Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops, randomize_townitems): the item pool, the dungeon chests
+(GameData/HubDispos/*.bin), the shops (Item.bin `店`), the breakable boxes' drops (Dungeon.bin) and the towns' sparkling pickups (Hub.bin). The runtime: runtime/games/ObeliskChamber/randomizer/
 randomizer_items.cpp.
 
 The pool (owner, 2026-12-02), from Item.bin `アイテム` in file order: the weapons (種類 0-4, base forms only: no ＋N copy) and the
@@ -36,13 +36,18 @@ STRONG_PRICE or more) drawn on an unlimited row (stock 0) gets a stock of 1. Eve
 
 The breakable boxes (Dungeon.bin `各ダンジョン`, one record per dungeon but the test ones): of the four (アイテム, 出現数, 確率) sets, the
 first two are the boxes' (the last two the crystals': untouched). Every item but Null is drawn again from the materials (count and chance
-kept), and BOX_EXTRAS (1 or 2) items from the main pool (a weapon or another item, half and half; base forms) join both sets at
+kept; ItemPool.box_material: a material group first, ores, cooked food and gifts, ingredients, a third each, then one of it), and BOX_EXTRAS (1 or 2) items from the main pool (a weapon or another item, half and half; base forms) join both sets at
 BOX_EXTRA_CHANCE % each, count 1, taken from Null's chance (else from the likeliest item's). The sets are written anew at the end of the
 data (arrays can be shared). A generator per dungeon ("boxes|<dungeon>").
 A breakable (HubDispos `タイプ` BOX_TYPE) can hold FIXED contents in `タイプ引数` (item, count), which it drops instead: the item is
-drawn again from the materials (the count kept; "10P" and anything else that is not an item stay). These arrays are often shared between
+drawn again from the materials as the boxes draw (the count kept; "10P" and anything else that is not an item stay). These arrays are often shared between
 boxes, so each box gets a new one at the end of the data. A generator per box ("box|<file name>|<n>", n its place among the file's
 fixed boxes).
+
+The towns' pickups (Hub.bin `ランダム配置`: per town area a group of lists, each list's conditions, items, weights and how many lie out
+each chapter): every item is drawn again as anything at all (owner, 2026-12-04; gifts.py draw_anything: a weapon, another item or a
+material, a third each; weapons base forms); conditions, weights and counts stay. Lists can share an array, so each gets a new one at the
+end of the data. A generator per list ("town|<group>|<n>", n its place in the group).
 """
 import types
 import gamedata_bin
@@ -78,6 +83,8 @@ ANY_SHOPS = ("帝都ダグシオン_アンナの店",)
 TRADE_SHOP = "ヴァンダル商会"
 PART_MARK, CHAPTER_MARK, FROM_MARK = "部", "章", "以降"
 UNPRICED = 100
+T_TOWN, F_TOWN_TAG, F_TOWN_ITEMS = "ランダム配置", "抽選タグ名", "配置アイテム"
+TOWN_SALT = 0x544F574E53                  # "TOWNS"
 WEAPON_PRICE = ((9, 15000), (7, 10000), (5, 6000), (3, 4000), (0, 2000))   # (rank from, base price): A, B, C, D, E
 MIGHT_PRICE = 500
 PRICE_CAP = 30000
@@ -135,12 +142,20 @@ class ItemPool:
                 self.materials.append(key)
             elif kind in OTHER_KINDS and not (kind == 14 and use in NOT_POOL_USES):
                 self.others.append(key)
+        self.material_groups = [[k for k in self.materials if self.use[k] == u] for u in MATERIAL_USES]
+        self.material_groups = [g for g in self.material_groups if g]
         # each pool weapon's forged copies (its key + ＋ + one full-width digit)
         self.copies = {k: {} for k in self.weapons}
         for key in forged:
             base, _, level = key.rpartition(UPGRADE_MARK)
             if base in self.copies and len(level) == 1 and "０" <= level <= "９":
                 self.copies[base][ord(level) - ord("０")] = key
+
+    def box_material(self, rng):
+        """A box's material: one of the material groups first (ores, cooked food and gifts, ingredients: a third each; owner,
+        2026-12-02: uniform draws were mostly gifts), then one of it."""
+        group = self.material_groups[rng.next() % len(self.material_groups)]
+        return group[rng.next() % len(group)]
 
     def draw(self, rng):
         """One item: a weapon or another item, half and half, then one of them."""
@@ -378,7 +393,7 @@ def apply_boxes(data, seed, pool):
             items = list(items)
             for i, it in enumerate(items):
                 if it != NO_DROP:
-                    items[i] = pool.materials[rng.next() % len(pool.materials)]
+                    items[i] = pool.box_material(rng)
                     mats.append(items[i])
             new_sets.append([items, list(cnts), list(chs)])
         extras = [pool.draw(rng) for _ in range(BOX_EXTRAS[rng.next() % len(BOX_EXTRAS)])]
@@ -448,7 +463,7 @@ def apply_fixed_boxes(data, seed, pool, name):
         n += 1
         if pool.is_key(args[0]):
             continue
-        boxes.append((r, [pool.materials[rng.next() % len(pool.materials)]] + args[1:]))
+        boxes.append((r, [pool.box_material(rng)] + args[1:]))
     if not boxes:
         return bytes(data), []
     e = gamedata_edit.Editor(bytes(data))
@@ -466,3 +481,41 @@ def apply_fixed_boxes(data, seed, pool, name):
 def fixed_boxes_line(rel, boxes, out):
     return "randomizer: %s: %d fixed boxes drawn again (%s) (fnv1a64 %016x)" % (
         rel, len(boxes), ", ".join("%s x%s" % x for x in boxes), fnv1a64(out))
+
+
+# ---- the towns' pickups --------------------------------------------------------------------------------------------------------------
+def town_rng(seed, group, n):
+    return SplitMix64(seed ^ TOWN_SALT ^ fnv1a64(("town|%s|%d" % (group, n)).encode()))
+
+
+def apply_town_items(data, seed, pool):
+    """Hub.bin with every town pickup list's items drawn again (anything at all). Returns (bytes, [(group, tag, [new items])])."""
+    from .gifts import draw_anything
+    from .spells import _array, write_arrays
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = next((x for x in b.tables() if x.name == T_TOWN), None)
+    if t is None or t.depth != 2:
+        return bytes(data), []
+    ft, fi = t.field(F_TOWN_TAG).off, t.field(F_TOWN_ITEMS).off
+    arrays, lists = [], []
+    for group, recs in t.groups:
+        for n, r in enumerate(recs):
+            old = _array(b, r + fi)
+            if not old or None in old:
+                continue
+            rng = town_rng(seed, group, n)
+            new = [draw_anything(rng, pool) for _ in old]
+            arrays.append((r + fi, new))
+            lists.append((group, b.string(r + ft), new))
+    if not arrays:
+        return bytes(data), []
+    e = gamedata_edit.Editor(bytes(data))
+    write_arrays(e, b.data_size, arrays)
+    return e.build(), lists
+
+
+def town_lines(lists, out):
+    lines = ["randomizer: towns: %s %s: %s" % (group, tag, ", ".join(items)) for group, tag, items in lists]
+    lines.append("randomizer: Hub.bin: town pickups: %d lists, %d items drawn again (fnv1a64 %016x)" % (
+        len(lists), sum(len(x) for _, _, x in lists), fnv1a64(out)))
+    return lines

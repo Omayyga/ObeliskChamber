@@ -171,7 +171,7 @@ def stats_main(a, person_data, look):
 
 
 def items_main(a):
-    """--chests / --shops / --boxdrops: print the item pool, then each part's lines (as the runtime logs them)."""
+    """--chests / --shops / --boxdrops / --townitems: print the item pool, then each part's lines (as the runtime logs them)."""
     from . import items as ri
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         pool = ri.ItemPool(fh.read())
@@ -194,6 +194,13 @@ def items_main(a):
         print("\n".join(ri.box_lines(dungeons, out)))
         if a.o_dungeon:
             with open(a.o_dungeon, "wb") as fh:
+                fh.write(out)
+    if a.townitems:
+        with open(os.path.join(a.romfs, "GameData", "Hub.bin"), "rb") as fh:
+            out, lists = ri.apply_town_items(fh.read(), a.seed, pool)
+        print("\n".join(ri.town_lines(lists, out)))
+        if a.o_hub:
+            with open(a.o_hub, "wb") as fh:
                 fh.write(out)
 
 
@@ -234,7 +241,7 @@ def gifts_main(a, person_data):
             return fh.read()
     item = read("Item.bin")
     g = rg.Gifts(ri.ItemPool(item), rc.Weapons(item), rc.Jobs(read("Job.bin")), person_data, item)
-    if not (a.chests or a.shops or a.boxdrops):
+    if not (a.chests or a.shops or a.boxdrops or a.townitems):
         print(ri.pool_line(g.pool))     # the runtime reads the pool once, for every part that uses it
     for path, entries in rg.script_paths(a.mapchests, a.gifts):
         src = os.path.join(a.romfs, path + rg.SCRIPT_ZST)
@@ -303,6 +310,8 @@ def main(argv=None):
     ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
     ap.add_argument("--boxdrops", action="store_true", help="as [fefw] randomize_boxdrops = on")
     ap.add_argument("--o-dungeon", help="with --boxdrops: write the edited Dungeon.bin here")
+    ap.add_argument("--townitems", action="store_true", help="as [fefw] randomize_townitems = on")
+    ap.add_argument("--o-hub", help="with --townitems: write the edited Hub.bin here")
     ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
     ap.add_argument("--o-scripts", help="with --gifts or --mapchests: write each edited script here, as <bmap|hub>/<name>.bin, "
@@ -326,7 +335,7 @@ def main(argv=None):
             edited = stats_main(a, edited, None)
         if a.personal != "off":
             edited = personal_main(a, edited, None)
-        if a.chests or a.shops or a.boxdrops:
+        if a.chests or a.shops or a.boxdrops or a.townitems:
             items_main(a)
         if a.gifts or a.mapchests:
             gifts_main(a, edited)
@@ -361,7 +370,7 @@ def main(argv=None):
         edited = stats_main(a, edited, look)
     if a.personal != "off":
         edited = personal_main(a, edited, look)
-    if a.chests or a.shops or a.boxdrops:
+    if a.chests or a.shops or a.boxdrops or a.townitems:
         items_main(a)
     if a.gifts or a.mapchests:
         gifts_main(a, edited)
