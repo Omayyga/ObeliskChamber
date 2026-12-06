@@ -288,6 +288,7 @@ class TestClassesInGame(unittest.TestCase):
                 if w is not None and w.signature():
                     self.assertIn(k, items1, key)      # a signature weapon stays
             weapons = [self.weapons.by_key[k] for k in items1 if rc.is_weapon(k, self.weapons, self.jobs)]
+            self.assertFalse(any(w.variant() and w.key not in items0 for w in weapons), key)   # starting items: no story variant
             nj = self.jobs.by_key[new]
             # every unit can attack: a weapon type its class can use with a rank, or (magic-only classes) a forced attack spell
             best = rc.best_weapon_kind(nj)
@@ -333,6 +334,10 @@ class TestClassesInGame(unittest.TestCase):
                     k0, k1 = x.get(c), xn.get(c)
                     if rc.is_weapon(k0, self.weapons, self.jobs) and x.get(d):
                         self.assertEqual(xn.get(d), 1)  # a dropped weapon's slot still drops
+                    if k1 != k0 and k1 in self.weapons.by_key and self.weapons.by_key[k1].variant():
+                        # a story variant: an enemy's, and one that drops nothing
+                        self.assertNotEqual(x.get("軍"), rc.PLAYER_ARMY, (name, pid))
+                        self.assertFalse(any(xn.get(dd) for dd in rc.F_DROP), (name, pid))
                     if rc.is_weapon(k1, self.weapons, self.jobs):
                         w = self.weapons.by_key[k1]
                         if k1 != k0 and not w.signature() and k1 not in self.jobs.own_weapons:
@@ -353,6 +358,28 @@ class TestClassesInGame(unittest.TestCase):
 
     def test_vanilla(self):
         self.check(777, False, False)
+
+    def test_story_variant_enemies_only(self):
+        # Ugo's Bow with range 20 (owner, 2026-12-06): enemies that drop nothing still draw it; check() tests nobody else does
+        hits = 0
+        root = os.path.join(ROMFS, "GameData", "Dispos")
+        maps = {}
+        for name in sorted(os.listdir(root)):
+            with open(os.path.join(root, name), "rb") as fh:
+                maps[name] = fh.read()
+        for seed in range(6):
+            _, _, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons)
+            for name, data in maps.items():
+                new, _ = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons, name)
+                if new == data:
+                    continue
+                b, bn = gb.GameDataBin(data), gb.GameDataBin(new)
+                t, tn = b.table("配置"), bn.table("配置")
+                for r, rn in zip(t.records(), tn.records()):
+                    x, xn = b.record(t, r), bn.record(tn, rn)
+                    hits += sum(1 for c in rc.F_CARRY if xn.get(c) != x.get(c) and xn.get(c) in self.weapons.by_key
+                                and self.weapons.by_key[xn[c]].variant())
+        self.assertGreater(hits, 0)
 
     def test_flame_lords_plain(self):
         # Prologue Ch. 2 (owner, 2026-12-06): the Flame Lords keep their own weapon and draw a plain one beside it, never a forged copy

@@ -49,6 +49,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
+  - a story variant (VARIANT_MARK: Ugo's Bow with range 20) goes to enemies only (owner, 2026-12-06): never a starting item (Person.bin),
+    a player-side placement's weapon or the weapon of an enemy that drops one, and an added drop is never on it.
   - the named bosses outside the pool (owner, 2026-12-05; docs/randomizer/BOSSES.md): their generic-looking characters with an
     identifier (BOSS_IDENTS) and the one-off boss records with none (BOSS_RECORDS, a draw each, by PID) are drawn and reclassed the
     same way, so each record keeps its tier and a boss met again later follows its line; their starting and map weapons too. Not
@@ -103,7 +105,8 @@ PLAIN_STAGE = 1                           # STAGE_ODDS[1]: plain weapons only
 PLAIN_WEAPON_RECORDS = ["PID_SC00_05_カイ", "PID_SC00_05_ディートリヒ", "PID_SC00_05_セオドラ", "PID_SC00_05_レダ"]
 UPGRADE_MARK = "＋"
 # A story variant of a weapon (its key has this mark: IID_ウゴウの弓（SC11_09強）, Ugo's Bow with range 2-20): enemies may draw it, the
-# player never gets it (owner, 2026-12-06): pick_weapon(player=True), the story gifts, leaves it out
+# player never gets it (owner, 2026-12-06): pick_weapon(player=True) leaves it out for the story gifts, every starting item (recruits
+# and player-side story units carry theirs), the player's side on the maps and an enemy that drops a weapon; a drop is never added on it
 VARIANT_MARK = "（"
 STAGE_CHAPTER = 8                         # Part 1 from this chapter on is stage 2 (owner)
 # Each story map's stage (story_stages() derives it from GameData/Timeline_*.bin; the side stories, SCXX, run in Part 1 Ch. 9-11)
@@ -521,9 +524,10 @@ def upgrade(rng, w, stage):
     return copies[max(below)] if below else w.key
 
 
-def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage):
-    """A weapon a unit of class `job` with `ranks` can wield (pick_weapon()), upgraded by the story stage (upgrade()), or None."""
-    w = pick_weapon(rng, weapons, jobs, job, ranks, boons)
+def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player=False):
+    """A weapon a unit of class `job` with `ranks` can wield (pick_weapon(); `player`: no story variant), upgraded by the story stage
+    (upgrade()), or None."""
+    w = pick_weapon(rng, weapons, jobs, job, ranks, boons, player)
     return None if w is None else upgrade(rng, w, stage)
 
 
@@ -578,12 +582,12 @@ def is_weapon(k, weapons, jobs):
     return w is not None and (w.kind < WEAPON_KINDS or k in jobs.own_weapons)
 
 
-def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage):
+def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage, player=False):
     """A unit's items with its weapons drawn again (see the module's rules), in place: a special weapon stays, any other becomes
     the class's own weapon (in order) or a random one it can wield. A weapon is added (the class's own, else a random one) when a
     special weapon stayed and nothing was drawn beside it, or (ensure) when the unit has no weapon it can wield. fixed: a map's
     five slots (None for an empty one; the weapon goes into the first empty slot, or nowhere); else a Person.bin list (appended).
-    Returns (new items, how many weapons drawn or added)."""
+    player: the weapons may end up with the player (no story variant). Returns (new items, how many weapons drawn or added)."""
     j = jobs.by_key[job]
     out = list(items)
     changed = 0
@@ -597,7 +601,7 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage
             usable = usable or w.usable(j, ranks)
             kept = True
             continue
-        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage)
+        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player)
         if n is None:
             continue
         out[i] = n
@@ -605,7 +609,7 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage
         usable = True
     if not (kept and not changed) and not (ensure and not usable):
         return out, changed
-    add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage)
+    add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player)
     if add is None:
         return out, changed
     if not fixed:
@@ -709,7 +713,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
             if (items or is_base) and None not in items:
                 rng = rng_for(seed, "items|" + b.key(rec))
                 stage = weapon_stage(b.key(rec), record_stage(b.key(rec), ident, is_base))
-                new_list, n = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False, stage)
+                new_list, n = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False, stage, player=True)
                 if new_list != items:
                     arrays.append((rec + f[F_ITEMS], new_list))
                     n_weapons += n
@@ -830,15 +834,16 @@ def apply_dispos(data, seed, records, jobs, weapons, name):
         slots = [i for i, k in enumerate(items) if is_weapon(k, weapons, jobs)]
         # the key names the weapons only: the spells' edit of the same map (first) changes the spell items
         rng = rng_for(seed, "carry|%s|%s" % (pid, "|".join("%d:%s" % (i, items[i]) for i in slots)))
-        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, weapon_stage(pid, map_stage(name)))
+        had = any(drops[i] for i in slots)
+        player = army == PLAYER_ARMY or had          # its weapons may end up with the player
+        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, weapon_stage(pid, map_stage(name)), player)
         for o, old, now in zip(f_items, items, new):
             if now != old:
                 e.set_ptr(rec + o, now)
         n_weapons += n
         if army != PLAYER_ARMY:
-            had = any(drops[i] for i in slots)
             now_slots = [i for i, k in enumerate(new) if is_weapon(k, weapons, jobs)]
-            if not had and now_slots and rng.next() % DROP_ODDS == 0:
+            if not had and now_slots and rng.next() % DROP_ODDS == 0 and not weapons.by_key[new[now_slots[0]]].variant():
                 e.u32(rec + f_drops[now_slots[0]], 1)
                 n_drops += 1
         mount = b.string(rec + f_mount)

@@ -134,7 +134,8 @@ const char* const kPlainWeaponRecords[] = {
 };
 constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
 // A story variant of a weapon (its key has this mark: IID_ウゴウの弓（SC11_09強）, Ugo's Bow with range 2-20): enemies may draw it, the
-// player never gets it (owner, 2026-12-06): pick_weapon(player), the story gifts, leaves it out
+// player never gets it (owner, 2026-12-06): pick_weapon(player) leaves it out for the story gifts, every starting item (recruits and
+// player-side story units carry theirs), the player's side on the maps and an enemy that drops a weapon; a drop is never added on it
 constexpr const char* kVariantMark = "\xef\xbc\x88";   // （
 // Each story map's stage and each recruit's join stage (randomizer/classes.py MAP_STAGES, RECRUIT_STAGES; generated from them)
 const std::pair<const char*, uint8_t> kMapStages[] = {
@@ -630,9 +631,10 @@ const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_
     return &g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]];
 }
 
-// a weapon a unit of class `job` with `ranks` can wield (pick_weapon), upgraded by the story stage, or ""
-std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons, uint8_t stage) {
-    const ClassWeapon* w = pick_weapon(s, job, ranks, boons);
+// a weapon a unit of class `job` with `ranks` can wield (pick_weapon; `player`: no story variant), upgraded by the story stage, or ""
+std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons, uint8_t stage,
+                        bool player) {
+    const ClassWeapon* w = pick_weapon(s, job, ranks, boons, player);
     return w ? upgrade(s, *w, stage) : std::string();
 }
 
@@ -715,10 +717,10 @@ std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8
 }
 
 // randomizer/classes.py new_items(): a special weapon stays, any other becomes the class's own or a random one; one is added when a special
-// weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. Returns how many
-// weapons were drawn or added.
+// weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. player: the
+// weapons may end up with the player (no story variant). Returns how many weapons were drawn or added.
 size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                 bool ensure, bool fixed, uint8_t stage) {
+                 bool ensure, bool fixed, uint8_t stage, bool player) {
     const ClassJob& j = *g_jobs.get(job);
     const std::vector<std::string> items = out;
     size_t changed = 0;
@@ -734,14 +736,14 @@ size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& 
         }
         std::string n;
         if (!own.empty()) n = own.front(), own.erase(own.begin());
-        else n = draw_weapon(s, job, ranks, boons, stage);
+        else n = draw_weapon(s, job, ranks, boons, stage, player);
         if (n.empty()) continue;
         out[i] = n;
         ++changed;
         usable = true;
     }
     if (!(kept && !changed) && !(ensure && !usable)) return changed;
-    const std::string add = !j.own.empty() ? j.own.front() : draw_weapon(s, job, ranks, boons, stage);
+    const std::string add = !j.own.empty() ? j.own.front() : draw_weapon(s, job, ranks, boons, stage, player);
     if (add.empty()) return changed;
     if (!fixed) {
         out.push_back(add);
@@ -955,7 +957,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                 uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(std::string("items|") + (pid ? pid : ""));
                 std::vector<std::string> now_items = items;
                 const size_t n = new_items(s, now_items, now, cr.ranks, dr.boons, is_base, false,
-                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)));
+                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)), true);
                 if (now_items != items) {
                     arrays.push_back({rec + f_items, now_items});
                     n_weapons += n;
@@ -1056,16 +1058,17 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         for (size_t k = 0; k < slots.size(); ++k) key += (k ? "|" : "") + std::to_string(slots[k]) + ":" + items[slots[k]];
         uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(key);
         std::vector<std::string> now = items;
-        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, weapon_stage(pid, stage));
+        bool had = false;
+        for (size_t i : slots) had = had || b.u32(rec + f_drops[i]) != 0;
+        const bool player = army == kPlayerArmy || had;   // its weapons may end up with the player
+        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, weapon_stage(pid, stage), player);
         for (size_t k = 0; k < 5; ++k)
             if (now[k] != items[k]) e.set_ptr(rec + f_items[k], now[k]);
         if (army != kPlayerArmy) {
-            bool had = false;
-            for (size_t i : slots) had = had || b.u32(rec + f_drops[i]) != 0;
             size_t first = 5;
             for (size_t i = 0; i < 5 && first == 5; ++i)
                 if (is_class_weapon(now[i])) first = i;
-            if (!had && first < 5 && splitmix64(s) % kDropOdds == 0) {
+            if (!had && first < 5 && splitmix64(s) % kDropOdds == 0 && !g_weapons.get(now[first])->variant()) {
                 e.set_u32(rec + f_drops[first], 1);
                 ++counts[1];
             }
