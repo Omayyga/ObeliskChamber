@@ -676,7 +676,7 @@ void edit_dispos(const NxModFile* file, void*) {
         size_t n[4] = {0, 0, 0, 0};
         out = apply_dispos_classes(out, g_set.seed, n, rel.substr(rel.rfind('/') + 1));
         if (n[0] || n[1] || n[2] || n[3]) {
-            const std::string moved = n[3] ? ", " + std::to_string(n[3]) + " slots moved for a 2x2 class" : "";
+            const std::string moved = n[3] ? ", " + std::to_string(n[3]) + " slots changed for a 2x2 class" : "";
             NXLOG_I(kTag, "randomizer: %s: classes: %zu boss weapons drawn, %zu drops added, %zu mounts removed%s (fnv1a64 %016" PRIx64 ")",
                     rel.c_str(), n[0], n[1], n[2], moved.c_str(), fnv1a64(out));
             changed = true;

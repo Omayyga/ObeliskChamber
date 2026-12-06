@@ -382,9 +382,11 @@ class TestClassesInGame(unittest.TestCase):
         self.assertGreater(hits, 0)
 
     def test_room_for_2x2(self):
-        # the Prologue's fixed deploy slots (owner, 2026-12-06): a slot moves only when a character placed there has a 2x2 class
+        # the Prologue's fixed deploy slots (owner, 2026-12-06): a slot whose unit will have a 2x2 class becomes a 2x2 slot (サイズ 2), and
+        # moves where that unit would have no room; nothing changes otherwise
         self.assertEqual(self.jobs.by_key[rc.ELEPHANT].size, rc.LARGE)
         self.assertTrue(all(j.size < rc.LARGE for j in self.jobs.list if self.jobs.drawable(j.key) and j.key != rc.ELEPHANT))
+        self.assertTrue(all(m in rc.ROOM_MAPS for m, *_ in rc.ROOM_MOVES))
 
         def slots(name, recs):
             with open(os.path.join(ROMFS, "GameData", "Dispos", name + ".bin"), "rb") as fh:
@@ -392,30 +394,30 @@ class TestClassesInGame(unittest.TestCase):
             new, counts = rc.apply_dispos(data, 1, recs, self.jobs, self.weapons, name + ".bin")
             b = gb.GameDataBin(new)
             t = b.table("配置")
-            return [(x.get("個人"), x.get("配置X"), x.get("配置Z")) for x in (b.record(t, r) for r in t.records())
-                    if x.get("軍", 0) == rc.PLAYER_ARMY], counts[3]
+            return sorted(((x.get("個人") or "", x.get("配置X"), x.get("配置Z"), x.get("サイズ")) for x in (b.record(t, r) for r in t.records())
+                           if x.get("軍", 0) == rc.PLAYER_ARMY)), counts[3]
 
         def record(job):
             r = rc.Record()
             r.ident, r.job, r.ranks, r.boons, r.base = "x", job, [0] * len(rc.PERSON_RANKS), [], True
             return r
         small, large = record("JID_兵士"), record(rc.ELEPHANT)
-        for who in ("PID_トロイア", "PID_コウカ"):
-            got, moved = slots("SC00_05", {who: large})
-            self.assertEqual((sorted(got, key=str), moved), (sorted([("PID_イシュマール", 12, 29), (None, 10, 29), (None, 14, 29)], key=str), 1))
-        got, moved = slots("SC00_05", {"PID_トロイア": small, "PID_コウカ": small, "PID_イシュマール": large})
-        self.assertEqual(moved, 0)
-        self.assertIn((None, 11, 29), got)
-        got, moved = slots("SC00_04", {"PID_イシュマール": large})
-        self.assertEqual((sorted(got), moved), ([("PID_イシュマール", 15, 20), ("PID_コウカ", 15, 22)], 1))
-        got, moved = slots("SC00_04", {"PID_イシュマール": small, "PID_コウカ": large})
-        self.assertEqual((sorted(got), moved), ([("PID_イシュマール", 15, 20), ("PID_コウカ", 15, 21)], 0))
-        # after a move, every slot has room for a 2x2 unit beside the others (its slot and the tiles at +x and +z)
-        for name, recs in (("SC00_05", {"PID_トロイア": large}), ("SC00_04", {"PID_イシュマール": large})):
+        esh, kou, tro = "PID_イシュマール", "PID_コウカ", "PID_トロイア"
+        for who in (tro, kou):    # either of the open slots' units: both open slots 2x2, the one beside Eshmel moved
+            self.assertEqual(slots("SC00_05", {who: large, esh: small}), ([("", 10, 29, 2), ("", 14, 29, 2), (esh, 12, 29, 0)], 2))
+        self.assertEqual(slots("SC00_05", {tro: small, kou: small, esh: large}), ([("", 11, 29, 0), ("", 14, 29, 0), (esh, 12, 29, 2)], 1))
+        self.assertEqual(slots("SC00_05", {tro: small, kou: small, esh: small}), ([("", 11, 29, 0), ("", 14, 29, 0), (esh, 12, 29, 0)], 0))
+        self.assertEqual(slots("SC00_04", {esh: large, kou: small}), ([(esh, 15, 20, 2), (kou, 15, 22, 0)], 2))
+        self.assertEqual(slots("SC00_04", {esh: small, kou: large}), ([(esh, 15, 20, 0), (kou, 15, 21, 2)], 1))
+        self.assertEqual(slots("SC00_04", {esh: large, kou: large}), ([(esh, 15, 20, 2), (kou, 15, 22, 2)], 2))
+        # every 2x2 slot has room beside the others: its tile and those at +x and +z hold no other unit's tile (a 2x2's own four)
+        for name, recs in (("SC00_05", {tro: large, kou: large, esh: large}), ("SC00_04", {esh: large, kou: large})):
             got, _ = slots(name, recs)
-            for i, (_, x, z) in enumerate(got):
-                cover = {(x + dx, z + dz) for dx in (0, 1) for dz in (0, 1)}
-                self.assertFalse(cover & {(ox, oz) for j, (_, ox, oz) in enumerate(got) if j != i}, (name, x, z))
+            cover = [{(x + dx, z + dz) for dx in range(size or 1) for dz in range(size or 1)} for _, x, z, size in got]
+            for i, c in enumerate(cover):
+                for j, o in enumerate(cover):
+                    if i != j:
+                        self.assertFalse(c & o, (name, got[i], got[j]))
 
     def test_flame_lords_plain(self):
         # Prologue Ch. 2 (owner, 2026-12-06): the Flame Lords keep their own weapon and draw a plain one beside it, never a forged copy

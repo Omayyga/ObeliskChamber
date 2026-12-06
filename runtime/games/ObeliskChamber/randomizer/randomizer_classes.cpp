@@ -96,6 +96,7 @@ constexpr const char* kFieldOwnWeapons = "\xe5\xb0\x82\xe7\x94\xa8\xe8\xa3\x85\x
 constexpr const char* kFieldSize = "\xe5\x8d\xa0\xe6\x9c\x89\xe3\x82\xb5\xe3\x82\xa4\xe3\x82\xba";   // 占有サイズ (2: a 2x2 class)
 constexpr const char* kFieldPlaceX = "\xe9\x85\x8d\xe7\xbd\xae" "X";   // 配置X
 constexpr const char* kFieldPlaceZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";   // 配置Z
+constexpr const char* kFieldPlaceSize = "\xe3\x82\xb5\xe3\x82\xa4\xe3\x82\xba";   // サイズ (a map placement's: 2 for a 2x2 slot)
 constexpr const char* kFieldBans = "CC\xe7\xa6\x81\xe6\xad\xa2\xe3\x82\xad\xe3\x83\xa3\xe3\x83\xa9";   // CC禁止キャラ
 constexpr const char* kFieldItemKind = "\xe7\xa8\xae\xe9\xa1\x9e";   // 種類
 constexpr const char* kFieldUse = "\xe7\x94\xa8\xe9\x80\x94";   // 用途
@@ -166,10 +167,21 @@ const std::pair<const char*, uint8_t> kRecruitStages[] = {
     {"Ism", 5},
 };
 constexpr uint8_t kPlayerArmy = 0;
-constexpr uint8_t kLarge = 2;   // Job.bin 占有サイズ of a 2x2 class
-// The Prologue's fixed deploy slots (no preparation screen) where a 2x2 class has no room (randomizer/classes.py ROOM_MOVES): a 2x2
-// unit takes its slot and the tiles at +x and +z. The placement (its PID, or "" for an open slot) moves from `at` to `to` only when one
-// of the records `needs` has a 2x2 class (owner, 2026-12-06: Troy as an Elephant Rider did not spawn in Ch. 2).
+constexpr uint8_t kLarge = 2;   // Job.bin 占有サイズ of a 2x2 class; a map placement's サイズ for a 2x2 slot
+// The Prologue's fixed deploy maps (no preparation screen; randomizer/classes.py ROOM_MAPS) and the records that fill their open player
+// slots: a player placement there whose unit will have a 2x2 class (its own record's, or for an open slot one of those) gets サイズ
+// kLarge, as the game spawns a 2x2 unit only in a 2x2 slot (owner's test 2026-12-06: moved but unmarked, Troy still did not spawn).
+struct RoomMap {
+    const char* map;
+    const char* fill[2];
+};
+const RoomMap kRoomMaps[] = {
+    {"SC00_04", {nullptr, nullptr}},
+    {"SC00_05", {"PID_\xe3\x83\x88\xe3\x83\xad\xe3\x82\xa4\xe3\x82\xa2",               // PID_トロイア
+                 "PID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\xab"}},                            // PID_コウカ
+};
+// Where such a unit would have no room (randomizer/classes.py ROOM_MOVES): a 2x2 unit takes its slot and the tiles at +x and +z. The
+// placement (its PID, or "" for an open slot) moves from `at` to `to` only when one of the records `needs` has a 2x2 class.
 struct RoomMove {
     const char* map;
     const char* pid;
@@ -1055,10 +1067,10 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
     counts[0] = counts[1] = counts[2] = counts[3] = 0;
     Bin b;
     GroupTable t;
-    uint32_t f_person = 0, f_army = 0, f_mount = 0, f_x = 0, f_z = 0, f_items[5] = {}, f_drops[5] = {};
+    uint32_t f_person = 0, f_army = 0, f_mount = 0, f_x = 0, f_z = 0, f_size = 0, f_items[5] = {}, f_drops[5] = {};
     if (!b.open(d.data(), d.size()) || !find_any_table(b, kTablePlace, &t) || !find_field(b, t, kTablePerson, 16, &f_person) ||
         !find_field(b, t, kFieldArmy, 1, &f_army) || !find_field(b, t, kFieldMount, 16, &f_mount) ||
-        !find_field(b, t, kFieldPlaceX, 1, &f_x) || !find_field(b, t, kFieldPlaceZ, 1, &f_z))
+        !find_field(b, t, kFieldPlaceX, 1, &f_x) || !find_field(b, t, kFieldPlaceZ, 1, &f_z) || !find_field(b, t, kFieldPlaceSize, 1, &f_size))
         return d;
     for (size_t k = 0; k < 5; ++k)
         if (!find_field(b, t, kFieldCarry[k], 16, &f_items[k]) || !find_field(b, t, kFieldDrop[k], 4, &f_drops[k])) return d;
@@ -1106,22 +1118,36 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         }
     }
     const std::string here = ends_with_str(name, ".bin") ? name.substr(0, name.size() - 4) : name;
-    for (const RoomMove& m : kRoomMoves) {
-        bool large = false;
-        for (const char* p : m.needs) {
-            const auto ri = p ? g_class_records.find(p) : g_class_records.end();
-            const ClassJob* j = ri == g_class_records.end() ? nullptr : g_jobs.get(ri->second.job);
-            large = large || (j && j->size >= kLarge);
+    auto large = [](const char* pid) {
+        const auto ri = pid ? g_class_records.find(pid) : g_class_records.end();
+        const ClassJob* j = ri == g_class_records.end() ? nullptr : g_jobs.get(ri->second.job);
+        return j && j->size >= kLarge;
+    };
+    const RoomMap* room = nullptr;
+    for (const RoomMap& r : kRoomMaps)
+        if (here == r.map) room = &r;
+    std::set<uint64_t> changed;   // the placements changed for a 2x2 class
+    if (room) {
+        for (const RoomMove& m : kRoomMoves) {
+            if (here != m.map || !std::any_of(std::begin(m.needs), std::end(m.needs), large)) continue;
+            for (const uint64_t rec : t.records()) {
+                const char* pid = b.string(rec + f_person);
+                if (std::string(pid ? pid : "") != m.pid || b.u8(rec + f_army) != kPlayerArmy) continue;
+                if (b.u8(rec + f_x) != m.at_x || b.u8(rec + f_z) != m.at_z) continue;
+                e.data()[rec + f_x] = static_cast<uint8_t>(m.to_x), e.data()[rec + f_z] = static_cast<uint8_t>(m.to_z);
+                changed.insert(rec);
+            }
         }
-        if (here != m.map || !large) continue;
         for (const uint64_t rec : t.records()) {
+            if (b.u8(rec + f_army) != kPlayerArmy || b.u8(rec + f_size) == kLarge) continue;
             const char* pid = b.string(rec + f_person);
-            if (std::string(pid ? pid : "") != m.pid || b.u8(rec + f_army) != kPlayerArmy) continue;
-            if (b.u8(rec + f_x) != m.at_x || b.u8(rec + f_z) != m.at_z) continue;
-            e.data()[rec + f_x] = static_cast<uint8_t>(m.to_x), e.data()[rec + f_z] = static_cast<uint8_t>(m.to_z);
-            ++counts[3];
+            if (pid ? large(pid) : std::any_of(std::begin(room->fill), std::end(room->fill), large)) {
+                e.data()[rec + f_size] = kLarge;
+                changed.insert(rec);
+            }
         }
     }
+    counts[3] = changed.size();
     return counts[0] || counts[1] || counts[2] || counts[3] ? e.build() : d;
 }
 }  // namespace nxrt::games::ObeliskChamber::randomizer
