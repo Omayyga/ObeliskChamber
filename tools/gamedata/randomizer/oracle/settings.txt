@@ -60,3 +60,5 @@
 4242|Han=Ksm|on|on|off|off|off|on|redistribute|class
 99||off|off|off|off|off|on|class|class
 5150||off|off|off|off|off|off|class|random
+65||off|off|off|off|off|on
+16802579915346099121||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on

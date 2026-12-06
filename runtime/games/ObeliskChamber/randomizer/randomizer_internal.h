@@ -476,7 +476,7 @@ void read_class_weapons(const uint8_t* d, size_t n);   // edit_item hands it Ite
 std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
 extern bool g_class_records_known;
 // name: the map's file name (SC11_05.bin), for its story stage
-std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3], const std::string& name);
+std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[4], const std::string& name);
 std::vector<std::string> class_idents(bool kasumi);   // the pool, Eshmel, Kumos's slot while the second Eshmel is in
 std::vector<std::string> boss_idents();               // the named bosses outside the pool with an identifier (classes.py BOSS_IDENTS)
 bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,

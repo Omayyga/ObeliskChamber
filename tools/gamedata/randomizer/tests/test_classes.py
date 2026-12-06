@@ -381,6 +381,42 @@ class TestClassesInGame(unittest.TestCase):
                                 and self.weapons.by_key[xn[c]].variant())
         self.assertGreater(hits, 0)
 
+    def test_room_for_2x2(self):
+        # the Prologue's fixed deploy slots (owner, 2026-12-06): a slot moves only when a character placed there has a 2x2 class
+        self.assertEqual(self.jobs.by_key[rc.ELEPHANT].size, rc.LARGE)
+        self.assertTrue(all(j.size < rc.LARGE for j in self.jobs.list if self.jobs.drawable(j.key) and j.key != rc.ELEPHANT))
+
+        def slots(name, recs):
+            with open(os.path.join(ROMFS, "GameData", "Dispos", name + ".bin"), "rb") as fh:
+                data = fh.read()
+            new, counts = rc.apply_dispos(data, 1, recs, self.jobs, self.weapons, name + ".bin")
+            b = gb.GameDataBin(new)
+            t = b.table("配置")
+            return [(x.get("個人"), x.get("配置X"), x.get("配置Z")) for x in (b.record(t, r) for r in t.records())
+                    if x.get("軍", 0) == rc.PLAYER_ARMY], counts[3]
+
+        def record(job):
+            r = rc.Record()
+            r.ident, r.job, r.ranks, r.boons, r.base = "x", job, [0] * len(rc.PERSON_RANKS), [], True
+            return r
+        small, large = record("JID_兵士"), record(rc.ELEPHANT)
+        for who in ("PID_トロイア", "PID_コウカ"):
+            got, moved = slots("SC00_05", {who: large})
+            self.assertEqual((sorted(got, key=str), moved), (sorted([("PID_イシュマール", 12, 29), (None, 10, 29), (None, 14, 29)], key=str), 1))
+        got, moved = slots("SC00_05", {"PID_トロイア": small, "PID_コウカ": small, "PID_イシュマール": large})
+        self.assertEqual(moved, 0)
+        self.assertIn((None, 11, 29), got)
+        got, moved = slots("SC00_04", {"PID_イシュマール": large})
+        self.assertEqual((sorted(got), moved), ([("PID_イシュマール", 15, 20), ("PID_コウカ", 15, 22)], 1))
+        got, moved = slots("SC00_04", {"PID_イシュマール": small, "PID_コウカ": large})
+        self.assertEqual((sorted(got), moved), ([("PID_イシュマール", 15, 20), ("PID_コウカ", 15, 21)], 0))
+        # after a move, every slot has room for a 2x2 unit beside the others (its slot and the tiles at +x and +z)
+        for name, recs in (("SC00_05", {"PID_トロイア": large}), ("SC00_04", {"PID_イシュマール": large})):
+            got, _ = slots(name, recs)
+            for i, (_, x, z) in enumerate(got):
+                cover = {(x + dx, z + dz) for dx in (0, 1) for dz in (0, 1)}
+                self.assertFalse(cover & {(ox, oz) for j, (_, ox, oz) in enumerate(got) if j != i}, (name, x, z))
+
     def test_flame_lords_plain(self):
         # Prologue Ch. 2 (owner, 2026-12-06): the Flame Lords keep their own weapon and draw a plain one beside it, never a forged copy
         b0, t0, r0 = self.records(self.person)

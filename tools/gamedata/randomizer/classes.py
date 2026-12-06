@@ -49,6 +49,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
+  - the Prologue's fixed deploy slots (ROOM_MOVES): where a 2x2 class (the Elephant Rider) drawn by the characters placed there would
+    have no room, a slot moves one tile (owner, 2026-12-06: Troy as an Elephant Rider did not spawn in Ch. 2); else they stay.
   - a story variant (VARIANT_MARK: Ugo's Bow with range 20) goes to enemies only (owner, 2026-12-06): never a starting item (Person.bin),
     a player-side placement's weapon or the weapon of an enemy that drops one, and an added drop is never on it.
   - the named bosses outside the pool (owner, 2026-12-05; docs/randomizer/BOSSES.md): their generic-looking characters with an
@@ -134,6 +136,14 @@ SIDE_STORY_STAGE = (1, 9)                 # the side stories' part and chapter (
 _MAP_STAGE = {m: st for st, ms in MAP_STAGES.items() for m in ms}
 _RECRUIT_STAGE = {i: st for st, ids in RECRUIT_STAGES.items() for i in ids}
 PLAYER_ARMY = 0
+LARGE = 2                                 # Job.bin 占有サイズ of a 2x2 class
+# The Prologue's fixed deploy slots (no preparation screen) where a 2x2 class has no room. A 2x2 unit takes its slot and the tiles at
+# +x and +z (every ground 2x2 placement in the maps fits that way). (map, the placement: its PID or None for an open slot, at, to, the
+# records whose 2x2 class needs the room). Moved only then (owner, 2026-12-06: Troy as an Elephant Rider did not spawn in Ch. 2).
+ROOM_MOVES = [
+    ("SC00_04", "PID_コウカ", (15, 21), (15, 22), ["PID_イシュマール"]),          # Eshmel's 2x2 would cover Hong Hua
+    ("SC00_05", None, (11, 29), (10, 29), ["PID_トロイア", "PID_コウカ"]),        # Troy or Hong Hua beside Eshmel at (12, 29)
+]
 ESHMEL = "Ism"
 # The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 # Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each: Nero, Whill, Tarek, Idi.
@@ -168,6 +178,8 @@ F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS = "兵種", "前期デフォルト兵
 F_PLAN, T_PLAN, PLAN_CLASSES = "成長リスト", "成長リスト", 0   # Person.bin's class plan (GLID_*), Growth.bin's table, its class rows
 F_FORCE = "強制魔法"
 F_PERSON, F_ARMY, F_MOUNT = "個人", "軍", "乗り物"
+F_SIZE = "占有サイズ"                    # Job.bin: the tiles a side of the unit takes (2: the Elephant Rider's 2x2)
+F_PLACE_X, F_PLACE_Z = "配置X", "配置Z"
 F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
 F_DROP = ["落下１", "落下２", "落下３", "落下４", "落下５"]
 H = gamedata_bin.HEADER
@@ -274,7 +286,7 @@ def class_name(key):
 
 # ---- Job.bin -------------------------------------------------------------------------------------------------------------------------
 class Job:
-    __slots__ = ("key", "rec", "tier", "sex", "lower", "upper", "twin", "mount", "family", "apt", "least", "own")
+    __slots__ = ("key", "rec", "tier", "sex", "lower", "upper", "twin", "mount", "family", "apt", "least", "own", "size")
 
 
 class Jobs:
@@ -284,7 +296,7 @@ class Jobs:
         b = gamedata_bin.GameDataBin(bytes(data))
         t = b.table(T_JOB)
         by_rec = {r: b.key(r) for r in t.records()}
-        f = {n: t.field(n).off for n in ("ランク", "性別", "下級職", "上級職", "下馬先", "乗り物", "系統", "専用装備")}
+        f = {n: t.field(n).off for n in ("ランク", "性別", "下級職", "上級職", "下馬先", "乗り物", "系統", "専用装備", F_SIZE)}
         apt = [typed_field(t, n, "s8").off for n in TYPES]
         least = [typed_field(t, n, "u8").off for n in TYPES]
         self.list, self.by_key = [], {}
@@ -297,6 +309,7 @@ class Jobs:
             j.apt = [b.d[H + r + o] - 256 if b.d[H + r + o] > 127 else b.d[H + r + o] for o in apt]
             j.least = [b.d[H + r + o] for o in least]
             j.own = [x for x in _array(b, r + f["専用装備"]) if x]
+            j.size = b.d[H + r + f[F_SIZE]]
             self.list.append(j)
             self.by_key[j.key] = j
         rt = b.table(T_RIDE)
@@ -805,16 +818,16 @@ def apply_growth_plans(data, draws, shared, jobs):
 def apply_dispos(data, seed, records, jobs, weapons, name):
     """A map's placements: the weapons of every boss (records: {PID: Record}, the player's own recruits left out) drawn again, a drop
     added 1 time in DROP_ODDS where none was, a mount of the wrong kind removed; upgrades by the map's stage (name: its file name).
-    Returns (bytes, (weapons, drops, mounts))."""
+    Returns (bytes, (weapons, drops, mounts, slots moved: ROOM_MOVES))."""
     b = gamedata_bin.parse(bytes(data))
-    none = (bytes(data), (0, 0, 0))
+    none = (bytes(data), (0, 0, 0, 0))
     if b is None:
         return none
     t = next((t for t in b.tables() if t.name == T_PLACE), None)
     if t is None:
         return none
     try:
-        f_person, f_army, f_mount = (t.field(n).off for n in (F_PERSON, F_ARMY, F_MOUNT))
+        f_person, f_army, f_mount, f_x, f_z = (t.field(n).off for n in (F_PERSON, F_ARMY, F_MOUNT, F_PLACE_X, F_PLACE_Z))
         f_items = [t.field(n).off for n in F_CARRY]
         f_drops = [t.field(n).off for n in F_DROP]
     except KeyError:
@@ -851,11 +864,22 @@ def apply_dispos(data, seed, records, jobs, weapons, name):
             e.data[rec + f_mount:rec + f_mount + 8] = bytes(8)
             e.clear_ptr(rec + f_mount)
             n_mounts += 1
-    if not (n_weapons or n_drops or n_mounts):
+    n_moved = 0
+    here = name[:-4] if name.endswith(".bin") else name
+    for m, pid, at, to, needs in ROOM_MOVES:
+        if m != here or not any(p in records and jobs.by_key[records[p].job].size >= LARGE for p in needs):
+            continue
+        for rec in t.records():
+            if (b.string(rec + f_person) == pid and b.d[H + rec + f_army] == PLAYER_ARMY and
+                    (b.d[H + rec + f_x], b.d[H + rec + f_z]) == at):
+                e.data[rec + f_x], e.data[rec + f_z] = to
+                n_moved += 1
+    if not (n_weapons or n_drops or n_mounts or n_moved):
         return none
-    return e.build(), (n_weapons, n_drops, n_mounts)
+    return e.build(), (n_weapons, n_drops, n_mounts, n_moved)
 
 
 def dispos_line(rel, counts, out):
-    return "randomizer: %s: classes: %d boss weapons drawn, %d drops added, %d mounts removed (fnv1a64 %016x)" % (
-        (rel,) + tuple(counts) + (fnv1a64(out),))
+    moved = ", %d slots moved for a 2x2 class" % counts[3] if counts[3] else ""
+    return "randomizer: %s: classes: %d boss weapons drawn, %d drops added, %d mounts removed%s (fnv1a64 %016x)" % (
+        (rel,) + tuple(counts[:3]) + (moved, fnv1a64(out)))
