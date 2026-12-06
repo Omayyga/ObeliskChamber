@@ -301,7 +301,7 @@ class TestClassesInGame(unittest.TestCase):
                                 (best is None and w.key in items0), (key, w.key))
                 if not w.signature() and w.key not in self.jobs.own_weapons and w.wieldable(ranks) and items1 != items0:
                     self.assertEqual(w.need[w.kind], self.band(w.kind, ranks), (key, w.key))   # the unit's own level
-                    self.check_level(w.key, rc.record_stage(key, ident, recs[key].base), key)
+                    self.check_level(w.key, rc.weapon_stage(key, rc.record_stage(key, ident, recs[key].base)), key)
             if any(self.weapons.by_key[k].signature() for k in items0 if k in self.weapons.by_key) and best is not None:
                 self.assertGreaterEqual(len(weapons), 2, key)        # the special weapon and a random one
             if recs[key].base and best is not None and not nj.own:
@@ -337,7 +337,7 @@ class TestClassesInGame(unittest.TestCase):
                         w = self.weapons.by_key[k1]
                         if k1 != k0 and not w.signature() and k1 not in self.jobs.own_weapons:
                             self.assertEqual(w.need[w.kind], self.band(w.kind, rec.ranks), (name, pid, k1))
-                            self.check_level(k1, rc.map_stage(name), (name, pid))
+                            self.check_level(k1, rc.weapon_stage(pid, rc.map_stage(name)), (name, pid))
                         # a unit that can wield no weapon at all (a mage) keeps what it carried: it attacks with spells
                         none = not any(v.usable(self.jobs.by_key[rec.job], rec.ranks) for k in range(rc.WEAPON_KINDS)
                                        for v in self.weapons.pool[k])
@@ -353,6 +353,31 @@ class TestClassesInGame(unittest.TestCase):
 
     def test_vanilla(self):
         self.check(777, False, False)
+
+    def test_flame_lords_plain(self):
+        # Prologue Ch. 2 (owner, 2026-12-06): the Flame Lords keep their own weapon and draw a plain one beside it, never a forged copy
+        b0, t0, r0 = self.records(self.person)
+        with open(os.path.join(ROMFS, "GameData", "Dispos", "SC00_05.bin"), "rb") as fh:
+            data = fh.read()
+        n_drawn = 0
+        for seed in range(40):
+            _, _, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons)
+            new, _ = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons, "SC00_05.bin")
+            b = gb.GameDataBin(new)
+            t = b.table("配置")
+            lords = 0
+            for r in t.records():
+                x = b.record(t, r)
+                if x.get("個人") not in rc.PLAIN_WEAPON_RECORDS:
+                    continue
+                lords += 1
+                drawn = [x.get(c) for c in rc.F_CARRY if rc.is_weapon(x.get(c), self.weapons, self.jobs)
+                         and not self.weapons.by_key[x[c]].signature()]
+                n_drawn += len(drawn)            # none for a magic-only class: it attacks with its forced spell
+                for k in drawn:
+                    self.assertNotIn(rc.UPGRADE_MARK, k, (seed, x["個人"]))
+            self.assertEqual(lords, 4)
+        self.assertGreater(n_drawn, 100)
 
     def test_bosses_outside_the_pool(self):
         # the named bosses outside the pool (owner, 2026-12-05): a draw each, logged; one line across a boss's records, each record

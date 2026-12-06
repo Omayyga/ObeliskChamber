@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 from randomizer import asf, gifts as rg  # noqa: E402
+from randomizer.common import SplitMix64  # noqa: E402
 from randomizer.tests.builders import ROMFS  # noqa: E402
 
 
@@ -169,6 +170,29 @@ class TestGiftsInGame(unittest.TestCase):
                 self.assertIn(n, g.pool.kind, new)
                 if g.pool.kind.get(o, 255) < rg.WEAPON_KINDS:
                     self.assertLess(g.pool.kind[n], rg.WEAPON_KINDS, (name, where, old, new))   # a weapon stays a weapon
+
+    def test_never_a_story_variant(self):
+        # Ugo's Bow with range 20 (IID_ウゴウの弓（SC11_09強）): enemies may draw it, a gift never is it (owner, 2026-12-06)
+        from randomizer import classes as rc
+        g = self.g
+        variants = [w for k in range(rc.WEAPON_KINDS) for w in g.weapons.pool[k] if w.variant()]
+        self.assertEqual([w.key for w in variants], ["IID_ウゴウの弓（SC11_09強）"])
+        v = variants[0]
+        ranks = [0] * len(rc.PERSON_RANKS)
+        ranks[v.kind] = v.need[v.kind]
+        archer = next(j.key for j in g.jobs.list if g.jobs.drawable(j.key) and j.least[v.kind] and j.apt[v.kind] >= 0
+                      and all(not j.least[k] for k in range(rc.WEAPON_KINDS) if k != v.kind))
+        enemy = {rc.pick_weapon(SplitMix64(n), g.weapons, g.jobs, archer, ranks, []).key for n in range(300)}
+        player = {rc.pick_weapon(SplitMix64(n), g.weapons, g.jobs, archer, ranks, [], player=True).key for n in range(300)}
+        self.assertIn(v.key, enemy)
+        self.assertNotIn(v.key, player)
+        self.assertEqual(enemy - player, {v.key})
+        same_band = [w.key for w in g.weapons.pool[v.kind] if w.need[v.kind] == v.need[v.kind] and not w.variant()]
+        for n in range(300):
+            for old in same_band:
+                self.assertFalse(rc.VARIANT_MARK in (g.supply(n, "supply|%d" % n, old, 0) or ""), (n, old))
+            for who in g.receivers:
+                self.assertNotIn(rc.VARIANT_MARK, g.draw(n, "gift|%s|%d" % (who, n), v.key, who), (n, who))
 
     def test_supply(self):
         import gamedata_bin

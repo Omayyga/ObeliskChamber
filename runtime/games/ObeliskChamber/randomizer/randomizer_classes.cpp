@@ -124,7 +124,18 @@ const std::vector<std::pair<int, uint64_t>> kStageOdds[] = {
     {{1, 30}, {2, 20}, {3, 20}, {4, 30}}};   // 5: the Prologue, never plain (owner, 2026-12-01)
 constexpr int kStageChapter = 8;        // Part 1 from this chapter on is stage 2 (owner; randomizer/classes.py STAGE_CHAPTER)
 constexpr uint8_t kPrologueStage = 5;   // the Prologue's (classes.py PROLOGUE)
+constexpr uint8_t kPlainStage = 1;      // plain weapons only (classes.py PLAIN_STAGE)
+// Prologue Ch. 2's Flame Lords: their drawn weapons stay plain (owner, 2026-12-06: the chapter was still too hard)
+const char* const kPlainWeaponRecords[] = {
+    "PID_SC00_05_\xe3\x82\xab\xe3\x82\xa4",                                     // PID_SC00_05_カイ
+    "PID_SC00_05_\xe3\x83\x87\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\x88\xe3\x83\xaa\xe3\x83\x92",   // PID_SC00_05_ディートリヒ
+    "PID_SC00_05_\xe3\x82\xbb\xe3\x82\xaa\xe3\x83\x89\xe3\x83\xa9",                 // PID_SC00_05_セオドラ
+    "PID_SC00_05_\xe3\x83\xac\xe3\x83\x80",                                     // PID_SC00_05_レダ
+};
 constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
+// A story variant of a weapon (its key has this mark: IID_ウゴウの弓（SC11_09強）, Ugo's Bow with range 2-20): enemies may draw it, the
+// player never gets it (owner, 2026-12-06): pick_weapon(player), the story gifts, leaves it out
+constexpr const char* kVariantMark = "\xef\xbc\x88";   // （
 // Each story map's stage and each recruit's join stage (randomizer/classes.py MAP_STAGES, RECRUIT_STAGES; generated from them)
 const std::pair<const char*, uint8_t> kMapStages[] = {
     {"BD11_00", 1}, {"BD11_02", 1}, {"BD11_08", 1}, {"BD12_02", 1}, {"BD12_04", 1}, {"BD12_06", 1}, {"BD12_07", 1}, {"BD13_04", 1},
@@ -275,6 +286,7 @@ struct ClassWeapon {
     std::map<int, size_t> copies;   // a plain weapon's drawn forged copies: level -> index into the list
     bool drawn() const { return kind < kWeaponKinds && !skill && !(flags & kNotDrawnFlags); }
     bool signature() const { return skill || (flags & kSignatureFlags); }
+    bool variant() const { return key.find(kVariantMark) != std::string::npos; }   // a story variant: for enemies only
     // a unit of class `j` with `ranks` can attack with it: its ranks, and a type the class can use (aptitude >= 0) or the class's own
     bool usable(const ClassJob& j, const uint8_t* ranks) const {
         if (kind >= kWeaponKinds) return std::find(j.own.begin(), j.own.end(), key) != j.own.end();
@@ -518,6 +530,12 @@ uint8_t recruit_stage(const std::string& ident) {
     return 1;
 }
 
+// randomizer/classes.py weapon_stage(): kPlainStage for kPlainWeaponRecords, else `stage` (its record's or map's)
+uint8_t weapon_stage(const std::string& pid, uint8_t stage) {
+    const bool plain = std::find(std::begin(kPlainWeaponRecords), std::end(kPlainWeaponRecords), pid) != std::end(kPlainWeaponRecords);
+    return plain ? kPlainStage : stage;
+}
+
 // a recruit's (base record) when it joins; a story record's, the map its PID names (PID_SC11_05_カイ); else its character's
 uint8_t record_stage(const std::string& pid, const std::string& ident, bool base) {
     if (!base && pid.rfind("PID_", 0) == 0) {
@@ -571,9 +589,11 @@ std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
 }
 
 // randomizer/classes.py pick_weapon(): a plain weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type
-// it can wield (its own level), or nullptr
-const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons) {
+// it can wield (its own level), or nullptr; with `player` (the story gifts), never a story variant
+const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
+                               bool player = false) {
     const ClassJob& j = *g_jobs.get(job);
+    auto drawable = [&](size_t i) { return !(player && g_weapons.list[i].variant()); };
     std::vector<size_t> kinds;
     for (size_t k = 0; k < kWeaponKinds; ++k)
         if (j.least[k] && ranks[k] && j.apt[k] >= 0) kinds.push_back(k);
@@ -582,7 +602,8 @@ const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_
             if (ranks[k] && j.apt[k] >= 0) kinds.push_back(k);
     std::vector<size_t> usable;
     for (size_t k : kinds)
-        if (std::any_of(g_weapons.pool[k].begin(), g_weapons.pool[k].end(), [&](size_t i) { return g_weapons.list[i].wieldable(ranks); }))
+        if (std::any_of(g_weapons.pool[k].begin(), g_weapons.pool[k].end(),
+                        [&](size_t i) { return drawable(i) && g_weapons.list[i].wieldable(ranks); }))
             usable.push_back(k);
     if (usable.empty()) return nullptr;
     std::vector<uint64_t> ws;
@@ -602,10 +623,10 @@ const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_
     }
     uint8_t band = 0;
     for (size_t i : g_weapons.pool[kind])
-        if (g_weapons.list[i].wieldable(ranks)) band = std::max(band, g_weapons.list[i].need[kind]);
+        if (drawable(i) && g_weapons.list[i].wieldable(ranks)) band = std::max(band, g_weapons.list[i].need[kind]);
     std::vector<size_t> pool;
     for (size_t i : g_weapons.pool[kind])
-        if (g_weapons.list[i].wieldable(ranks) && g_weapons.list[i].need[kind] == band) pool.push_back(i);
+        if (drawable(i) && g_weapons.list[i].wieldable(ranks) && g_weapons.list[i].need[kind] == band) pool.push_back(i);
     return &g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]];
 }
 
@@ -671,7 +692,7 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
 // randomizer/gifts.py Gifts.draw(), a known receiver's part: a weapon it can wield at `level`, or "" (its class unknown, or none fits)
 std::string gift_weapon(uint64_t& s, const GiftReceiver& r, int level) {
     if (!g_jobs.get(r.job)) return "";
-    const ClassWeapon* w = pick_weapon(s, r.job, r.ranks, r.boons);
+    const ClassWeapon* w = pick_weapon(s, r.job, r.ranks, r.boons, true);
     return w ? class_at_level(*w, level) : std::string();
 }
 
@@ -686,7 +707,8 @@ std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8
     std::vector<size_t> cands;
     for (size_t i : g_weapons.pool[k]) {
         const auto it = range.find(g_weapons.list[i].key);
-        if (g_weapons.list[i].need[k] == band && (it == range.end() ? 0 : it->second) >= min_range) cands.push_back(i);
+        if (g_weapons.list[i].need[k] == band && !g_weapons.list[i].variant() && (it == range.end() ? 0 : it->second) >= min_range)
+            cands.push_back(i);
     }
     if (cands.empty()) return "";
     return class_at_level(g_weapons.list[cands[static_cast<size_t>(splitmix64(s) % cands.size())]], level);
@@ -933,7 +955,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                 uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(std::string("items|") + (pid ? pid : ""));
                 std::vector<std::string> now_items = items;
                 const size_t n = new_items(s, now_items, now, cr.ranks, dr.boons, is_base, false,
-                                           record_stage(pid ? pid : "", ident, is_base));
+                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)));
                 if (now_items != items) {
                     arrays.push_back({rec + f_items, now_items});
                     n_weapons += n;
@@ -1034,7 +1056,7 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         for (size_t k = 0; k < slots.size(); ++k) key += (k ? "|" : "") + std::to_string(slots[k]) + ":" + items[slots[k]];
         uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(key);
         std::vector<std::string> now = items;
-        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, stage);
+        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, weapon_stage(pid, stage));
         for (size_t k = 0; k < 5; ++k)
             if (now[k] != items[k]) e.set_ptr(rec + f_items[k], now[k]);
         if (army != kPlayerArmy) {

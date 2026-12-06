@@ -38,7 +38,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
     armoured enemies need upgrades; Part 3's odds with the plain share moved to ＋1); the highest copy the weapon has at or below the
     level drawn ("4 and up": any copy from ＋4; a weapon with no copies stays plain). A map's stage is its battle's part and chapter (MAP_STAGES, from the
     timelines: story_stages()); a story record's, its map's; a recruit's (base record), when it joins (RECRUIT_STAGES); any other
-    map or record, stage 1.
+    map or record, stage 1. Prologue Ch. 2's Flame Lords (PLAIN_WEAPON_RECORDS: Cai, Dietrich, Theodora, Leda) draw plain weapons
+    only (owner, 2026-12-06: the chapter's nerf; any weapon, base form only).
   - weapon types (owner's bug report 2026-11-30: a Bishop with only lances could not attack): a class cannot use a type it has
     aptitude -1 in (vanilla units carry no such weapon). A draw takes the class's needed types the unit has a rank in, else any type
     the class can use that the unit has a rank in; a record with no rank in any type its class can use gets E (1) in the class's best
@@ -97,7 +98,13 @@ DROP_ODDS = 20                            # an enemy with no droppable weapon dr
 STAGE_ODDS = {1: [(0, 100)], 2: [(0, 70), (1, 25), (2, 5)], 3: [(0, 35), (1, 30), (2, 25), (3, 10)],
               4: [(0, 15), (1, 15), (2, 20), (3, 20), (4, 30)], 5: [(1, 30), (2, 20), (3, 20), (4, 30)]}
 PROLOGUE = 5
+PLAIN_STAGE = 1                           # STAGE_ODDS[1]: plain weapons only
+# Prologue Ch. 2's Flame Lords: their drawn weapons stay plain (owner, 2026-12-06: the chapter was still too hard)
+PLAIN_WEAPON_RECORDS = ["PID_SC00_05_カイ", "PID_SC00_05_ディートリヒ", "PID_SC00_05_セオドラ", "PID_SC00_05_レダ"]
 UPGRADE_MARK = "＋"
+# A story variant of a weapon (its key has this mark: IID_ウゴウの弓（SC11_09強）, Ugo's Bow with range 2-20): enemies may draw it, the
+# player never gets it (owner, 2026-12-06): pick_weapon(player=True), the story gifts, leaves it out
+VARIANT_MARK = "（"
 STAGE_CHAPTER = 8                         # Part 1 from this chapter on is stage 2 (owner)
 # Each story map's stage (story_stages() derives it from GameData/Timeline_*.bin; the side stories, SCXX, run in Part 1 Ch. 9-11)
 MAP_STAGES = {stage: m.split() for stage, m in (
@@ -178,6 +185,11 @@ def stage_of(part, chapter):
     if part == 1:
         return 1 if chapter < STAGE_CHAPTER else 2
     return {0: PROLOGUE, 2: 3, 3: 4}.get(part, 1)
+
+
+def weapon_stage(pid, stage):
+    """The stage a record's weapon draws use: PLAIN_STAGE for PLAIN_WEAPON_RECORDS, else `stage` (its record's or map's)."""
+    return PLAIN_STAGE if pid in PLAIN_WEAPON_RECORDS else stage
 
 
 def map_stage(name):
@@ -337,6 +349,10 @@ class Weapon:
 
     def signature(self):
         return bool(self.skill or self.flags & SIGNATURE_FLAGS)
+
+    def variant(self):
+        """A story variant (VARIANT_MARK): for enemies only."""
+        return VARIANT_MARK in self.key
 
     def usable(self, job, ranks):
         """A unit of class `job` (a Job) with `ranks` can attack with it: its ranks, and a type the class can use (or the class's own)."""
@@ -511,14 +527,18 @@ def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage):
     return None if w is None else upgrade(rng, w, stage)
 
 
-def pick_weapon(rng, weapons, jobs, job, ranks, boons):
+def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False):
     """A plain weapon (Weapon) a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a
     boon type BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), or None. The
-    story gifts (gifts.py) draw with it too."""
+    story gifts (gifts.py) draw with it too, with `player`: never a story variant."""
     j = jobs.by_key[job]
+
+    def drawable(k):
+        return [w for w in weapons.pool[k] if not (player and w.variant())]
+
     kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k] and j.apt[k] >= 0]
     kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k] and j.apt[k] >= 0]
-    kinds = [k for k in kinds if any(w.wieldable(ranks) for w in weapons.pool[k])]
+    kinds = [k for k in kinds if any(w.wieldable(ranks) for w in drawable(k))]
     if not kinds:
         return None
     ws = [BOON_WEAPON_WEIGHT if k in boons else 1 for k in kinds]
@@ -529,7 +549,7 @@ def pick_weapon(rng, weapons, jobs, job, ranks, boons):
             kind = k
             break
         r -= w
-    pool = [w for w in weapons.pool[kind] if w.wieldable(ranks)]
+    pool = [w for w in drawable(kind) if w.wieldable(ranks)]
     band = max(w.need[kind] for w in pool)
     pool = [w for w in pool if w.need[kind] == band]
     return pool[rng.next() % len(pool)]
@@ -688,7 +708,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
             is_base = rec == base.get(ident)
             if (items or is_base) and None not in items:
                 rng = rng_for(seed, "items|" + b.key(rec))
-                stage = record_stage(b.key(rec), ident, is_base)
+                stage = weapon_stage(b.key(rec), record_stage(b.key(rec), ident, is_base))
                 new_list, n = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False, stage)
                 if new_list != items:
                     arrays.append((rec + f[F_ITEMS], new_list))
@@ -810,7 +830,7 @@ def apply_dispos(data, seed, records, jobs, weapons, name):
         slots = [i for i, k in enumerate(items) if is_weapon(k, weapons, jobs)]
         # the key names the weapons only: the spells' edit of the same map (first) changes the spell items
         rng = rng_for(seed, "carry|%s|%s" % (pid, "|".join("%d:%s" % (i, items[i]) for i in slots)))
-        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, map_stage(name))
+        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, weapon_stage(pid, map_stage(name)))
         for o, old, now in zip(f_items, items, new):
             if now != old:
                 e.set_ptr(rec + o, now)

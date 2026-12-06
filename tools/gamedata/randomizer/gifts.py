@@ -15,6 +15,7 @@ engine adds it, and the replacement is written the same way):
     that is not a weapon becomes anything (draw_anything()). One draw per character and item ("gift|<identifier>|<item>"), so every place
     giving that item to that character gives the same one (Hong Hua's Salamander+3: Kunlun's pickup and offer, Part 3 Ch. 1's re-gift).
   - ANY: no known receiver (the convoy, whoever defeats Dagda): a weapon becomes any pool weapon, anything else anything.
+  A gift is never a story variant of a weapon (classes.py VARIANT_MARK: Ugo's Bow with range 20; owner, 2026-12-06: enemies only).
   A weapon keeps the gift's upgrade level: a ＋3 gift becomes the new weapon's ＋3 copy, or its highest copy below that (none: plain).
   The rest stays (the owner's choices): the Prologue's tutorial Vulnerary, the lords' rejoin items (Growth.bin 自動成長主人公付与アイテム),
   key items, objectives, checks of what a unit holds, enemies' weapons.
@@ -184,7 +185,7 @@ class Gifts:
         _, level = split_level(old)
         r = self.receivers.get(receiver) if receiver else None
         if r is not None and r.job in self.jobs.by_key:
-            w = pick_weapon(rng, self.weapons, self.jobs, r.job, r.ranks, r.boons)
+            w = pick_weapon(rng, self.weapons, self.jobs, r.job, r.ranks, r.boons, player=True)
             if w is not None:
                 return at_level(w.key, w.copies, level)
         w = pool.weapons[rng.next() % len(pool.weapons)]
@@ -203,7 +204,7 @@ class Gifts:
             if plain is None:
                 return None
             k, band = plain.kind, plain.need[plain.kind]
-            cands = [w for w in self.weapons.pool[k] if w.need[k] == band and
+            cands = [w for w in self.weapons.pool[k] if w.need[k] == band and not w.variant() and
                      (row_kind not in SUPPLY_THROW or self.range.get(w.key, 0) >= THROW_RANGE)]
             if not cands:
                 return None
