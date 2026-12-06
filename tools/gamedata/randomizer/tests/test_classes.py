@@ -237,11 +237,15 @@ class TestClassesInGame(unittest.TestCase):
         b1, t1, r1 = self.records(out)
         self.assertEqual(list(r0), list(r1))
         idents = rc.class_idents(kasumi)
+        keys = idents + rc.boss_keys()
         draws = {}
         f_ident, f_gender = t0.field("識別子").off, t0.field("性別").off
-        for ident in idents:
-            base = next((r for r in t0.records() if b0.string(r + f_ident) == ident and b0.ptr(r + t0.field("アセットフラグ").off) is not None
-                         and b0.ptr(r + t0.field("アセット流用").off) is None), None)
+        for ident in keys:
+            if ident in rc.BOSS_RECORDS:
+                base = r0[ident]                         # a boss with no identifier: its own record
+            else:
+                base = next((r for r in t0.records() if b0.string(r + f_ident) == ident and b0.ptr(r + t0.field("アセットフラグ").off)
+                             is not None and b0.ptr(r + t0.field("アセット流用").off) is None), None)
             if base is not None:
                 draws[ident] = rc.draw_character(seed, ident, self.jobs, b0.d[H + base + f_gender] == rc.FEMALE)
                 self.check_line(draws[ident], b0.d[H + base + f_gender] == rc.FEMALE)
@@ -252,14 +256,16 @@ class TestClassesInGame(unittest.TestCase):
         reclassed = 0
         for key, r in r1.items():
             x0, x1 = b0.record(t0, r0[key]), b1.record(t1, r)
-            ident = x0.get("識別子")
+            ident = x0.get("識別子") or (key if key in rc.BOSS_RECORDS else None)
             old = x0.get("兵種")
-            if ident not in idents or self.jobs.tier_of(old) is None:
+            if ident not in keys or self.jobs.tier_of(old) is None:
                 self.assertEqual(x0, x1, key)          # other characters, dragons, records with no class: as they were
                 continue
             d = draws[ident]
             new = x1["兵種"]
             self.assertEqual(new, d.reclass(self.jobs, old), key)
+            if ident not in idents:                    # a boss outside the pool keeps its tier (the Elephant Rider stands for a Master)
+                self.assertTrue(self.jobs.tier_of(new) == self.jobs.tier_of(old) or new == rc.ELEPHANT, (key, old, new))
             reclassed += 1
             least = self.jobs.by_key[new].least
             ranks = [b1.d[H + r + o] for o in rank_f]
@@ -347,6 +353,30 @@ class TestClassesInGame(unittest.TestCase):
 
     def test_vanilla(self):
         self.check(777, False, False)
+
+    def test_bosses_outside_the_pool(self):
+        # the named bosses outside the pool (owner, 2026-12-05): a draw each, logged; one line across a boss's records, each record
+        # keeping its tier; the Dietrich route duelists and the other bosses stay as they were
+        b0, t0, r0 = self.records(self.person)
+        seen = {}
+        for seed in range(30):
+            out, lines, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons)
+            self.assertIn(": 114 characters, 10 bosses outside the pool", lines[0])
+            for k in rc.boss_keys():
+                self.assertEqual(sum(x.startswith("randomizer: classes:   %s: " % k) for x in lines), 1, k)
+            b1, t1, r1 = self.records(out)
+            for key, r in r0.items():
+                x0 = b0.record(t0, r)
+                if key.startswith("PID_DB_0") or x0.get("識別子") is None and key not in rc.BOSS_RECORDS:
+                    self.assertEqual(x0, b1.record(t1, r1[key]), key)
+                    continue
+                if (x0.get("識別子") in rc.BOSS_IDENTS or key in rc.BOSS_RECORDS) and x0.get("兵種"):
+                    self.assertIn(key, recs)
+                    self.assertFalse(recs[key].base, key)
+                    seen.setdefault(key, set()).add(b1.record(t1, r1[key])["兵種"])
+        # every boss record with a class (check() tests that a boss's records follow its one line) lands on several classes
+        self.assertEqual(len(seen), 14)
+        self.assertTrue(all(len(v) > 3 for v in seen.values()), seen)
 
     def test_units_and_kasumi(self):
         self.check(42, True, True)

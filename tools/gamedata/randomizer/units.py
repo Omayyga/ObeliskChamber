@@ -17,6 +17,8 @@ to change: for every record of an identifier being replaced, the record is made 
     性別            gender (the body's animations)           <- the replacement's
 
 A story record never borrows the replacement's base: when the replacement is itself replaced, that base looks like someone else.
+One story record has no 識別子 but borrows a pool character's base (Hannibal's Trial, PID_SC12_08_ハンニバル): it takes the
+replacement's 名前 and 性別 too, and nothing else (owner, 2026-12-05).
 
 Every edit replaces a pointer with another that is already in the file, so the file keeps its size and layout. The PID, class, stats,
 items, skills, affiliation and 識別子 (which the game uses to tell the routes apart) stay the slot's own. Records with no model of their
@@ -319,6 +321,21 @@ def apply(data, mapping):
         if reuse is not None and reuse != o.key_ptr:
             put_ptr(rec + f[F_REUSE], o.key_ptr)
             what.append("borrowed model")
+        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
+        changed.append((b.key(rec), what))
+    # A record with no identifier that borrows a replaced character's base (Hannibal's Trial, PID_SC12_08_ハンニバル: the only one)
+    # already wears the replacement through that base; its name and gender follow too (owner, 2026-12-05). Its class and stats stay.
+    borrowed = {o.key_ptr: r for o, r in swap.values()}
+    for rec in p.t.records():
+        reuse = b.ptr(rec + f[F_REUSE])
+        r = borrowed.get(reuse) if reuse is not None else None
+        if r is None or b.string(rec + f[F_IDENT]):
+            continue
+        what = []
+        kasumi = r.look is not None
+        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
+            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
+            what.append("name")
         out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
         changed.append((b.key(rec), what))
     if new_strings:

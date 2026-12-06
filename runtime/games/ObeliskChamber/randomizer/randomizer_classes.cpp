@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Classes ([fefw] randomize_classes): Job.bin, Person.bin, Dispos/*.bin, and Item.bin read. randomizer/classes.py in Python, which says
-// how and why: one draw per character (boons and banes, then a class line weighted by them), carried through all its records; starting
-// and boss weapons drawn again so every unit can wield what it carries; the class-change bans lifted.
+// how and why: one draw per character (boons and banes, then a class line weighted by them), carried through all its records, the named
+// bosses outside the pool too; starting and boss weapons drawn again so every unit can wield what it carries; the class-change bans
+// lifted.
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -151,6 +152,15 @@ const std::pair<const char*, uint8_t> kRecruitStages[] = {
 };
 constexpr uint8_t kPlayerArmy = 0;
 constexpr const char* kEshmelIdent = "Ism";
+// The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
+// Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each (a draw each, by PID): Nero, Whill, Tarek, Idi.
+const char* const kBossIdents[] = {"Har", "Ger", "Hoo", "Jan", "Win", "Yas"};
+const char* const kBossRecords[] = {
+    "PID_SC11_01_\xe3\x83\x8d\xe3\x83\xad",                                          // PID_SC11_01_ネロ
+    "PID_SC11_03_\xe3\x83\x9c\xe3\x82\xb9",                                          // PID_SC11_03_ボス
+    "PID_SC12_00_\xe3\x83\x96\xe3\x83\xaa\xe3\x82\xac\xe3\x83\xb3\xe3\x83\x89_boss",    // PID_SC12_00_ブリガンド_boss
+    "PID_SC13_02_\xe7\x9b\x97\xe8\xb3\x8a\xe9\xa0\xad",                                // PID_SC13_02_盗賊頭
+};
 constexpr uint64_t kClassSalt = 0x434C4153534553ull;   // "CLASSES"
 
 // ---- Job.bin: the classes (randomizer/classes.py Jobs) ---------------------------------------------------------------------------------
@@ -743,6 +753,19 @@ std::vector<std::string> class_idents(bool kasumi) {
     return out;
 }
 
+std::vector<std::string> boss_idents() { return {std::begin(kBossIdents), std::end(kBossIdents)}; }
+
+// randomizer/classes.py boss_keys(): the bosses outside the pool, in draw order: kBossIdents, then kBossRecords (by PID)
+std::vector<std::string> boss_keys() {
+    std::vector<std::string> out = boss_idents();
+    out.insert(out.end(), std::begin(kBossRecords), std::end(kBossRecords));
+    return out;
+}
+
+bool is_boss_record(const std::string& key) {
+    return std::find(std::begin(kBossRecords), std::end(kBossRecords), key) != std::end(kBossRecords);
+}
+
 // The stats' class-based mode (randomizer/stats.py apply_person): a character's drawn line (Beginner to Divine) and boons/banes, the
 // same draw as apply_person_classes'; false when Job.bin was not read.
 bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,
@@ -818,36 +841,42 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
             return d;
         }
     const std::vector<std::string> idents = class_idents(kasumi);
+    std::vector<std::string> keys = idents;
+    for (const std::string& k : boss_keys()) keys.push_back(k);
     std::unordered_map<std::string, std::vector<uint64_t>> recs;
     std::unordered_map<std::string, uint64_t> base;
     for (uint32_t i = 0; i < t.count; ++i) {
         const uint64_t rec = t.rec(i);
-        const char* ident = b.string(rec + t.f_ident);
-        if (!ident || std::find(idents.begin(), idents.end(), ident) == idents.end()) continue;
+        const char* id = b.string(rec + t.f_ident);
+        const char* pid = b.string(rec + 8);
+        const std::string ident = id && *id ? id : (pid ? pid : "");   // a boss with no identifier goes by its PID
+        if (ident.empty() || std::find(keys.begin(), keys.end(), ident) == keys.end()) continue;
         recs[ident].push_back(rec);
+        if (is_boss_record(ident)) continue;                         // a story record alone: no base record
         if (!base.count(ident) && b.is_ptr(rec + t.f_aid) && !b.is_ptr(rec + t.f_reuse)) base[ident] = rec;
     }
     Grow e(d.data(), d.size());
     std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
     std::vector<std::string> lines;
     g_class_records.clear();
-    size_t n_recs = 0, n_weapons = 0, n_spells = 0, drawn = 0;
+    size_t n_recs = 0, n_weapons = 0, n_spells = 0, drawn = 0, bosses = 0;
     const std::vector<std::string> forced_spells = forced_attack_spells();
     // the class plans (randomizer/classes.py plan_draws): each GLID the characters' records name, with its character's draw
     uint32_t f_plan = 0;
     const bool plans = find_field(b, t, kFieldPlan, 16, &f_plan);
     std::unordered_map<std::string, size_t> owners;
     g_plan_draws.clear();
-    for (const std::string& ident : idents) {
+    for (const std::string& ident : keys) {
         const auto rs = recs.find(ident);
         if (rs == recs.end()) continue;
         const auto bi = base.find(ident);
         const uint64_t first = bi != base.end() ? bi->second : rs->second.front();
         const ClassDraw dr = draw_character(seed, ident, g_jobs, b.u8(first + t.f_gender) == kFemaleSex);
-        ++drawn;
-        std::vector<std::string> glids;
+        const bool pool = std::find(idents.begin(), idents.end(), ident) != idents.end();
+        ++(pool ? drawn : bosses);
+        std::vector<std::string> glids;   // the class plans are the pool's only (randomizer/classes.py plan_draws)
         for (const uint64_t rec : rs->second)
-            if (const char* g = plans ? b.string(rec + f_plan) : nullptr)
+            if (const char* g = plans && pool ? b.string(rec + f_plan) : nullptr)
                 if (*g && std::find(glids.begin(), glids.end(), g) == glids.end()) glids.push_back(g);
         for (const std::string& g : glids) ++owners[g], g_plan_draws.emplace(g, dr);
         lines.push_back(class_draw_line(ident, dr));
@@ -921,7 +950,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     write_arrays(e, b.data_size(), arrays);
     const std::vector<uint8_t> out = e.build();
     g_class_records_known = true;
-    NXLOG_I(kTag, "randomizer: classes: seed %" PRIu64 ": %zu characters", seed, drawn);
+    NXLOG_I(kTag, "randomizer: classes: seed %" PRIu64 ": %zu characters, %zu bosses outside the pool", seed, drawn, bosses);
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: classes:   %s", l.c_str());
     NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu attack spells forced (fnv1a64 %016" PRIx64 ")",
             n_recs, n_weapons, n_spells, fnv1a64(out));

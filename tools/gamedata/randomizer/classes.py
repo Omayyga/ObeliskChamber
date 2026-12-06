@@ -48,6 +48,11 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
+  - the named bosses outside the pool (owner, 2026-12-05; docs/randomizer/BOSSES.md): their generic-looking characters with an
+    identifier (BOSS_IDENTS) and the one-off boss records with none (BOSS_RECORDS, a draw each, by PID) are drawn and reclassed the
+    same way, so each record keeps its tier and a boss met again later follows its line; their starting and map weapons too. Not
+    their personal skills or class plans (they have none); stats.py draws their stats with these classes. The Dietrich route
+    duelists (PID_DB_0n_ツワモノ) stay vanilla: their hidden art needs their weapon type (owner, until the combat arts are randomized).
   - Job.bin: no class bans anyone (Orhel and Goliath could not ride, owner: "part of the fun").
   - Growth.bin and Person.bin: with randomize_spells off, the characters with no spell list get one (spells.py, new lists only), so
     a magic class can always attack.
@@ -120,6 +125,10 @@ _MAP_STAGE = {m: st for st, ms in MAP_STAGES.items() for m in ms}
 _RECRUIT_STAGE = {i: st for st, ids in RECRUIT_STAGES.items() for i in ids}
 PLAYER_ARMY = 0
 ESHMEL = "Ism"
+# The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
+# Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each: Nero, Whill, Tarek, Idi.
+BOSS_IDENTS = ["Har", "Ger", "Hoo", "Jan", "Win", "Yas"]
+BOSS_RECORDS = ["PID_SC11_01_ネロ", "PID_SC11_03_ボス", "PID_SC12_00_ブリガンド_boss", "PID_SC13_02_盗賊頭"]
 CLASS_SALT = 0x434C4153534553             # "CLASSES"
 CLASS_NAMES = dict([
     ("無職", "Commoner"), ("闘士", "Gladiator"), ("兵士", "Soldier"), ("猟兵", "Hunter"), ("呪い師", "Diviner"), ("飛駝兵", "Ornius Rider"),
@@ -531,6 +540,11 @@ def class_idents(kasumi):
     return list(POOL) + [ESHMEL] + ([KASUMI_SLOT] if kasumi else [])
 
 
+def boss_keys():
+    """The bosses outside the pool whose classes change too, in draw order: BOSS_IDENTS, then BOSS_RECORDS (by PID)."""
+    return BOSS_IDENTS + BOSS_RECORDS
+
+
 def draw_line(ident, d):
     """A character's log line."""
     traits = " ".join(["+" + TYPE_NAMES[i] for i in d.boons] + ["-" + TYPE_NAMES[i] for i in d.banes]) or "-"
@@ -607,26 +621,32 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
     rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
     apt_f = [typed_field(t, n, "s8").off for n in TYPES]
     idents = class_idents(kasumi)
+    keys = idents + boss_keys()
     recs = {}
     base = {}
     for rec in t.records():
-        ident = b.string(rec + f[F_IDENT])
-        if ident not in idents:
+        ident = b.string(rec + f[F_IDENT]) or b.key(rec)     # a boss with no identifier goes by its PID
+        if ident not in keys:
             continue
         recs.setdefault(ident, []).append(rec)
+        if ident in BOSS_RECORDS:                           # a story record alone: no base record
+            continue
         if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
             base[ident] = rec
     e = gamedata_edit.Editor(bytes(data))
     arrays, lines, records = [], [], {}
-    n_recs = n_weapons = n_spells = drawn = 0
-    for ident in idents:
+    n_recs = n_weapons = n_spells = drawn = bosses = 0
+    for ident in keys:
         rs = recs.get(ident)
         if not rs:
             continue
         first = base.get(ident, rs[0])
         female = b.d[H + first + f[F_GENDER]] == FEMALE
         d = draw_character(seed, ident, jobs, female)
-        drawn += 1
+        if ident in idents:
+            drawn += 1
+        else:
+            bosses += 1
         lines.append(draw_line(ident, d))
         focus = d.focus(jobs)
         for rec in rs:
@@ -678,7 +698,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
             records[b.key(rec)] = r
     write_arrays(e, b.data_size, arrays)
     out = e.build()
-    head = "randomizer: classes: seed %d: %d characters" % (seed, drawn)
+    head = "randomizer: classes: seed %d: %d characters, %d bosses outside the pool" % (seed, drawn, bosses)
     return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn, %d attack spells forced "
                                   "(fnv1a64 %016x)" % (n_recs, n_weapons, n_spells, fnv1a64(out))], records
 

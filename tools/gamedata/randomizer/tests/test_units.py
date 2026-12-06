@@ -174,6 +174,21 @@ class TestApply(unittest.TestCase):
         self.assertTrue(diff)
         self.assertTrue(set(diff) <= allowed)
 
+    def test_borrower_without_identifier(self):
+        # Hannibal's Trial (PID_SC12_08_ハンニバル): no 識別子, borrows a pool character's base. It already wears the replacement through
+        # that base; its name and gender follow, nothing else (owner, 2026-12-05)
+        data = person(ROWS + [("PID_SC12_08_リンド", "MPID_Lindo", None, 1, "JID_戦象兵", "PID_リンド", None)])
+        p = ru.Person(data)
+        out, changed, _ = ru.apply(data, [(p.by_ident["Lin"], p.by_ident["Tro"])])
+        rec = self.rec(out, "PID_SC12_08_リンド")
+        self.assertEqual((rec["名前"], rec["性別"], rec["アセット流用"], rec["兵種"], rec.get("識別子")),
+                         ("MPID_Troja", 2, "PID_リンド", "JID_戦象兵", None))
+        self.assertEqual(self.look(out, "PID_SC12_08_リンド"), "AID_トロイア")
+        self.assertEqual(dict(changed)["PID_SC12_08_リンド"], ["name"])
+        out, changed, _ = ru.apply(data, [(p.by_ident["Kai"], p.by_ident["Tro"])])     # its character not replaced: as it was
+        self.assertEqual(self.rec(out, "PID_SC12_08_リンド"), self.rec(data, "PID_SC12_08_リンド"))
+        self.assertNotIn("PID_SC12_08_リンド", dict(changed))
+
     def test_self_and_empty(self):
         out, changed, _ = ru.apply(self.data, [self.pair("Kai", "Kai")])
         self.assertEqual((out, changed), (self.data, []))

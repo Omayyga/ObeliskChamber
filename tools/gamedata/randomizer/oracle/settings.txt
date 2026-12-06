@@ -56,3 +56,7 @@
 2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
 7||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|on
 17353055651477478407||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
+31337|Han=Kai|off|on|off|off|off|on|random|shuffle
+4242|Han=Ksm|on|on|off|off|off|on|redistribute|class
+99||off|off|off|off|off|on|class|class
+5150||off|off|off|off|off|off|class|random

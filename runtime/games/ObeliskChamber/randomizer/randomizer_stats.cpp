@@ -290,7 +290,10 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
         return d;
     }
     if (class_mode && !g_stat_jobs_known) NXLOG_W(kTag, "randomizer: Person.bin: Job.bin was not read first: class-based stats use no class");
-    const std::vector<std::string> idents = class_idents(kasumi);
+    // the pool and, with randomize_classes, the named bosses outside the pool with stats of their own (randomizer/stats.py)
+    std::vector<std::string> idents = class_idents(kasumi);
+    if (g_set.classes)
+        for (const std::string& k : boss_idents()) idents.push_back(k);
     std::unordered_map<std::string, std::vector<uint64_t>> recs;
     std::unordered_map<std::string, uint64_t> base;
     for (uint32_t i = 0; i < t.count; ++i) {

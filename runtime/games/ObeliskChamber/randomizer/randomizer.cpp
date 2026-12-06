@@ -11,7 +11,8 @@
 //     名前 (name, MPID_*), アセットフラグ (model, AID_*) and 性別 (gender),
 // and a story record's アセット流用 (borrowed model) points at its own character's base, which now has the replacement's model.
 // Each is a pointer swapped for one already in the file, so the file keeps its size and layout. Records with no model at all are dragon
-// forms (their class is the model) and are left alone. The 識別子 stays (the game tells the routes apart by it).
+// forms (their class is the model) and are left alone. The 識別子 stays (the game tells the routes apart by it). One story record has no
+// 識別子 but borrows a pool character's base (Hannibal's Trial, PID_SC12_08_ハンニバル): it takes the replacement's 名前 and 性別 too.
 //
 // GameData/AssetTable.bin is edited too, and grows: living and Underworld forms (edit_assets()), so that every pool character looks
 // living in a living slot and Underworld in an Underworld one, as the vanilla lords do in Prologue Ch. 2, cutscenes included (the
@@ -331,6 +332,23 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
         // replacement's base, which is edited too when the replacement is itself replaced (Lin -> Tro, Tro -> Mhm made Lind look
         // like Mahadu). So only a record that borrowed another character's base changes here.
         if (reuse && b.u64(rec + t.f_reuse) != own->key_ptr) put(rec + t.f_reuse, own->key_ptr);
+        out[kHeader + rec + t.f_gender] = r->gender;
+        ++changed;
+    }
+    // A record with no identifier that borrows a replaced character's base (Hannibal's Trial, PID_SC12_08_ハンニバル: the only one)
+    // already wears the replacement through that base; its name and gender follow too (owner, 2026-12-05). Its class and stats stay.
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const uint64_t rec = t.first + uint64_t(t.rec_size) * i;
+        const char* ident = b.string(rec + t.f_ident);
+        if ((ident && *ident) || !b.is_ptr(rec + t.f_reuse)) continue;
+        const Character* r = nullptr;
+        for (const auto& [o, rep] : mapping)
+            if (o->ident != rep->ident && o->key_ptr == b.u64(rec + t.f_reuse)) r = rep;
+        if (!r) continue;
+        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
+            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
+            else put(rec + t.f_name, r->name_ptr);
+        }
         out[kHeader + rec + t.f_gender] = r->gender;
         ++changed;
     }

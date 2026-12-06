@@ -478,6 +478,7 @@ extern bool g_class_records_known;
 // name: the map's file name (SC11_05.bin), for its story stage
 std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[3], const std::string& name);
 std::vector<std::string> class_idents(bool kasumi);   // the pool, Eshmel, Kumos's slot while the second Eshmel is in
+std::vector<std::string> boss_idents();               // the named bosses outside the pool with an identifier (classes.py BOSS_IDENTS)
 bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,
                       std::vector<size_t>* banes);
 bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes);

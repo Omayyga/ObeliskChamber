@@ -26,8 +26,10 @@ with growths shuffled they move in the growths' order; else, when the attack sta
 with growths off) changes, the Strength and Magic offsets swap. HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
 shifted by the line's HP modifier and the boons'/banes' (HP_MID, HP_SHIFT). The split gives each stat `floor` at least and `cap` at
 most (bases 1-15, growths 5-70 in steps of 5: vanilla's most), one step at a time, each to a stat drawn by weight.
-Which characters: the pool (classes.class_idents: the pool, Eshmel, Kumos's slot while the second Eshmel is in), one draw per
-character carried to all its records: a record keeps its own difference to the base record's stats (a story buff stays a buff); a
+Which characters: the pool (classes.class_idents: the pool, Eshmel, Kumos's slot while the second Eshmel is in) and, with
+randomize_classes, the named bosses outside the pool that have stats of their own (classes.BOSS_IDENTS: Harrison, Gervasio, Huver,
+Ianuarius, Jarcham; owner, 2026-12-05: in the same modes; the bosses with no stats, classes.BOSS_RECORDS, take theirs from their
+class as in vanilla), one draw per character carried to all its records: a record keeps its own difference to the base record's stats (a story buff stays a buff); a
 record with no stats (all 0) stays so. The difficulty offsets and the caps stay. The class line: with randomize_classes on, the
 character's drawn line and boons/banes (classes.draw_character, the same draw); off, its records' vanilla classes and its base
 record's vanilla boons/banes. Every draw has its own generator (the seed, STATS_SALT, "bases|<ident>", "growths|<ident>",
@@ -265,7 +267,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
     offset_blocks = [stat_fields(t, k) for k in OFFSET_BLOCKS]
     mods, tiers = job_mods(job_data)
     jobs = rc.Jobs(job_data) if CLASS in (stats, growths) else None
-    idents = rc.class_idents(kasumi)
+    idents = rc.class_idents(kasumi) + (rc.BOSS_IDENTS if classes else [])
     recs, base = {}, {}
     for rec in t.records():
         ident = b.string(rec + f[F_IDENT])

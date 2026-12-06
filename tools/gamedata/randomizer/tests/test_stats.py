@@ -134,9 +134,10 @@ class TestStatsInGame(unittest.TestCase):
 
     def test_every_mode(self):
         before = self.blocks(self.person)
-        idents = set(rc.class_idents(False))
         for mode in range(1, len(rst.MODES)):
             for classes in (False, True):
+                # with randomize_classes, the named bosses outside the pool with stats of their own too
+                idents = set(rc.class_idents(False)) | (set(rc.BOSS_IDENTS) if classes else set())
                 out, lines = rst.apply_person(self.person, 777, mode, mode, self.job, classes)
                 self.assertEqual(len(out), len(self.person))
                 self.assertEqual(out, rst.apply_person(self.person, 777, mode, mode, self.job, classes)[0])
@@ -161,7 +162,7 @@ class TestStatsInGame(unittest.TestCase):
                         self.assertEqual(nb, bases, pid)
                     if not any(growths):
                         self.assertEqual(ng, growths, pid)
-                self.assertEqual(int(lines[0].split(": ")[-1].split()[0]), 104)
+                self.assertEqual(int(lines[0].split(": ")[-1].split()[0]), 104 + (5 if classes else 0))   # Vinicius has none
 
     def offsets(self, data, pid):
         b = gb.GameDataBin(data)
@@ -239,6 +240,25 @@ class TestStatsInGame(unittest.TestCase):
         self.assertEqual([max(0, n + s - o) for n, s, o in zip(b1, s0, b0)], s1)
         for pid in ("PID_SC00_05_カイ", "PID_SC11_05_カイ"):
             self.assertEqual(after[pid][1:], after["PID_カイ"][1:], pid)
+
+    def test_bosses_outside_the_pool(self):
+        # with randomize_classes, Harrison, Gervasio, Huver, Ianuarius and Jarcham get stats and growths drawn with their class line
+        # (owner, 2026-12-05); a record of theirs with no stats (Ianuarius in Part 2) and the bosses with none keep 0
+        before = self.blocks(self.person)
+        for classes in (False, True):
+            out, lines = rst.apply_person(self.person, 11, rst.CLASS, rst.CLASS, self.job, classes)
+            after = self.blocks(out)
+            for ident in ("Har", "Ger", "Hoo", "Jan", "Yas"):
+                self.assertEqual(any(x.startswith("randomizer: stats:   %s: " % ident) for x in lines), classes, ident)
+            for pid, (ident, bases, growths) in before.items():
+                if ident not in rc.BOSS_IDENTS:
+                    continue
+                if not classes or not any(bases + growths):
+                    self.assertEqual(after[pid][1:], (bases, growths), pid)
+            self.assertEqual(after["PID_SC30_00_ヤヌアリウス"][1:], before["PID_SC30_00_ヤヌアリウス"][1:])
+            for pid in rc.BOSS_RECORDS:
+                self.assertEqual(after[pid][1:], before[pid][1:], pid)
+        self.assertNotEqual(after["PID_SCXX_06_ヤシン"][1:], before["PID_SCXX_06_ヤシン"][1:])
 
     def test_line_types_in_game(self):
         jobs = rc.Jobs(self.job)
