@@ -497,6 +497,7 @@ struct GiftReceiver {
     std::string job;
     uint8_t ranks[13] = {};          // randomizer/classes.py PERSON_RANKS
     std::vector<size_t> boons;
+    std::set<std::string> owned;     // the plain forms of the items it joins with (starting items): a gift is never one of them
 };
 bool gift_classes_known();          // Job.bin and Item.bin were read
 void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::string, GiftReceiver>* out,

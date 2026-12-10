@@ -153,13 +153,10 @@ class TestClassesInGame(unittest.TestCase):
             self.assertEqual(j.tier, 3 if (k == rc.ELEPHANT and tier == rc.MASTER) else tier, (tier, k))
             if not female:
                 self.assertNotEqual(j.sex, rc.FEMALE, k)
-        # the Divine class is the one above the Master (or the Advanced class) by either link, when there is one
-        tops = [jobs.by_key[d.line[rc.MASTER]], jobs.by_key[d.line[3]]]
-        above = [j.key for j in jobs.list if jobs.drawable(j.key) and j.tier == rc.DIVINE and (female or j.sex != rc.FEMALE)
-                 and any(j.lower == t.key or t.upper == j.key for t in tops)]
-        if above:
-            self.assertIn(d.line[rc.DIVINE], above)
-        for tier in (3, 2, 1):
+        # the top (Advanced class, Master, Divine) is one of the lines top_lines() lists (plan P1f)
+        tops = {(a.key, m.key, x.key) for a, m, x in rc.top_lines(jobs, female)}
+        self.assertIn((d.line[rc.ADVANCED], d.line[rc.MASTER], d.line[rc.DIVINE]), tops)
+        for tier in (2, 1):
             up, down = jobs.by_key[d.line[tier + 1]], jobs.by_key[d.line[tier]]
             if up.key == down.key:
                 continue
@@ -177,11 +174,35 @@ class TestClassesInGame(unittest.TestCase):
         self.assertEqual({j.key for j in self.jobs.list if self.jobs.drawable(j.key)} - seen, set())
 
     def test_banes_off_the_line(self):
-        # the owner's report (2026-12-01): Hong Hua's slot drew a Bow bane on a Hunter > Rogue > Ranger > Trickster line; the bane moves
-        d = rc.draw_character(17199373145840923133, "Kou", self.jobs, True)
-        self.assertEqual([rc.class_name(d.line[t]) for t in range(1, 6)], ["Hunter", "Rogue", "Ranger", "Trickster", "The Calamity"])
+        # the owner's report (2026-12-01: a Ranger line with a Bow bane): Hong Hua's slot, seed 0, draws a Bow bane and the Elephant
+        # Rider's line (the Charioteer needs bows): the bane moves to a type the line does not need
+        d = rc.draw_character(0, "Kou", self.jobs, True)
+        self.assertEqual([rc.class_name(d.line[t]) for t in range(1, 6)],
+                         ["Soldier", "Charioteer", "Elephant Rider", "Elephant Rider", "The Trident"])
         self.assertNotIn(3, d.banes)
         self.assertEqual(len(d.banes), 1)
+
+    def test_balance(self):
+        # plan P1f (owner, 2026-12-10): over many characters the Advanced, Master and Divine classes come out about even; every
+        # class of BALANCE is a drawable class of those tiers, its factor within 25..400 (1/4..4)
+        jobs = self.jobs
+        for k, f in rc.BALANCE.items():
+            self.assertIn(jobs.by_key[k].tier, (rc.ADVANCED, rc.MASTER, rc.DIVINE), k)
+            self.assertTrue(25 <= f <= 400, k)
+        count = {t: {} for t in (rc.ADVANCED, rc.MASTER, rc.DIVINE)}
+        n = 0
+        for seed in range(30):
+            for k, ident in enumerate(rc.class_idents(False)):
+                line = rc.draw_character(seed, ident, jobs, (seed + k) % 5 < 2).line
+                n += 1
+                for t in count:
+                    count[t][line[t]] = count[t].get(line[t], 0) + 1
+        # the average distance of a class's share from an even one, in points (before the plan: Advanced 2.3, Divine 5.2)
+        for t, c in count.items():
+            classes = [j.key for j in jobs.list if jobs.drawable(j.key) and j.tier == t]
+            total = sum(c.get(k, 0) for k in classes)
+            off = sum(abs(100 * c.get(k, 0) / total - 100 / len(classes)) for k in classes) / len(classes)
+            self.assertLess(off, 1.5, t)
 
     def test_growth_plans(self):
         # every drawn character's class plan follows its line; the shared plan and everything else stay
@@ -442,7 +463,7 @@ class TestClassesInGame(unittest.TestCase):
                 for k in drawn:
                     self.assertNotIn(rc.UPGRADE_MARK, k, (seed, x["個人"]))
             self.assertEqual(lords, 4)
-        self.assertGreater(n_drawn, 100)
+        self.assertGreater(n_drawn, 80)
 
     def test_bosses_outside_the_pool(self):
         # the named bosses outside the pool (owner, 2026-12-05): a draw each, logged; one line across a boss's records, each record

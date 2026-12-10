@@ -149,6 +149,25 @@ class TestGiftsInGame(unittest.TestCase):
                     if rg.split_level(old)[1] and g.weapons.by_key[base].copies:
                         self.assertEqual(level, max(n for n in g.weapons.by_key[base].copies if n <= rg.split_level(old)[1]))
 
+    def test_never_a_joining_weapon(self):
+        # owner, 2026-12-10: a known receiver's gift weapon is never one it joins with (its base record's starting weapons, plain
+        # form), with the classes' starting weapons as well as vanilla's
+        from randomizer import classes as rc, items as ri
+        item, person = self.read("Item.bin"), self.read("Person.bin")
+        jobs, weapons = rc.Jobs(self.read("Job.bin")), rc.Weapons(item)
+        hit = 0
+        for seed in range(1, 40):
+            edited, _, _ = rc.apply_person(person, seed, jobs, weapons)
+            for g in (self.g, rg.Gifts(ri.ItemPool(item), weapons, jobs, edited, item)):
+                for path, entries in rg.script_paths(False, True):
+                    _, done = rg.apply_script(self.scripts[path], seed, g, path, entries)
+                    for text, new, mode, who in done:
+                        if mode != rg.GIFT or g.pool.kind[rg.full_key(text)[0]] >= rg.WEAPON_KINDS:
+                            continue
+                        hit += 1
+                        self.assertNotIn(rg.split_level(rg.full_key(new)[0])[0], g.receivers[who].owned, (seed, who, new))
+        self.assertGreater(hit, 300)
+
     def test_one_draw_per_receiver(self):
         # Hong Hua's Salamander+3: Kunlun's pickup and offer and Part 3 Ch. 1's re-gift name the same weapon
         for seed in (1, 2, 3, 2410912943095351064):

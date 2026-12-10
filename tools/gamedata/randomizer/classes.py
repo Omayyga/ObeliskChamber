@@ -16,11 +16,14 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
   - each character (CLASS_IDENTS: the pool, Eshmel, Kumos's slot while the second Eshmel is in) gets one draw, with a generator of
     its own (the seed, CLASS_SALT and "class|<identifier>"), carried through all its records:
       1. its boons and banes: a count of each (BOON_COUNTS, BANE_COUNTS: about vanilla's odds), the types drawn from BOON_TYPES;
-      2. its class line: a Master class (or the Elephant Rider, whose line has no Master), weighted by how its strong types match the
-         boons (weight()), then down the tree one tier at a time (a class's lower class, or a class whose higher class it is),
-         weighted the same way, and a Divine class above the Master (or above the Advanced class: the Apsara is above the Dancer;
-         "above" by either link, as below), any Divine class when none is. A class locked to women only for a woman's look (the sex of the look the slot wears; Eshmel's
-         record says "the player's choice", 3, and never gets one); when that leaves a tier empty, a class of the same family (系統).
+      2. its class line (owner, 2026-12-10, plan P1f: the Advanced, Master and Divine classes about even): the top of the line, an
+         Advanced class, a Master and a Divine class, drawn as one among every line top_lines() lists (Job.bin's links, "above" by
+         either link: a class's lower class, or a class whose higher class it is; EXTRA_ADVANCED; the White-magic Divines; the Elephant
+         Rider's own line, which has no Master), each weighted by line_weight(): BALANCE's factors times each class's boon pull
+         (pull(): its strong types matching the boons pull, the banes push, scaled so every class is as easy to pull); then down the
+         tree from the Advanced class one tier at a time, weighted by weight(). A class locked to women only for a woman's look (the
+         sex of the look the slot wears; Eshmel's record says "the player's choice", 3, and never gets one); when that leaves a tier
+         empty, a class of the same family (系統).
       3. a bane in a type some class of the line needs (a least rank) moves to a type none of them needs and no boon or bane has (drawn
          in TYPES order; none left: the bane goes), so a Ranger never has a Bow bane (owner, 2026-12-01).
   - every record of the character with a class: the class of its tier on the line (Commoner/Noble/God: the Beginner one; a
@@ -96,6 +99,37 @@ ELEPHANT = "JID_戦象兵"                    # the Elephant Rider: an Advanced 
 DISMOUNT_SUFFIX = "下馬"
 FEMALE = 2
 MASTER, DIVINE = 4, 5
+ADVANCED = 3
+# The line's top (owner, 2026-12-10, plan P1f, docs/randomizer/HANDOFF.md "### Owner, 2026-12-10 (3fe11f7 installed)"): the Advanced
+# class, the Master and the Divine are drawn as one line (top_lines(), line_weight()). Beside Job.bin's links, the second Master of
+# each pair sharing one Advanced class also leads to a related one (EXTRA_ADVANCED), and a Master with White magic (WHITE_MASTER+) that
+# has a Divine of its own may also take a Divine strong in it (WHITE_DIVINE+: The Trident, The Godhand, The Avatar).
+EXTRA_ADVANCED = {"JID_ハイエピタフ": "JID_フォレストナイト",       # High Savant -> Forest Knight (Shido is Swordmaster's too)
+                  "JID_覚者": "JID_ウァテス",                    # Awakened -> Ovate (Bishop is Wiseman's too)
+                  "JID_セーレ": "JID_カタフラクト",               # Seere -> Cataphract (Bardinger is Orichaldia's too)
+                  "JID_ドラゴンマスター": "JID_ウォーリアー"}       # Bau Lord -> Warrior (Dragoon is Celestial Trooper's too)
+WHITE = 6
+WHITE_MASTER, WHITE_DIVINE = 2, 3
+# A line's weight: the balancing factors of its three classes (BALANCE, in hundredths; 100 when a class has none) times their boon
+# pulls. The pull, in tenths: PULL_BASE + PULL_MATCH x (aptitude in the boon types - in the bane types) x (the tier's mean total of
+# aptitudes / the class's own total), never below PULL_BASE: every class is as easy to pull as another (owner: the Elephant Rider,
+# Cavalry +2 alone, had half its share). The factors were fitted in advance so that the Advanced, Master and Divine classes come out
+# about even over the randomizer's own random boons and banes and the looks' sexes (docs/randomizer/class-balance/, not committed),
+# each within 1/4..4 so no line goes away.
+PULL_BASE, PULL_MATCH = 10, 20
+BALANCE = {
+    # Advanced
+    "JID_シドー": 25, "JID_スナイパー": 103, "JID_フォレストナイト": 25, "JID_レンジャー": 233, "JID_踊り子": 282, "JID_ガーディアン": 400, "JID_ヘヴィアーマー": 131,
+    "JID_ウォーリアー": 28, "JID_鍛冶師": 400, "JID_ウァテス": 51, "JID_ビショップ": 27, "JID_バーディンガー": 49, "JID_カタフラクト": 60, "JID_トルバドール": 400,
+    "JID_カラドリオス": 400, "JID_ドラグーン": 25, "JID_戦象兵": 208,
+    # Master
+    "JID_ソードマスター": 400, "JID_マスターアーチ": 25, "JID_ホーリーランサー": 25, "JID_ハイエピタフ": 350, "JID_ボウナイト": 99, "JID_シャドーシーカー": 25,
+    "JID_トリックスター": 83, "JID_バトルマスター": 25, "JID_フォートレス": 25, "JID_バトルモンク": 400, "JID_ドルイド": 400, "JID_ワイズマン": 284, "JID_覚者": 126,
+    "JID_オリハルディア": 400, "JID_グレートナイト": 400, "JID_セーレ": 105, "JID_ヴァルキュリウム": 25, "JID_バイヴ・カハ": 34, "JID_聖天翼兵": 400, "JID_ドラゴンマスター": 53,
+    # Divine
+    "JID_ザ・ブレイド": 135, "JID_ザ・カラミティ": 106, "JID_ザ・トライデント": 66, "JID_ジ・アプサラス": 241, "JID_ジ・エターナル": 180, "JID_ザ・ゴッドハンド": 72,
+    "JID_ジ・アヴァタール": 50, "JID_ザ・キャバリアー": 67,
+}
 # Item.bin フラグ bits: 0x4 demo and monster weapons, 0x100 a story's copy, 0x4000 a lord's own weapon; 0x400 a unique weapon, 0x2 The
 # Nameless and the unique weapons' forged copies
 NOT_DRAWN_FLAGS = 0x4 | 0x100 | 0x4000
@@ -476,6 +510,67 @@ def pick_weighted(rng, cands, boons, banes):
     return cands[-1]
 
 
+def aptitude_total(job):
+    """What a class's boons can pull on: its aptitudes above 0 in BOON_TYPES."""
+    return sum(max(0, job.apt[i]) for i in BOON_TYPES)
+
+
+def tier_mean(jobs, tier):
+    """(numerator, denominator) of a tier's mean aptitude_total() over its drawable classes (Master: and the Elephant Rider)."""
+    cs = [j for j in jobs.list if jobs.drawable(j.key) and (j.tier == tier or (tier == MASTER and j.key == ELEPHANT))]
+    return sum(aptitude_total(j) for j in cs), len(cs)
+
+
+def pull(job, mean, boons, banes):
+    """A class's boon pull, in tenths (see PULL_BASE)."""
+    g = sum(max(0, job.apt[i]) for i in boons) - sum(max(0, job.apt[i]) for i in banes)
+    if g <= 0:
+        return PULL_BASE
+    return PULL_BASE + PULL_MATCH * g * mean[0] // (aptitude_total(job) * mean[1])
+
+
+def linked(up, low):
+    """Job.bin links `low` below `up` (up's lower class, or low's higher class)."""
+    return up.lower == low.key or low.upper == up.key
+
+
+def top_lines(jobs, female):
+    """Every (Advanced class, Master, Divine) line a character may draw, in order: per Master (Job.bin order), its linked Advanced
+    classes then EXTRA_ADVANCED's, per Advanced class the Divines linked to the Master or to it, then (WHITE_MASTER) the Divines strong
+    in White magic, or every Divine when none is linked; then the Elephant Rider's own line (it is its Master too) with every Divine.
+    Classes locked to women only for a woman's look."""
+    def tier(t):
+        return [j for j in jobs.list if jobs.drawable(j.key) and j.tier == t and (j.sex != FEMALE or female)]
+    advs, divs = tier(ADVANCED), tier(DIVINE)
+    out = []
+    for m in tier(MASTER):
+        below = [a for a in advs if linked(m, a)]
+        extra = jobs.by_key.get(EXTRA_ADVANCED.get(m.key))
+        if extra is not None and extra in advs and extra not in below:
+            below.append(extra)
+        for a in below:
+            above = [d for d in divs if linked(d, m) or linked(d, a)]
+            if m.apt[WHITE] >= WHITE_MASTER and any(linked(d, m) for d in divs):
+                above += [d for d in divs if d not in above and d.apt[WHITE] >= WHITE_DIVINE]
+            out += [(a, m, d) for d in above or divs]
+    el = jobs.by_key.get(ELEPHANT)
+    if el is not None and el in advs:
+        out += [(el, el, d) for d in divs]
+    return out
+
+
+def line_weight(line, means, boons, banes):
+    """A line's weight (see PULL_BASE): BALANCE's factors times the pulls; the Elephant Rider's line counts it once."""
+    a, m, d = line
+    w = BALANCE.get(a.key, 100) * BALANCE.get(d.key, 100)
+    w *= pull(a, means[ADVANCED], boons, banes) * pull(d, means[DIVINE], boons, banes)
+    if m is not a:
+        w *= BALANCE.get(m.key, 100) * pull(m, means[MASTER], boons, banes)
+    else:
+        w *= 100 * PULL_BASE
+    return w
+
+
 def draw_character(seed, ident, jobs, female):
     """One character's draw (Draw): its generator is the seed's, CLASS_SALT's and "class|<ident>"'s alone."""
     rng = rng_for(seed, "class|" + ident)
@@ -492,16 +587,21 @@ def draw_character(seed, ident, jobs, female):
     def drawable(tier):
         return [j for j in jobs.list if jobs.drawable(j.key) and j.tier == tier and ok(j)]
 
-    masters = [j for j in jobs.list if jobs.drawable(j.key) and ok(j) and (j.tier == MASTER or j.key == ELEPHANT)]
-    m = pick_weighted(rng, masters, boons, banes)
-    line = {MASTER: m.key}
-    cur = m
-    for tier in (3, 2, 1):
-        if cur.tier == tier:            # the Elephant Rider: its own line's Advanced class too
-            line[tier] = cur.key
-            continue
+    lines = top_lines(jobs, female)
+    means = {t: tier_mean(jobs, t) for t in (ADVANCED, MASTER, DIVINE)}
+    ws = [line_weight(x, means, boons, banes) for x in lines]
+    r = rng.next() % sum(ws)
+    a, m, d = lines[-1]
+    for x, w in zip(lines, ws):
+        if r < w:
+            a, m, d = x
+            break
+        r -= w
+    line = {ADVANCED: a.key, MASTER: m.key, DIVINE: d.key}
+    cur = a
+    for tier in (2, 1):
         allowed = drawable(tier)
-        cands = [j for j in allowed if j.key == cur.lower or j.upper == cur.key]
+        cands = [j for j in allowed if linked(cur, j)]
         if not cands:
             cands = [j for j in allowed if j.family == cur.family] or allowed
         if not cands:
@@ -509,10 +609,6 @@ def draw_character(seed, ident, jobs, female):
             continue
         cur = pick_weighted(rng, cands, boons, banes)
         line[tier] = cur.key
-    divine = drawable(DIVINE)
-    tops = [jobs.by_key[line[MASTER]], jobs.by_key[line[3]]]
-    above = [j for j in divine if any(j.lower == t.key or t.upper == j.key for t in tops)] or divine
-    line[DIVINE] = pick_weighted(rng, above, boons, banes).key if above else line[MASTER]
     # a bane in a type the line needs (owner, 2026-12-01: a Ranger with a Bow bane) moves to a type the line does not need, nor a boon
     # or bane has; none left: it goes
     needed = {i for t in range(1, DIVINE + 1) for i in BOON_TYPES if jobs.by_key[line[t]].least[i]}
@@ -551,24 +647,26 @@ def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player=False, only
     return None if w is None else upgrade(rng, w, stage)
 
 
-def wield_kinds(weapons, jobs, job, ranks, player=False):
+def wield_kinds(weapons, jobs, job, ranks, player=False, exclude=()):
     """The weapon types a unit of class `job` with `ranks` draws its weapons from: the types its class needs that it has a rank in,
-    else any type its class can use that it has a rank in; only the types with a weapon it can wield. arts.py picks a boss's forced
-    combat arts' type among them."""
+    else any type its class can use that it has a rank in; only the types with a weapon it can wield (but `exclude`'s plain weapons).
+    arts.py picks a boss's forced combat arts' type among them."""
     j = jobs.by_key[job]
     kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k] and j.apt[k] >= 0]
     kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k] and j.apt[k] >= 0]
-    return [k for k in kinds if any(w.wieldable(ranks) for w in weapons.pool[k] if not (player and w.variant()))]
+    return [k for k in kinds
+            if any(w.wieldable(ranks) for w in weapons.pool[k] if not (player and w.variant()) and w.key not in exclude)]
 
 
-def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False, only=None):
+def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False, only=None, exclude=()):
     """A plain weapon (Weapon) a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a
     boon type BOON_WEAPON_WEIGHT times as likely; `only`: that type, when it is one of them), of the highest rank band in that type it
-    can wield (its own level), or None. The story gifts (gifts.py) draw with it too, with `player`: never a story variant."""
+    can wield (its own level), or None. The story gifts (gifts.py) draw with it too, with `player`: never a story variant, and
+    `exclude`: plain weapons left out (the receiver's own)."""
     def drawable(k):
-        return [w for w in weapons.pool[k] if not (player and w.variant())]
+        return [w for w in weapons.pool[k] if not (player and w.variant()) and w.key not in exclude]
 
-    kinds = wield_kinds(weapons, jobs, job, ranks, player)
+    kinds = wield_kinds(weapons, jobs, job, ranks, player, exclude)
     if not kinds:
         return None
     if only in kinds:

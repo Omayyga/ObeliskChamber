@@ -117,7 +117,64 @@ const std::pair<unsigned, unsigned> kBaneCounts[] = {{0, 50}, {1, 30}, {2, 15}, 
 constexpr int kWeightBase = 1, kWeightMatch = 2;
 constexpr uint64_t kBoonWeaponWeight = 2;
 constexpr uint8_t kFemaleSex = 2;
-constexpr uint8_t kMasterTier = 4, kDivineTier = 5;
+constexpr uint8_t kMasterTier = 4, kDivineTier = 5, kAdvancedTier = 3;
+// The line's top (randomizer/classes.py EXTRA_ADVANCED, WHITE_MASTER, WHITE_DIVINE, PULL_BASE, BALANCE: owner, 2026-12-10, plan P1f)
+const std::pair<const char*, const char*> kExtraAdvanced[] = {
+    {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "JID_\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xac\xe3\x82\xb9\xe3\x83\x88\xe3\x83\x8a\xe3\x82\xa4\xe3\x83\x88"},   // JID_ハイエピタフ -> JID_フォレストナイト
+    {"JID_\xe8\xa6\x9a\xe8\x80\x85", "JID_\xe3\x82\xa6\xe3\x82\xa1\xe3\x83\x86\xe3\x82\xb9"},   // JID_覚者 -> JID_ウァテス
+    {"JID_\xe3\x82\xbb\xe3\x83\xbc\xe3\x83\xac", "JID_\xe3\x82\xab\xe3\x82\xbf\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xaf\xe3\x83\x88"},   // JID_セーレ -> JID_カタフラクト
+    {"JID_\xe3\x83\x89\xe3\x83\xa9\xe3\x82\xb4\xe3\x83\xb3\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "JID_\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xaa\xe3\x82\xa2\xe3\x83\xbc"},   // JID_ドラゴンマスター -> JID_ウォーリアー
+};
+constexpr size_t kWhite = 6;
+constexpr int kWhiteMaster = 2, kWhiteDivine = 3;
+constexpr uint64_t kPullBase = 10, kPullMatch = 20;
+const std::pair<const char*, uint64_t> kBalance[] = {
+    {"JID_\xe3\x82\xb7\xe3\x83\x89\xe3\x83\xbc", 25},   // JID_シドー
+    {"JID_\xe3\x82\xb9\xe3\x83\x8a\xe3\x82\xa4\xe3\x83\x91\xe3\x83\xbc", 103},   // JID_スナイパー
+    {"JID_\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xac\xe3\x82\xb9\xe3\x83\x88\xe3\x83\x8a\xe3\x82\xa4\xe3\x83\x88", 25},   // JID_フォレストナイト
+    {"JID_\xe3\x83\xac\xe3\x83\xb3\xe3\x82\xb8\xe3\x83\xa3\xe3\x83\xbc", 233},   // JID_レンジャー
+    {"JID_\xe8\xb8\x8a\xe3\x82\x8a\xe5\xad\x90", 282},   // JID_踊り子
+    {"JID_\xe3\x82\xac\xe3\x83\xbc\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2\xe3\x83\xb3", 400},   // JID_ガーディアン
+    {"JID_\xe3\x83\x98\xe3\x83\xb4\xe3\x82\xa3\xe3\x82\xa2\xe3\x83\xbc\xe3\x83\x9e\xe3\x83\xbc", 131},   // JID_ヘヴィアーマー
+    {"JID_\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xaa\xe3\x82\xa2\xe3\x83\xbc", 28},   // JID_ウォーリアー
+    {"JID_\xe9\x8d\x9b\xe5\x86\xb6\xe5\xb8\xab", 400},   // JID_鍛冶師
+    {"JID_\xe3\x82\xa6\xe3\x82\xa1\xe3\x83\x86\xe3\x82\xb9", 51},   // JID_ウァテス
+    {"JID_\xe3\x83\x93\xe3\x82\xb7\xe3\x83\xa7\xe3\x83\x83\xe3\x83\x97", 27},   // JID_ビショップ
+    {"JID_\xe3\x83\x90\xe3\x83\xbc\xe3\x83\x87\xe3\x82\xa3\xe3\x83\xb3\xe3\x82\xac\xe3\x83\xbc", 49},   // JID_バーディンガー
+    {"JID_\xe3\x82\xab\xe3\x82\xbf\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xaf\xe3\x83\x88", 60},   // JID_カタフラクト
+    {"JID_\xe3\x83\x88\xe3\x83\xab\xe3\x83\x90\xe3\x83\x89\xe3\x83\xbc\xe3\x83\xab", 400},   // JID_トルバドール
+    {"JID_\xe3\x82\xab\xe3\x83\xa9\xe3\x83\x89\xe3\x83\xaa\xe3\x82\xaa\xe3\x82\xb9", 400},   // JID_カラドリオス
+    {"JID_\xe3\x83\x89\xe3\x83\xa9\xe3\x82\xb0\xe3\x83\xbc\xe3\x83\xb3", 25},   // JID_ドラグーン
+    {"JID_\xe6\x88\xa6\xe8\xb1\xa1\xe5\x85\xb5", 208},   // JID_戦象兵
+    {"JID_\xe3\x82\xbd\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", 400},   // JID_ソードマスター
+    {"JID_\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc\xe3\x82\xa2\xe3\x83\xbc\xe3\x83\x81", 25},   // JID_マスターアーチ
+    {"JID_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc", 25},   // JID_ホーリーランサー
+    {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", 350},   // JID_ハイエピタフ
+    {"JID_\xe3\x83\x9c\xe3\x82\xa6\xe3\x83\x8a\xe3\x82\xa4\xe3\x83\x88", 99},   // JID_ボウナイト
+    {"JID_\xe3\x82\xb7\xe3\x83\xa3\xe3\x83\x89\xe3\x83\xbc\xe3\x82\xb7\xe3\x83\xbc\xe3\x82\xab\xe3\x83\xbc", 25},   // JID_シャドーシーカー
+    {"JID_\xe3\x83\x88\xe3\x83\xaa\xe3\x83\x83\xe3\x82\xaf\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", 83},   // JID_トリックスター
+    {"JID_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", 25},   // JID_バトルマスター
+    {"JID_\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\x88\xe3\x83\xac\xe3\x82\xb9", 25},   // JID_フォートレス
+    {"JID_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\xa2\xe3\x83\xb3\xe3\x82\xaf", 400},   // JID_バトルモンク
+    {"JID_\xe3\x83\x89\xe3\x83\xab\xe3\x82\xa4\xe3\x83\x89", 400},   // JID_ドルイド
+    {"JID_\xe3\x83\xaf\xe3\x82\xa4\xe3\x82\xba\xe3\x83\x9e\xe3\x83\xb3", 284},   // JID_ワイズマン
+    {"JID_\xe8\xa6\x9a\xe8\x80\x85", 126},   // JID_覚者
+    {"JID_\xe3\x82\xaa\xe3\x83\xaa\xe3\x83\x8f\xe3\x83\xab\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2", 400},   // JID_オリハルディア
+    {"JID_\xe3\x82\xb0\xe3\x83\xac\xe3\x83\xbc\xe3\x83\x88\xe3\x83\x8a\xe3\x82\xa4\xe3\x83\x88", 400},   // JID_グレートナイト
+    {"JID_\xe3\x82\xbb\xe3\x83\xbc\xe3\x83\xac", 105},   // JID_セーレ
+    {"JID_\xe3\x83\xb4\xe3\x82\xa1\xe3\x83\xab\xe3\x82\xad\xe3\x83\xa5\xe3\x83\xaa\xe3\x82\xa6\xe3\x83\xa0", 25},   // JID_ヴァルキュリウム
+    {"JID_\xe3\x83\x90\xe3\x82\xa4\xe3\x83\xb4\xe3\x83\xbb\xe3\x82\xab\xe3\x83\x8f", 34},   // JID_バイヴ・カハ
+    {"JID_\xe8\x81\x96\xe5\xa4\xa9\xe7\xbf\xbc\xe5\x85\xb5", 400},   // JID_聖天翼兵
+    {"JID_\xe3\x83\x89\xe3\x83\xa9\xe3\x82\xb4\xe3\x83\xb3\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", 53},   // JID_ドラゴンマスター
+    {"JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x83\x96\xe3\x83\xac\xe3\x82\xa4\xe3\x83\x89", 135},   // JID_ザ・ブレイド
+    {"JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x82\xab\xe3\x83\xa9\xe3\x83\x9f\xe3\x83\x86\xe3\x82\xa3", 106},   // JID_ザ・カラミティ
+    {"JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x83\x88\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x87\xe3\x83\xb3\xe3\x83\x88", 66},   // JID_ザ・トライデント
+    {"JID_\xe3\x82\xb8\xe3\x83\xbb\xe3\x82\xa2\xe3\x83\x97\xe3\x82\xb5\xe3\x83\xa9\xe3\x82\xb9", 241},   // JID_ジ・アプサラス
+    {"JID_\xe3\x82\xb8\xe3\x83\xbb\xe3\x82\xa8\xe3\x82\xbf\xe3\x83\xbc\xe3\x83\x8a\xe3\x83\xab", 180},   // JID_ジ・エターナル
+    {"JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x82\xb4\xe3\x83\x83\xe3\x83\x89\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x89", 72},   // JID_ザ・ゴッドハンド
+    {"JID_\xe3\x82\xb8\xe3\x83\xbb\xe3\x82\xa2\xe3\x83\xb4\xe3\x82\xa1\xe3\x82\xbf\xe3\x83\xbc\xe3\x83\xab", 50},   // JID_ジ・アヴァタール
+    {"JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x82\xad\xe3\x83\xa3\xe3\x83\x90\xe3\x83\xaa\xe3\x82\xa2\xe3\x83\xbc", 67},   // JID_ザ・キャバリアー
+};
 constexpr uint32_t kNotDrawnFlags = 0x4 | 0x100 | 0x4000;
 constexpr uint32_t kSignatureFlags = 0x2 | 0x400 | 0x4000;   // special weapons: The Nameless, the lords' and unique ones, their copies
 constexpr uint64_t kDropOdds = 20;
@@ -447,6 +504,90 @@ const ClassJob* pick_weighted(uint64_t& s, const std::vector<const ClassJob*>& c
     return cands.back();
 }
 
+// randomizer/classes.py aptitude_total(): what a class's boons can pull on
+uint64_t aptitude_total(const ClassJob& j) {
+    uint64_t t = 0;
+    for (size_t i = 0; i < kTypes; ++i)
+        if (i != kSpecial) t += static_cast<uint64_t>(std::max(0, j.apt[i]));
+    return t;
+}
+
+// randomizer/classes.py tier_mean(): (numerator, denominator) of a tier's mean aptitude_total() (Master: and the Elephant Rider)
+std::pair<uint64_t, uint64_t> tier_mean(const ClassJobs& jobs, uint8_t tier) {
+    uint64_t sum = 0, n = 0;
+    for (const ClassJob& j : jobs.list)
+        if (jobs.drawable(j.key) && (j.tier == tier || (tier == kMasterTier && j.key == kElephant))) sum += aptitude_total(j), ++n;
+    return {sum, n};
+}
+
+// randomizer/classes.py pull(): a class's boon pull, in tenths
+uint64_t class_pull(const ClassJob& j, const std::pair<uint64_t, uint64_t>& mean, const ClassDraw& d) {
+    int g = 0;
+    for (size_t i : d.boons) g += std::max(0, j.apt[i]);
+    for (size_t i : d.banes) g -= std::max(0, j.apt[i]);
+    if (g <= 0) return kPullBase;
+    return kPullBase + kPullMatch * static_cast<uint64_t>(g) * mean.first / (aptitude_total(j) * mean.second);
+}
+
+// randomizer/classes.py linked(): Job.bin links `low` below `up`
+bool class_linked(const ClassJob& up, const ClassJob& low) { return up.lower == low.key || low.upper == up.key; }
+
+struct TopLine {
+    const ClassJob *a, *m, *d;   // the Advanced class, the Master (the Elephant Rider's own line: itself), the Divine
+};
+
+// randomizer/classes.py top_lines(): every line a character may draw, in the same order
+std::vector<TopLine> top_lines(const ClassJobs& jobs, bool female) {
+    auto tier = [&](uint8_t t) {
+        std::vector<const ClassJob*> out;
+        for (const ClassJob& j : jobs.list)
+            if (jobs.drawable(j.key) && j.tier == t && (j.sex != kFemaleSex || female)) out.push_back(&j);
+        return out;
+    };
+    const std::vector<const ClassJob*> advs = tier(kAdvancedTier), divs = tier(kDivineTier);
+    auto in = [](const std::vector<const ClassJob*>& v, const ClassJob* j) { return std::find(v.begin(), v.end(), j) != v.end(); };
+    std::vector<TopLine> out;
+    for (const ClassJob* m : tier(kMasterTier)) {
+        std::vector<const ClassJob*> below;
+        for (const ClassJob* a : advs)
+            if (class_linked(*m, *a)) below.push_back(a);
+        for (const auto& [mk, ak] : kExtraAdvanced) {
+            const ClassJob* extra = m->key == mk ? jobs.get(ak) : nullptr;
+            if (extra && in(advs, extra) && !in(below, extra)) below.push_back(extra);
+        }
+        const bool white = m->apt[kWhite] >= kWhiteMaster &&
+                           std::any_of(divs.begin(), divs.end(), [&](const ClassJob* d) { return class_linked(*d, *m); });
+        for (const ClassJob* a : below) {
+            std::vector<const ClassJob*> above;
+            for (const ClassJob* d : divs)
+                if (class_linked(*d, *m) || class_linked(*d, *a)) above.push_back(d);
+            if (white)
+                for (const ClassJob* d : divs)
+                    if (!in(above, d) && d->apt[kWhite] >= kWhiteDivine) above.push_back(d);
+            for (const ClassJob* d : above.empty() ? divs : above) out.push_back({a, m, d});
+        }
+    }
+    const ClassJob* el = jobs.get(kElephant);
+    if (el && in(advs, el))
+        for (const ClassJob* d : divs) out.push_back({el, el, d});
+    return out;
+}
+
+uint64_t class_balance(const std::string& key) {
+    for (const auto& [k, f] : kBalance)
+        if (key == k) return f;
+    return 100;
+}
+
+// randomizer/classes.py line_weight(): BALANCE's factors times the pulls; the Elephant Rider's line counts it once
+uint64_t line_weight(const TopLine& l, const std::pair<uint64_t, uint64_t> means[kDivineTier + 1], const ClassDraw& d) {
+    uint64_t w = class_balance(l.a->key) * class_balance(l.d->key) * class_pull(*l.a, means[kAdvancedTier], d) *
+                 class_pull(*l.d, means[kDivineTier], d);
+    if (l.m != l.a) w *= class_balance(l.m->key) * class_pull(*l.m, means[kMasterTier], d);
+    else w *= 100 * kPullBase;
+    return w;
+}
+
 ClassDraw draw_character(uint64_t seed, const std::string& ident, const ClassJobs& jobs, bool female) {
     uint64_t s = seed ^ kClassSalt ^ fnv1a64_str("class|" + ident);
     ClassDraw d;
@@ -469,20 +610,29 @@ ClassDraw draw_character(uint64_t seed, const std::string& ident, const ClassJob
             if (jobs.drawable(j.key) && j.tier == tier && ok(j)) out.push_back(&j);
         return out;
     };
-    std::vector<const ClassJob*> masters;
-    for (const ClassJob& j : jobs.list)
-        if (jobs.drawable(j.key) && ok(j) && (j.tier == kMasterTier || j.key == kElephant)) masters.push_back(&j);
-    const ClassJob* cur = pick_weighted(s, masters, d);
-    d.line[kMasterTier] = cur->key;
-    for (uint8_t tier = 3; tier >= 1; --tier) {
-        if (cur->tier == tier) {   // the Elephant Rider: its own line's Advanced class too
-            d.line[tier] = cur->key;
-            continue;
+    // the line's top: one draw among top_lines() (plan P1f), then down the tree from its Advanced class
+    const std::vector<TopLine> lines = top_lines(jobs, female);
+    std::pair<uint64_t, uint64_t> means[kDivineTier + 1] = {};
+    for (uint8_t t : {kAdvancedTier, kMasterTier, kDivineTier}) means[t] = tier_mean(jobs, t);
+    std::vector<uint64_t> ws;
+    uint64_t total = 0;
+    for (const TopLine& l : lines) ws.push_back(line_weight(l, means, d)), total += ws.back();
+    uint64_t r = splitmix64(s) % total;
+    TopLine top = lines.back();
+    for (size_t i = 0; i < lines.size(); ++i) {
+        if (r < ws[i]) {
+            top = lines[i];
+            break;
         }
+        r -= ws[i];
+    }
+    d.line[kAdvancedTier] = top.a->key, d.line[kMasterTier] = top.m->key, d.line[kDivineTier] = top.d->key;
+    const ClassJob* cur = top.a;
+    for (uint8_t tier = 2; tier >= 1; --tier) {
         const std::vector<const ClassJob*> allowed = drawable(tier);
         std::vector<const ClassJob*> cands;
         for (const ClassJob* j : allowed)
-            if (j->key == cur->lower || j->upper == cur->key) cands.push_back(j);
+            if (class_linked(*cur, *j)) cands.push_back(j);
         if (cands.empty())
             for (const ClassJob* j : allowed)
                 if (j->family == cur->family) cands.push_back(j);
@@ -494,17 +644,6 @@ ClassDraw draw_character(uint64_t seed, const std::string& ident, const ClassJob
         cur = pick_weighted(s, cands, d);
         d.line[tier] = cur->key;
     }
-    const std::vector<const ClassJob*> divine = drawable(kDivineTier);
-    std::vector<const ClassJob*> above;
-    const ClassJob* tops[] = {jobs.get(d.line[kMasterTier]), jobs.get(d.line[3])};
-    for (const ClassJob* j : divine)
-        for (const ClassJob* t : tops)
-            if (t && (j->lower == t->key || t->upper == j->key)) {
-                above.push_back(j);
-                break;
-            }
-    if (above.empty()) above = divine;
-    d.line[kDivineTier] = above.empty() ? d.line[kMasterTier] : pick_weighted(s, above, d)->key;
     // a bane in a type the line needs (owner, 2026-12-01: a Ranger with a Bow bane) moves to a type the line does not need, nor a boon
     // or bane has; none left: it goes
     bool needed[kTypes] = {};
@@ -623,10 +762,13 @@ std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
 }
 
 // randomizer/classes.py wield_kinds(): the weapon types a unit of class `job` with `ranks` draws its weapons from: the types its class
-// needs that it has a rank in, else any type its class can use that it has a rank in; only the types with a weapon it can wield
-std::vector<size_t> wield_kinds(const std::string& job, const uint8_t* ranks, bool player) {
+// needs that it has a rank in, else any type its class can use that it has a rank in; only the types with a weapon it can wield (but
+// `exclude`'s plain weapons)
+std::vector<size_t> wield_kinds(const std::string& job, const uint8_t* ranks, bool player, const std::set<std::string>* exclude = nullptr) {
     const ClassJob& j = *g_jobs.get(job);
-    auto drawable = [&](size_t i) { return !(player && g_weapons.list[i].variant()); };
+    auto drawable = [&](size_t i) {
+        return !(player && g_weapons.list[i].variant()) && !(exclude && exclude->count(g_weapons.list[i].key));
+    };
     std::vector<size_t> kinds;
     for (size_t k = 0; k < kWeaponKinds; ++k)
         if (j.least[k] && ranks[k] && j.apt[k] >= 0) kinds.push_back(k);
@@ -642,11 +784,14 @@ std::vector<size_t> wield_kinds(const std::string& job, const uint8_t* ranks, bo
 }
 
 // randomizer/classes.py pick_weapon(): a plain weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type
-// it can wield (its own level), or nullptr; with `player` (the story gifts), never a story variant; `only`: of that type, when it is one
+// it can wield (its own level), or nullptr; with `player` (the story gifts), never a story variant; `only`: of that type, when it is one;
+// `exclude`: plain weapons left out (a story gift's receiver's own)
 const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                               bool player = false, int only = -1) {
-    auto drawable = [&](size_t i) { return !(player && g_weapons.list[i].variant()); };
-    std::vector<size_t> usable = wield_kinds(job, ranks, player);
+                               bool player = false, int only = -1, const std::set<std::string>* exclude = nullptr) {
+    auto drawable = [&](size_t i) {
+        return !(player && g_weapons.list[i].variant()) && !(exclude && exclude->count(g_weapons.list[i].key));
+    };
+    std::vector<size_t> usable = wield_kinds(job, ranks, player, exclude);
     if (usable.empty()) return nullptr;
     if (only >= 0 && std::find(usable.begin(), usable.end(), static_cast<size_t>(only)) != usable.end())
         usable = {static_cast<size_t>(only)};
@@ -695,6 +840,16 @@ std::string class_at_level(const ClassWeapon& w, int level) {
 
 bool gift_classes_known() { return !g_jobs.list.empty() && g_weapons_known; }
 
+// randomizer/gifts.py split_level()'s key: a forged copy's plain key (IID_鉄の剣＋３ -> IID_鉄の剣), any other key as it is
+std::string plain_key(const std::string& key) {
+    const std::string mark = kUpgradeMark;
+    const size_t at = key.rfind(mark);
+    if (at == std::string::npos) return key;
+    const std::string d = key.substr(at + mark.size());
+    if (d.size() != 3 || uint8_t(d[0]) != 0xEF || uint8_t(d[1]) != 0xBC || uint8_t(d[2]) < 0x90 || uint8_t(d[2]) > 0x99) return key;
+    return key.substr(0, at);
+}
+
 // randomizer/gifts.py receivers(): each character's base record (its own model, none borrowed; the first) and every record's identifier
 void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::string, GiftReceiver>* out,
                     std::unordered_map<std::string, std::string>* idents) {
@@ -702,8 +857,10 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t f_class = 0, rank[kTypes] = {}, apt[kTypes] = {};
-    if (!b.open(person.data(), person.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class)) return;
+    uint32_t f_class = 0, f_items = 0, rank[kTypes] = {}, apt[kTypes] = {};
+    if (!b.open(person.data(), person.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class) ||
+        !find_field(b, t, kFieldStartItems, 16, &f_items))
+        return;
     for (size_t i = 0; i < kTypes; ++i)
         if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank[i]) || !find_typed_field(b, t, kClassTypes[i], "s8", &apt[i])) return;
     for (uint32_t n = 0; n < t.count; ++n) {
@@ -720,6 +877,8 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
             const uint8_t a = b.u8(rec + apt[i]);
             if (i != kSpecial && a > 0 && a < 128) r.boons.push_back(i);
         }
+        for (const std::string& x : str_array(b, rec + f_items))
+            if (!x.empty()) r.owned.insert(plain_key(x));
         // randomizer/classes.py apply_person's rule: no rank in any weapon type the class can use: E in its best one
         if (const ClassJob* j = g_jobs.get(r.job)) {
             int best = -1;
@@ -738,7 +897,7 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
 // randomizer/gifts.py Gifts.draw(), a known receiver's part: a weapon it can wield at `level`, or "" (its class unknown, or none fits)
 std::string gift_weapon(uint64_t& s, const GiftReceiver& r, int level) {
     if (!g_jobs.get(r.job)) return "";
-    const ClassWeapon* w = pick_weapon(s, r.job, r.ranks, r.boons, true);
+    const ClassWeapon* w = pick_weapon(s, r.job, r.ranks, r.boons, true, -1, &r.owned);
     return w ? class_at_level(*w, level) : std::string();
 }
 

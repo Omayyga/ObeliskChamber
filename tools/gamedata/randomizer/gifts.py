@@ -11,7 +11,9 @@ engine adds it, and the replacement is written the same way):
     naming one constant get the same item (owner: OK).
   - GIFT: given to a known character (its identifier): a weapon becomes a weapon that character can wield, drawn as classes.py draws a
     starting weapon for its class, ranks and boons (pick_weapon()), from its base record in Person.bin as the other parts left it (with
-    no rank in any weapon type its class can use, E in the class's best type, as classes.py gives a record: vanilla Hong Hua); a gift
+    no rank in any weapon type its class can use, E in the class's best type, as classes.py gives a record: vanilla Hong Hua), never
+    a weapon it joins with (owner, 2026-12-10: its base record's starting weapons, 初期アイテム, by their plain form: Hong Hua's
+    Salamander+3 was often her own starting weapon); a gift
     that is not a weapon becomes anything (draw_anything()). One draw per character and item ("gift|<identifier>|<item>"), so every place
     giving that item to that character gives the same one (Hong Hua's Salamander+3: Kunlun's pickup and offer, Part 3 Ch. 1's re-gift).
   - ANY: no known receiver (the convoy, whoever defeats Dagda): a weapon becomes any pool weapon, anything else anything.
@@ -84,7 +86,7 @@ SCRIPTS = [
     ("Script/hub/Hub_000_SEO.bin", "下級資格手形", ANY, None),
 ]
 
-T_PERSON, F_IDENT, F_CLASS, F_AID, F_REUSE = "個人", "識別子", "兵種", "アセットフラグ", "アセット流用"
+T_PERSON, F_IDENT, F_CLASS, F_AID, F_REUSE, F_ITEMS = "個人", "識別子", "兵種", "アセットフラグ", "アセット流用", "初期アイテム"
 T_ITEM, F_RANGE = "アイテム", "外射程"
 SIDE_STORY, T_SIDE_STORY, F_SIDE_ITEMS = "SideStory.bin", "外伝", "アイテム"
 REWARD, T_NOTICE, T_RENOWN, F_TARGETS, F_REWARD_ITEMS = "Reward.bin", "通知", "名声", "報酬対象", "報酬アイテム"
@@ -130,8 +132,9 @@ def draw_anything(rng, pool):
 
 
 class Receiver:
-    """A character's base record as the other parts left Person.bin: its class, ranks (classes.py PERSON_RANKS) and boons."""
-    __slots__ = ("job", "ranks", "boons")
+    """A character's base record as the other parts left Person.bin: its class, ranks (classes.py PERSON_RANKS), boons and the plain
+    forms of the items it joins with (owned)."""
+    __slots__ = ("job", "ranks", "boons", "owned")
 
 
 def receivers(person_data, jobs):
@@ -140,7 +143,7 @@ def receivers(person_data, jobs):
     (classes.py apply_person's rule)."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table(T_PERSON)
-    f = {n: t.field(n).off for n in (F_IDENT, F_CLASS, F_AID, F_REUSE)}
+    f = {n: t.field(n).off for n in (F_IDENT, F_CLASS, F_AID, F_REUSE, F_ITEMS)}
     rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
     apt_f = [typed_field(t, n, "s8").off for n in TYPES]
     out, idents = {}, {}
@@ -155,6 +158,7 @@ def receivers(person_data, jobs):
         r.job = b.string(rec + f[F_CLASS])
         r.ranks = [b.d[H + rec + o] for o in rank_f]
         r.boons = [i for i, o in enumerate(apt_f) if i != SPECIAL and 0 < b.d[H + rec + o] < 128]
+        r.owned = {split_level(x)[0] for x in _array(b, rec + f[F_ITEMS]) if x}
         j = jobs.by_key.get(r.job)
         if j is not None:
             best = best_weapon_kind(j)
@@ -185,7 +189,7 @@ class Gifts:
         _, level = split_level(old)
         r = self.receivers.get(receiver) if receiver else None
         if r is not None and r.job in self.jobs.by_key:
-            w = pick_weapon(rng, self.weapons, self.jobs, r.job, r.ranks, r.boons, player=True)
+            w = pick_weapon(rng, self.weapons, self.jobs, r.job, r.ranks, r.boons, player=True, exclude=r.owned)
             if w is not None:
                 return at_level(w.key, w.copies, level)
         w = pool.weapons[rng.next() % len(pool.weapons)]
