@@ -49,6 +49,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
+    With randomize_arts, a boss whose forced combat arts were drawn in a weapon type (arts.forced_kinds) carries a weapon of it: its
+    first weapon drawn is of that type, else one is added.
   - the Prologue's fixed deploy slots (ROOM_MAPS, no preparation screen): a slot whose unit will have a 2x2 class (the Elephant Rider)
     becomes a 2x2 slot (配置 サイズ 2, as the game marks its own: Part 3's deploy maps, Anna in SCXX_08), and where that unit would have
     no room a slot moves one tile (ROOM_MOVES). Else they stay (owner, 2026-12-06: Troy as an Elephant Rider did not spawn in Ch. 2).
@@ -542,27 +544,35 @@ def upgrade(rng, w, stage):
     return copies[max(below)] if below else w.key
 
 
-def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player=False):
-    """A weapon a unit of class `job` with `ranks` can wield (pick_weapon(); `player`: no story variant), upgraded by the story stage
-    (upgrade()), or None."""
-    w = pick_weapon(rng, weapons, jobs, job, ranks, boons, player)
+def draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player=False, only=None):
+    """A weapon a unit of class `job` with `ranks` can wield (pick_weapon(); `player`: no story variant; `only`: of that type),
+    upgraded by the story stage (upgrade()), or None."""
+    w = pick_weapon(rng, weapons, jobs, job, ranks, boons, player, only)
     return None if w is None else upgrade(rng, w, stage)
 
 
-def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False):
-    """A plain weapon (Weapon) a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a
-    boon type BOON_WEAPON_WEIGHT times as likely), of the highest rank band in that type it can wield (its own level), or None. The
-    story gifts (gifts.py) draw with it too, with `player`: never a story variant."""
+def wield_kinds(weapons, jobs, job, ranks, player=False):
+    """The weapon types a unit of class `job` with `ranks` draws its weapons from: the types its class needs that it has a rank in,
+    else any type its class can use that it has a rank in; only the types with a weapon it can wield. arts.py picks a boss's forced
+    combat arts' type among them."""
     j = jobs.by_key[job]
+    kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k] and j.apt[k] >= 0]
+    kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k] and j.apt[k] >= 0]
+    return [k for k in kinds if any(w.wieldable(ranks) for w in weapons.pool[k] if not (player and w.variant()))]
 
+
+def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False, only=None):
+    """A plain weapon (Weapon) a unit of class `job` with `ranks` can wield (a type its class uses, else any type it has a rank in; a
+    boon type BOON_WEAPON_WEIGHT times as likely; `only`: that type, when it is one of them), of the highest rank band in that type it
+    can wield (its own level), or None. The story gifts (gifts.py) draw with it too, with `player`: never a story variant."""
     def drawable(k):
         return [w for w in weapons.pool[k] if not (player and w.variant())]
 
-    kinds = [k for k in range(WEAPON_KINDS) if j.least[k] and ranks[k] and j.apt[k] >= 0]
-    kinds = kinds or [k for k in range(WEAPON_KINDS) if ranks[k] and j.apt[k] >= 0]
-    kinds = [k for k in kinds if any(w.wieldable(ranks) for w in drawable(k))]
+    kinds = wield_kinds(weapons, jobs, job, ranks, player)
     if not kinds:
         return None
+    if only in kinds:
+        kinds = [only]
     ws = [BOON_WEAPON_WEIGHT if k in boons else 1 for k in kinds]
     r = rng.next() % sum(ws)
     kind = kinds[-1]
@@ -600,34 +610,42 @@ def is_weapon(k, weapons, jobs):
     return w is not None and (w.kind < WEAPON_KINDS or k in jobs.own_weapons)
 
 
-def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage, player=False):
+def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage, player=False, want=None):
     """A unit's items with its weapons drawn again (see the module's rules), in place: a special weapon stays, any other becomes
     the class's own weapon (in order) or a random one it can wield. A weapon is added (the class's own, else a random one) when a
     special weapon stayed and nothing was drawn beside it, or (ensure) when the unit has no weapon it can wield. fixed: a map's
     five slots (None for an empty one; the weapon goes into the first empty slot, or nowhere); else a Person.bin list (appended).
-    player: the weapons may end up with the player (no story variant). Returns (new items, how many weapons drawn or added)."""
+    player: the weapons may end up with the player (no story variant). want: a weapon type the unit must carry (its forced combat
+    arts' type, arts.py): the first weapon drawn is of that type, else one of that type is added. Returns (new items, how many
+    weapons drawn or added)."""
     j = jobs.by_key[job]
     out = list(items)
     changed = 0
     own = list(j.own)
     usable = kept = False
+    has_want = want is None
     for i, k in enumerate(items):
         if not is_weapon(k, weapons, jobs):
             continue
         w = weapons.by_key[k]
         if w.signature():
             usable = usable or w.usable(j, ranks)
+            has_want = has_want or (w.kind == want and w.usable(j, ranks))
             kept = True
             continue
-        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player)
+        n = own.pop(0) if own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player, None if has_want else want)
         if n is None:
             continue
         out[i] = n
         changed += 1
         usable = True
-    if not (kept and not changed) and not (ensure and not usable):
+        has_want = has_want or weapons.by_key[n].kind == want
+    if has_want and not (kept and not changed) and not (ensure and not usable):
         return out, changed
-    add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player)
+    if not has_want:
+        add = draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player, want)
+    else:
+        add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player)
     if add is None:
         return out, changed
     if not fixed:
@@ -820,10 +838,10 @@ def apply_growth_plans(data, draws, shared, jobs):
 
 
 # ---- Dispos/*.bin ----------------------------------------------------------------------------------------------------------------------
-def apply_dispos(data, seed, records, jobs, weapons, name):
+def apply_dispos(data, seed, records, jobs, weapons, name, want=None):
     """A map's placements: the weapons of every boss (records: {PID: Record}, the player's own recruits left out) drawn again, a drop
     added 1 time in DROP_ODDS where none was, a mount of the wrong kind removed; upgrades by the map's stage (name: its file name).
-    Returns (bytes, (weapons, drops, mounts, slots changed for a 2x2 class: ROOM_MAPS, ROOM_MOVES))."""
+    want: {PID: the weapon type its forced combat arts need} (arts.forced_kinds), carried by that boss. Returns (bytes, (weapons, drops, mounts, slots changed for a 2x2 class: ROOM_MAPS, ROOM_MOVES))."""
     b = gamedata_bin.parse(bytes(data))
     none = (bytes(data), (0, 0, 0, 0))
     if b is None:
@@ -855,7 +873,8 @@ def apply_dispos(data, seed, records, jobs, weapons, name):
         rng = rng_for(seed, "carry|%s|%s" % (pid, "|".join("%d:%s" % (i, items[i]) for i in slots)))
         had = any(drops[i] for i in slots)
         player = army == PLAYER_ARMY or had          # its weapons may end up with the player
-        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, weapon_stage(pid, map_stage(name)), player)
+        new, n = new_items(rng, items, weapons, jobs, r.job, r.ranks, r.boons, True, True, weapon_stage(pid, map_stage(name)), player,
+                           (want or {}).get(pid))
         for o, old, now in zip(f_items, items, new):
             if now != old:
                 e.set_ptr(rec + o, now)

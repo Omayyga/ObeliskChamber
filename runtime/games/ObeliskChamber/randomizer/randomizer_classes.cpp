@@ -622,10 +622,9 @@ std::string upgrade(uint64_t& s, const ClassWeapon& w, uint8_t stage) {
     return best->key;
 }
 
-// randomizer/classes.py pick_weapon(): a plain weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type
-// it can wield (its own level), or nullptr; with `player` (the story gifts), never a story variant
-const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                               bool player = false) {
+// randomizer/classes.py wield_kinds(): the weapon types a unit of class `job` with `ranks` draws its weapons from: the types its class
+// needs that it has a rank in, else any type its class can use that it has a rank in; only the types with a weapon it can wield
+std::vector<size_t> wield_kinds(const std::string& job, const uint8_t* ranks, bool player) {
     const ClassJob& j = *g_jobs.get(job);
     auto drawable = [&](size_t i) { return !(player && g_weapons.list[i].variant()); };
     std::vector<size_t> kinds;
@@ -639,7 +638,18 @@ const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_
         if (std::any_of(g_weapons.pool[k].begin(), g_weapons.pool[k].end(),
                         [&](size_t i) { return drawable(i) && g_weapons.list[i].wieldable(ranks); }))
             usable.push_back(k);
+    return usable;
+}
+
+// randomizer/classes.py pick_weapon(): a plain weapon a unit of class `job` with `ranks` can wield, of the highest rank band in its type
+// it can wield (its own level), or nullptr; with `player` (the story gifts), never a story variant; `only`: of that type, when it is one
+const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
+                               bool player = false, int only = -1) {
+    auto drawable = [&](size_t i) { return !(player && g_weapons.list[i].variant()); };
+    std::vector<size_t> usable = wield_kinds(job, ranks, player);
     if (usable.empty()) return nullptr;
+    if (only >= 0 && std::find(usable.begin(), usable.end(), static_cast<size_t>(only)) != usable.end())
+        usable = {static_cast<size_t>(only)};
     std::vector<uint64_t> ws;
     uint64_t total = 0;
     for (size_t k : usable) {
@@ -664,10 +674,11 @@ const ClassWeapon* pick_weapon(uint64_t& s, const std::string& job, const uint8_
     return &g_weapons.list[pool[static_cast<size_t>(splitmix64(s) % pool.size())]];
 }
 
-// a weapon a unit of class `job` with `ranks` can wield (pick_weapon; `player`: no story variant), upgraded by the story stage, or ""
+// a weapon a unit of class `job` with `ranks` can wield (pick_weapon; `player`: no story variant; `only`: of that type), upgraded by
+// the story stage, or ""
 std::string draw_weapon(uint64_t& s, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons, uint8_t stage,
-                        bool player) {
-    const ClassWeapon* w = pick_weapon(s, job, ranks, boons, player);
+                        bool player, int only = -1) {
+    const ClassWeapon* w = pick_weapon(s, job, ranks, boons, player, only);
     return w ? upgrade(s, *w, stage) : std::string();
 }
 
@@ -751,32 +762,38 @@ std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8
 
 // randomizer/classes.py new_items(): a special weapon stays, any other becomes the class's own or a random one; one is added when a special
 // weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. player: the
-// weapons may end up with the player (no story variant). Returns how many weapons were drawn or added.
+// weapons may end up with the player (no story variant). want: a weapon type the unit must carry (its forced combat arts' type,
+// randomizer_arts.cpp), or -1: the first weapon drawn is of that type, else one of it is added. Returns how many weapons were drawn
+// or added.
 size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                 bool ensure, bool fixed, uint8_t stage, bool player) {
+                 bool ensure, bool fixed, uint8_t stage, bool player, int want = -1) {
     const ClassJob& j = *g_jobs.get(job);
     const std::vector<std::string> items = out;
     size_t changed = 0;
     std::vector<std::string> own = j.own;
-    bool usable = false, kept = false;
+    bool usable = false, kept = false, has_want = want < 0;
     for (size_t i = 0; i < items.size(); ++i) {
         if (!is_class_weapon(items[i])) continue;
         const ClassWeapon& w = *g_weapons.get(items[i]);
         if (w.signature()) {
             usable = usable || w.usable(j, ranks);
+            has_want = has_want || (static_cast<int>(w.kind) == want && w.usable(j, ranks));
             kept = true;
             continue;
         }
         std::string n;
         if (!own.empty()) n = own.front(), own.erase(own.begin());
-        else n = draw_weapon(s, job, ranks, boons, stage, player);
+        else n = draw_weapon(s, job, ranks, boons, stage, player, has_want ? -1 : want);
         if (n.empty()) continue;
         out[i] = n;
         ++changed;
         usable = true;
+        has_want = has_want || static_cast<int>(g_weapons.get(n)->kind) == want;
     }
-    if (!(kept && !changed) && !(ensure && !usable)) return changed;
-    const std::string add = !j.own.empty() ? j.own.front() : draw_weapon(s, job, ranks, boons, stage, player);
+    if (has_want && !(kept && !changed) && !(ensure && !usable)) return changed;
+    const std::string add = !has_want             ? draw_weapon(s, job, ranks, boons, stage, player, want)
+                            : !j.own.empty() ? j.own.front()
+                                             : draw_weapon(s, job, ranks, boons, stage, player);
     if (add.empty()) return changed;
     if (!fixed) {
         out.push_back(add);
@@ -859,6 +876,22 @@ int job_tier(const std::string& key) {
 }
 bool line_mounted(const std::vector<std::string>& line) {
     return std::any_of(line.begin(), line.end(), [](const std::string& k) { return g_jobs.mount_kind(k) >= 0; });
+}
+// randomizer/arts.py _mounted(): a class with a mount, or a dismounted twin (its rider dismounted)
+bool class_mounted(const std::string& key) { return g_jobs.mount_kind(key) >= 0 || ends_with_str(key, kDismountSuffix); }
+
+// randomizer/arts.py forced_kinds() and apply_person: the weapon types a record's class on it can wield (wield_kinds, from its class
+// and ranks in Person.bin); empty when its class is none (monsters, dragons) or Job.bin and Item.bin were not read
+std::vector<size_t> record_wield_kinds(const Bin& b, const Table& t, uint64_t rec) {
+    uint32_t f_class = 0, rank[kTypes] = {};
+    if (!g_jobs_known || !g_weapons_known || !find_field(b, t, kFieldClass, 16, &f_class)) return {};
+    for (size_t i = 0; i < kTypes; ++i)
+        if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank[i])) return {};
+    const std::string job = b.string(rec + f_class) ? b.string(rec + f_class) : "";
+    if (g_jobs.tier_of(job) < 0) return {};
+    uint8_t ranks[kTypes] = {};
+    for (size_t i = 0; i < kTypes; ++i) ranks[i] = b.u8(rec + rank[i]);
+    return wield_kinds(job, ranks, false);
 }
 
 // A record's boons and banes as Person.bin gives them (aptitude +1 / -1, every type but Special), in the types' order
@@ -1095,7 +1128,9 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         bool had = false;
         for (size_t i : slots) had = had || b.u32(rec + f_drops[i]) != 0;
         const bool player = army == kPlayerArmy || had;   // its weapons may end up with the player
-        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, weapon_stage(pid, stage), player);
+        const auto wi = g_art_kinds.find(pid);   // the weapon type its forced combat arts were drawn in (randomizer_arts.cpp)
+        counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, weapon_stage(pid, stage), player,
+                               wi == g_art_kinds.end() ? -1 : wi->second);
         for (size_t k = 0; k < 5; ++k)
             if (now[k] != items[k]) e.set_ptr(rec + f_items[k], now[k]);
         if (army != kPlayerArmy) {

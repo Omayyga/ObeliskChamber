@@ -62,3 +62,9 @@
 5150||off|off|off|off|off|off|class|random
 65||off|off|off|off|off|on
 16802579915346099121||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
+1234||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|shuffle
+4321||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|full
+42||off|off|off|off|off|on|off|off|off|random|off|off|off|off|off|off|full
+777||on|on|off|shuffle|off|on|class|class|shuffle|class|off|off|off|off|off|off|shuffle
+4242|Han=Ksm|on|on|off|off|off|on|redistribute|class|random|random|off|off|off|off|off|off|full
+16802579915346099121||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|shuffle

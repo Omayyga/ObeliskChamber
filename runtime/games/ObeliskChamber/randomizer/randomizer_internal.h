@@ -149,6 +149,7 @@ struct Settings {
     bool gifts = false;           // randomize_gifts
     bool mapchests = false;       // randomize_mapchests
     bool townitems = false;       // randomize_townitems
+    int arts = 0;                 // randomize_arts: 0 off, 1 shuffle, 2 full
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -463,6 +464,8 @@ bool match_dispos(const std::string& key);
 void edit_dispos(const NxModFile* file, void*);
 uint64_t fnv1a64_str(const std::string& s);
 std::vector<std::string> forced_attack_spells();                 // the low-tier black spells, as items (every one attacks)
+std::vector<std::string> spell_new_idents(bool kasumi);          // the pool characters with no spell list (and Kumos's slot)
+std::string spell_rank_name(unsigned rank);                      // "E" .. "S+" (技能レベル 1-12)
 bool has_attack_spell(const std::vector<std::string>& items);    // a black spell that attacks is among these items
 bool ends_with_str(const std::string& s, const std::string& end);
 // A data[] field's strings ("" for a null element)
@@ -479,6 +482,11 @@ extern bool g_class_records_known;
 std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[4], const std::string& name);
 std::vector<std::string> class_idents(bool kasumi);   // the pool, Eshmel, Kumos's slot while the second Eshmel is in
 std::vector<std::string> boss_idents();               // the named bosses outside the pool with an identifier (classes.py BOSS_IDENTS)
+std::vector<std::string> boss_keys();                 // boss_idents, then the one-off boss records by PID (classes.py boss_keys)
+bool class_mounted(const std::string& key);           // a class with a mount, or a dismounted twin
+// the weapon types a record's class on it can wield (classes.py wield_kinds); empty when its class is none or Job.bin and Item.bin
+// were not read
+std::vector<size_t> record_wield_kinds(const Bin& b, const Table& t, uint64_t rec);
 bool stats_class_line(uint64_t seed, const std::string& ident, bool female, std::vector<std::string>* line, std::vector<size_t>* boons,
                       std::vector<size_t>* banes);
 bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector<size_t>* boons, std::vector<size_t>* banes);
@@ -512,6 +520,13 @@ const char* stats_mode_name(int mode);
 int stats_mode(const std::string& key);   // an ini key's mode (randomize_stats, randomize_growths)
 void read_stat_jobs(const uint8_t* d, size_t n);   // edit_job hands it Job.bin as it loads (the class-based mode)
 std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+// randomizer_arts.cpp
+int art_mode();                       // the ini key randomize_arts
+std::string art_mode_name(int mode);
+std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed);
+void edit_growth_arts(const NxModFile* file, void*);   // a late edit of Growth.bin, after Person.bin (the plan)
+// PID -> the weapon type its forced combat arts were drawn in (apply_person_arts -> apply_dispos_classes: that boss carries one)
+extern std::unordered_map<std::string, int> g_art_kinds;
 // randomizer_items.cpp
 void edit_item_pool(const NxModFile* file, void*);   // reads the item pool from Item.bin as it loads (no edit)
 bool match_hub_dispos(const std::string& key);

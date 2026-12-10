@@ -72,9 +72,10 @@ def spells_main(a, person_data, look):
     return edited
 
 
-def maps_main(a, bosses, classes):
+def maps_main(a, bosses, classes, want=None):
     """Every map (Dispos/*.bin): the bosses' spells (bosses: spells.boss_pids, or None) then their weapons (classes: (records, Jobs,
-    Weapons) from classes_main, or None); print each part's line and write --o-dispos."""
+    Weapons) from classes_main, or None; want: arts.forced_kinds, the weapon types their forced arts need); print each part's line
+    and write --o-dispos."""
     from . import spells as rs, classes as rc
     root = os.path.join(a.romfs, "GameData", "Dispos")
     for name in sorted(os.listdir(root)):
@@ -87,7 +88,7 @@ def maps_main(a, bosses, classes):
                 print(rs.dispos_line("Dispos/" + name, n, out))
                 d, changed = out, True
         if classes is not None:
-            out, counts = rc.apply_dispos(d, a.seed, *classes, name)
+            out, counts = rc.apply_dispos(d, a.seed, *classes, name, want)
             if any(counts):
                 print(rc.dispos_line("Dispos/" + name, counts, out))
                 d, changed = out, True
@@ -122,7 +123,11 @@ def classes_main(a, person_data, look):
     jobs, weapons = rc.Jobs(read("Job.bin")), rc.Weapons(read("Item.bin"))
     edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi)
     print("\n".join(lines))
-    maps_main(a, getattr(a, "spell_bosses", None) if a.spells else None, (records, jobs, weapons))
+    want = None
+    if a.arts:          # the weapon types the bosses' forced arts are drawn in (the arts edit Person.bin after the classes)
+        from . import arts as ra
+        want = ra.forced_kinds(edited, a.seed, read("Job.bin"), read("Item.bin"), kasumi)
+    maps_main(a, getattr(a, "spell_bosses", None) if a.spells else None, (records, jobs, weapons), want)
     # the class plans (Growth.bin, a late edit in the runtime: after Person.bin, whose looks decide the draws)
     draws, shared = rc.plan_draws(person_data, a.seed, jobs, kasumi)
     growth, line = rc.apply_growth_plans(getattr(a, "growth_data", None) or read("Growth.bin"), draws, shared, jobs)
@@ -156,6 +161,25 @@ def personal_main(a, person_data, look):
     if a.o_skill:
         with open(a.o_skill, "wb") as fh:
             fh.write(skill)
+    return edited
+
+
+def arts_main(a, person_data, look):
+    """--arts: print what Person.bin and Growth.bin get (Growth.bin after Person.bin, as the runtime's late edit); write --o-growth.
+    Returns the edited Person.bin."""
+    from . import arts as ra
+
+    def read(name):
+        with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
+            return fh.read()
+    edited, lines, plan = ra.apply_person(person_data, a.seed, a.arts, read("Job.bin"), read("Item.bin"), a.classes, look is not None)
+    print("\n".join(lines))
+    growth, lines = ra.apply_growth(getattr(a, "growth_data", None) or read("Growth.bin"), a.seed, a.arts, plan)
+    print("\n".join(lines))
+    a.growth_data = growth
+    if a.o_growth:
+        with open(a.o_growth, "wb") as fh:
+            fh.write(growth)
     return edited
 
 
@@ -292,7 +316,8 @@ def main(argv=None):
     ap.add_argument("--diadems", action="store_true", help="as [fefw] randomize_diadems = on")
     ap.add_argument("--no-units", action="store_true", help="as [fefw] randomize_units = off (with --diadems: the Diadems only)")
     ap.add_argument("--o-skill", help="with --diadems or --personal: write the edited Skill.bin here")
-    ap.add_argument("--o-growth", help="with --diadems: write the edited Growth.bin here")
+    ap.add_argument("--o-growth", help="with --diadems, --spells, --classes, --personal, --arts or --gifts: write the edited "
+                                       "Growth.bin here")
     ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
@@ -305,6 +330,8 @@ def main(argv=None):
     ap.add_argument("--growths", choices=modes, default="off", help="as [fefw] randomize_growths")
     ap.add_argument("--personal", choices=["off", "shuffle", "random"], default="off", help="as [fefw] randomize_personal")
     ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
+    ap.add_argument("--arts", choices=["shuffle", "full"], help="as [fefw] randomize_arts (shuffle: within each tier; full: any art "
+                                                                 "of the row's weapon)")
     ap.add_argument("--chests", action="store_true", help="as [fefw] randomize_chests = on")
     ap.add_argument("--o-hubdispos", help="with --chests or --boxdrops: write each edited HubDispos/*.bin here")
     ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
@@ -335,6 +362,8 @@ def main(argv=None):
             edited = stats_main(a, edited, None)
         if a.personal != "off":
             edited = personal_main(a, edited, None)
+        if a.arts:
+            edited = arts_main(a, edited, None)
         if a.chests or a.shops or a.boxdrops or a.townitems:
             items_main(a)
         if a.gifts or a.mapchests:
@@ -370,6 +399,8 @@ def main(argv=None):
         edited = stats_main(a, edited, look)
     if a.personal != "off":
         edited = personal_main(a, edited, look)
+    if a.arts:
+        edited = arts_main(a, edited, look)
     if a.chests or a.shops or a.boxdrops or a.townitems:
         items_main(a)
     if a.gifts or a.mapchests:

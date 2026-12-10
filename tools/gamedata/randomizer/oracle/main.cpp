@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The randomizer's runtime edits, run on a RomFS dump the way the RomFS image build runs them (services/fs_romfs.cpp): the copies
 // first, then every matching file in path order, the late edits' files last. Usage:
-//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests> [<townitems>]]]]]]]
+//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests> [<townitems> [<arts>]]]]]]]]
 // Every file an edit replaced is written to <outdir>/<its path>; the log goes to stdout.
 #include <algorithm>
 #include <cctype>
@@ -40,7 +40,7 @@ std::vector<uint8_t> read(const fs::path& p) {
 
 int main(int argc, char** argv) {
     if (argc < 10) {
-        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests> [<townitems>]]]]]]]\n");
+        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests> [<townitems> [<arts>]]]]]]]]\n");
         return 2;
     }
     const fs::path romfs = argv[1], outdir = argv[5];
@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     c["randomize_shops"] = argc > 16 ? argv[16] : "off", c["randomize_boxdrops"] = argc > 17 ? argv[17] : "off";
     c["randomize_gifts"] = argc > 18 ? argv[18] : "off", c["randomize_mapchests"] = argc > 19 ? argv[19] : "off";
     c["randomize_townitems"] = argc > 20 ? argv[20] : "off";
+    c["randomize_arts"] = argc > 21 ? argv[21] : "off";
     nxrt::games::ObeliskChamber::randomizer_install();
     const auto& edits = nxrt::services::modapi::edits();
     // the image's files (path -> source on disk): the folders the randomizer edits, then the copies
