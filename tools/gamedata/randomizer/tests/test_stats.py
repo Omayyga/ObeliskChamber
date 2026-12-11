@@ -223,6 +223,54 @@ class TestStatsInGame(unittest.TestCase):
                         self.assertLessEqual(now[1] + no[rst.MAG], cap, (seed, pid))
         self.assertGreater(capped, 0)
 
+    def test_defence_ceiling(self):
+        # Prologue Ch. 2 (owner, 2026-12-11): on every difficulty, a ceiling record's modelled Defence stays within the player team's
+        # best Strength + DEFENCE_MARGIN and its Resistance within the team's best Magic + DEFENCE_MARGIN; nothing else changes
+        mods, tiers = rst.job_mods(self.job)
+        bonus = rst.job_bonuses(self.job)
+        b0 = gb.GameDataBin(self.person)
+        t = b0.table("個人")
+        recs = {b0.key(r): r for r in t.records()}
+        f = {n: t.field(n).off for n in ("識別子", "性別", "兵種")}
+        jobs = rc.Jobs(self.job)
+        base_f, growth_f = rst.stat_fields(t, rst.BASE_BLOCK), rst.stat_fields(t, rst.GROWTH_BLOCK)
+        offset_f = [rst.stat_fields(t, k) for k in rst.OFFSET_BLOCKS]
+        defence = {r + o for pid in rst.CEILING_RECORDS for offs in offset_f for o in (offs[rst.DEF], offs[rst.RES]) for r in [recs[pid]]}
+        cut = 0
+        for seed in range(1, 31):
+            for classes in (False, True):
+                out, _ = rst.apply_person(self.person, seed, rst.CLASS, rst.CLASS, self.job, classes)
+                margin = rst.DEFENCE_MARGIN
+                try:
+                    rst.DEFENCE_MARGIN = 10 ** 4
+                    free, _ = rst.apply_person(self.person, seed, rst.CLASS, rst.CLASS, self.job, classes)
+                finally:
+                    rst.DEFENCE_MARGIN = margin
+                diff = {i - H for i in range(len(out)) if out[i] != free[i]}
+                self.assertTrue(all(any(x <= i < x + 2 for x in defence) for i in diff), seed)   # only the enemies' Def/Res offsets
+                cut += bool(diff)
+                b1 = gb.GameDataBin(out)
+
+                def at_level(pid, own, plan, stats):
+                    r = recs[pid]
+                    new_plan = plan
+                    if classes:
+                        d = rc.draw_character(seed, b0.string(r + f["識別子"]), jobs, b0.d[H + r + f["性別"]] == rc.FEMALE)
+                        new_plan = [(at, k if tiers.get(k, 0) == 0 else d.line[tiers[k]]) for at, k in plan]
+                    level = b0.d[H + r + t.field("固定成長").off]
+                    return [rst.level_stat(rst.read_stats(b1, r, base_f), rst.read_stats(b1, r, growth_f), new_plan,
+                                           b0.string(r + f["兵種"]), level, mods, bonus, s) for s in stats]
+                team = [at_level(pid, own, plan, (rst.STR, rst.MAG)) for pid, (own, plan) in rst.TEAM_RECORDS.items()]
+                cap_def = max(x[0] for x in team) + rst.DEFENCE_MARGIN
+                cap_res = max(x[1] for x in team) + rst.DEFENCE_MARGIN
+                for pid, (own, plan) in rst.CEILING_RECORDS.items():
+                    now = at_level(pid, own, plan, (rst.DEF, rst.RES))
+                    for offs in offset_f:
+                        no = rst.read_stats(b1, recs[pid], offs)
+                        self.assertLessEqual(now[0] + no[rst.DEF], cap_def, (seed, pid))
+                        self.assertLessEqual(now[1] + no[rst.RES], cap_res, (seed, pid))
+        self.assertGreater(cut, 10)
+
     def test_level_stat(self):
         mods = {"A": [0, 10, 0, 0, 0, 0, 0, 0, 0], "B": [0, 20, 0, 0, 0, 0, 0, 0, 0]}
         bonus = {"B": [0, 3, 0, 0, 0, 0, 0, 0, 0]}

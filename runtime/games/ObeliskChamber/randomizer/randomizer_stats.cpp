@@ -31,6 +31,15 @@ const CeilingRecord kCeilingRecords[] = {
     {"PID_SC00_05_\xe3\x83\xac\xe3\x83\x80", "JID_\xe8\xb8\x8a\xe3\x82\x8a\xe5\xad\x90", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe7\x8c\x9f\xe5\x85\xb5"}, {20, "JID_\xe3\x83\xad\xe3\x83\xbc\xe3\x82\xb0"}, {35, "JID_\xe3\x83\xac\xe3\x83\xb3\xe3\x82\xb8\xe3\x83\xa3\xe3\x83\xbc"}, {45, "JID_\xe3\x82\xb7\xe3\x83\xa3\xe3\x83\x89\xe3\x83\xbc\xe3\x82\xb7\xe3\x83\xbc\xe3\x82\xab\xe3\x83\xbc"}, {55, "JID_\xe3\x82\xb8\xe3\x83\xbb\xe3\x82\xa2\xe3\x83\x97\xe3\x82\xb5\xe3\x83\xa9\xe3\x82\xb9"}}},   // PID_SC00_05_レダ JID_無職 JID_猟兵 JID_ローグ JID_レンジャー JID_シャドーシーカー JID_ジ・アプサラス
     {"PID_SC00_05_\xe3\x83\xaa\xe3\x83\xb3\xe3\x83\x89", "JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", {}},   // PID_SC00_05_リンド 
 };
+// Prologue Ch. 2's defence ceiling (randomizer/stats.py DEFENCE_MARGIN, TEAM_RECORDS): on each difficulty, a ceiling record's modelled
+// Defence stays at most the player team's best Strength + kDefenceMargin, its Resistance the team's best Magic + kDefenceMargin; the
+// team (Eshmel and the two open slots, Hong Hua and Troy), their vanilla class and class plan
+constexpr int kDefenceMargin = 2;
+const CeilingRecord kTeamRecords[] = {
+    {"PID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab", "JID_\xe3\x82\xac\xe3\x83\xbc\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2\xe3\x83\xb3", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe5\x85\xb5\xe5\xa3\xab"}, {20, "JID_\xe9\x87\x8d\xe8\xa3\x85\xe6\xad\xa9\xe5\x85\xb5"}, {35, "JID_\xe3\x82\xac\xe3\x83\xbc\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2\xe3\x83\xb3"}, {45, "JID_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc"}, {55, "JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x83\x88\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x87\xe3\x83\xb3\xe3\x83\x88"}}},   // PID_イシュマール JID_無職 JID_兵士 JID_重装歩兵 JID_ガーディアン JID_ホーリーランサー JID_ザ・トライデント
+    {"PID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\xab", "JID_\xe3\x82\xa6\xe3\x82\xa1\xe3\x83\x86\xe3\x82\xb9", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe5\x91\xaa\xe3\x81\x84\xe5\xb8\xab"}, {20, "JID_\xe3\x82\xb7\xe3\x83\xa3\xe3\x83\xbc\xe3\x83\x9e\xe3\x83\xb3"}, {35, "JID_\xe3\x82\xa6\xe3\x82\xa1\xe3\x83\x86\xe3\x82\xb9"}, {45, "JID_\xe3\x83\x89\xe3\x83\xab\xe3\x82\xa4\xe3\x83\x89"}}},   // PID_コウカ JID_無職 JID_呪い師 JID_シャーマン JID_ウァテス JID_ドルイド
+    {"PID_\xe3\x83\x88\xe3\x83\xad\xe3\x82\xa4\xe3\x82\xa2", "JID_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\xa2\xe3\x83\xb3\xe3\x82\xaf", {{1, "JID_\xe7\x84\xa1\xe8\x81\xb7"}, {5, "JID_\xe5\x91\xaa\xe3\x81\x84\xe5\xb8\xab"}, {20, "JID_\xe3\x83\x97\xe3\x83\xaa\xe3\x83\xbc\xe3\x82\xb9\xe3\x83\x88"}, {35, "JID_\xe3\x83\x93\xe3\x82\xb7\xe3\x83\xa7\xe3\x83\x83\xe3\x83\x97"}, {45, "JID_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\xa2\xe3\x83\xb3\xe3\x82\xaf"}}},   // PID_トロイア JID_無職 JID_呪い師 JID_プリースト JID_ビショップ JID_バトルモンク
+};
 constexpr const char* kFieldFixedLevel = "\xe5\x9b\xba\xe5\xae\x9a\xe6\x88\x90\xe9\x95\xb7";   // 固定成長
 const char* const kStatsModes[] = {"off", "shuffle", "redistribute", "random", "class"};
 
@@ -390,22 +399,18 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
     }
     // Prologue Ch. 2's ceiling (randomizer/stats.py apply_ceiling): `b` has the vanilla stats, `out` the drawn ones and moved offsets
     size_t capped = 0, capped_recs = 0;
+    bool have_caps = false;
+    int caps_def = 0, caps_res = 0;
     if (drawn) {
         uint32_t f_level = 0, off_cls = 0;
         find_field(b, t, kFieldFixedLevel, 1, &f_level);
         find_field(b, t, kStatsJobTable, 16, &off_cls);
         Bin nb;
         nb.open(out.data(), out.size());
-        for (uint32_t i = 0; i < t.count; ++i) {
-            const uint64_t rec = t.rec(i);
-            const char* pid = b.string(rec + 8);
-            const CeilingRecord* cr = nullptr;
-            for (const CeilingRecord& c : kCeilingRecords)
-                if (pid && std::strcmp(pid, c.pid) == 0) cr = &c;
-            if (!cr) continue;
-            std::vector<std::pair<int, std::string>> plan, new_plan;
-            for (const auto& [at, k] : cr->plan) plan.push_back({at, k});
-            new_plan = plan;
+        // a record's drawn stats at its level (randomizer/stats.py apply_ceiling drawn_at_level): its plan remapped to its drawn line
+        auto at_level = [&](uint64_t rec, const CeilingRecord& cr, const std::vector<size_t>& stats) {
+            std::vector<std::pair<int, std::string>> plan;
+            for (const auto& [at, k] : cr.plan) plan.push_back({at, k});
             const char* idp = b.string(rec + t.f_ident);
             const std::string ident = idp ? idp : "";
             std::vector<std::string> line;
@@ -414,26 +419,55 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
                 const auto bi = base.find(ident);
                 const uint64_t first = bi != base.end() ? bi->second : recs[ident].front();
                 if (stats_class_line(seed, ident, b.u8(first + t.f_gender) == kStatsFemale, &line, &bo, &ba))
-                    for (auto& [at, k] : new_plan) {
+                    for (auto& [at, k] : plan) {
                         const auto it = g_stat_jobs.find(k);
                         const int tier = it == g_stat_jobs.end() ? 0 : it->second.tier;
                         if (tier != 0) k = line[static_cast<size_t>(std::max(tier, 1)) - 1];
                     }
             }
             const char* nc = b.string(rec + off_cls);
-            const std::string own = cr->own, now_own = nc ? nc : cr->own;
+            const std::string now_own = nc ? nc : cr.own;
+            const int level = b.u8(rec + f_level);
+            const StatVec nbase = read_stats(nb, rec, offs[0]), ngrowth = read_stats(nb, rec, offs[1]);
+            std::vector<int> v;
+            for (size_t s : stats) v.push_back(level_stat(nbase, ngrowth, plan, now_own, level, s));
+            return v;
+        };
+        // the defence ceiling: the player team's best Strength and Magic at their level (none found: no defence ceiling)
+        bool have_team = false;
+        int cap_def = 0, cap_res = 0;
+        for (uint32_t i = 0; i < t.count; ++i) {
+            const uint64_t rec = t.rec(i);
+            const char* pid = b.string(rec + 8);
+            for (const CeilingRecord& c : kTeamRecords) {
+                if (!pid || std::strcmp(pid, c.pid) != 0) continue;
+                const std::vector<int> v = at_level(rec, c, {kStr, kMag});
+                cap_def = have_team ? std::max(cap_def, v[0] + kDefenceMargin) : v[0] + kDefenceMargin;
+                cap_res = have_team ? std::max(cap_res, v[1] + kDefenceMargin) : v[1] + kDefenceMargin;
+                have_team = true;
+            }
+        }
+        for (uint32_t i = 0; i < t.count; ++i) {
+            const uint64_t rec = t.rec(i);
+            const char* pid = b.string(rec + 8);
+            const CeilingRecord* cr = nullptr;
+            for (const CeilingRecord& c : kCeilingRecords)
+                if (pid && std::strcmp(pid, c.pid) == 0) cr = &c;
+            if (!cr) continue;
+            std::vector<std::pair<int, std::string>> plan;
+            for (const auto& [at, k] : cr->plan) plan.push_back({at, k});
             const int level = b.u8(rec + f_level);
             const StatVec vb = read_stats(b, rec, offs[0]), vg = read_stats(b, rec, offs[1]);
-            const StatVec nbase = read_stats(nb, rec, offs[0]), ngrowth = read_stats(nb, rec, offs[1]);
-            const int van[2] = {level_stat(vb, vg, plan, own, level, kStr), level_stat(vb, vg, plan, own, level, kMag)};
-            const int now[2] = {level_stat(nbase, ngrowth, new_plan, now_own, level, kStr), level_stat(nbase, ngrowth, new_plan, now_own, level, kMag)};
+            const int van[2] = {level_stat(vb, vg, plan, cr->own, level, kStr), level_stat(vb, vg, plan, cr->own, level, kMag)};
+            const size_t ss[4] = {kStr, kMag, kDef, kRes};
+            const std::vector<int> now = at_level(rec, *cr, {kStr, kMag, kDef, kRes});
             bool rec_changed = false;
             for (const auto& ob : off_blocks) {
                 const StatVec vo = read_stats(b, rec, ob), no = read_stats(nb, rec, ob);
                 const int cap = std::max(van[0] + vo[kStr], van[1] + vo[kMag]) + kCeiling;
-                const size_t ss[2] = {kStr, kMag};
-                for (int k2 = 0; k2 < 2; ++k2) {
-                    const int over = now[k2] + no[ss[k2]] - cap;
+                const int limits[4] = {cap, cap, cap_def, cap_res};
+                for (int k2 = 0; k2 < (have_team ? 4 : 2); ++k2) {
+                    const int over = now[k2] + no[ss[k2]] - limits[k2];
                     if (over <= 0) continue;
                     const int x = no[ss[k2]] - over;
                     out[kHeader + rec + ob[ss[k2]]] = static_cast<uint8_t>(x & 0xFF);
@@ -444,11 +478,13 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
             }
             capped_recs += rec_changed;
         }
+        have_caps = have_team, caps_def = cap_def, caps_res = cap_res;
     }
     NXLOG_I(kTag, "randomizer: stats: seed %" PRIu64 ": bases %s, growths %s: %zu characters", seed, stats_mode_name(g_set.stats),
             stats_mode_name(g_set.growths), drawn);
     for (const std::string& l : lines) NXLOG_I(kTag, "%s", l.c_str());
-    NXLOG_I(kTag, "randomizer: Person.bin: Prologue Ch. 2 ceiling: %zu stats capped on %zu records", capped, capped_recs);
+    const std::string caps = have_caps ? " (Def <= " + std::to_string(caps_def) + ", Res <= " + std::to_string(caps_res) + ")" : "";
+    NXLOG_I(kTag, "randomizer: Person.bin: Prologue Ch. 2 ceiling: %zu stats capped on %zu records%s", capped, capped_recs, caps.c_str());
     NXLOG_I(kTag, "randomizer: Person.bin: stats on %zu records, difficulty offsets moved on %zu (fnv1a64 %016" PRIx64 ")", n_recs, moved,
             fnv1a64(out));
     *changed = out != d;

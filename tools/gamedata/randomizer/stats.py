@@ -24,7 +24,8 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5c): two settin
 The difficulty offsets (Person.bin blocks 1-3: vanilla nerfs a boss's attack stat, Cai's Str -8 in Prologue Ch. 2) follow the draw:
 with growths shuffled they move in the growths' order; else, when the attack stat (primary: Strength or Magic, by growth, or by base
 with growths off) changes, the Strength and Magic offsets swap. HP is never in the split: shuffle and redistribute keep it; random draws it within vanilla's range (BASES.hp, GROWTHS.hp); class too,
-shifted by the line's HP modifier and the boons'/banes' (HP_MID, HP_SHIFT). The split gives each stat `floor` at least and `cap` at
+shifted by the line's HP modifier and the boons'/banes' (HP_MID, HP_SHIFT). Prologue Ch. 2's enemies (CEILING_RECORDS) have two ceilings on their
+difficulty offsets: their attack (CEILING) and their Defence / Resistance (the player team's best Strength / Magic, DEFENCE_MARGIN). The split gives each stat `floor` at least and `cap` at
 most (bases 1-15, growths 5-70 in steps of 5: vanilla's most), one step at a time, each to a stat drawn by weight.
 Which characters: the pool (classes.class_idents: the pool, Eshmel, Kumos's slot while the second Eshmel is in) and, with
 randomize_classes, the named bosses outside the pool that have stats of their own (classes.BOSS_IDENTS: Harrison, Gervasio, Huver,
@@ -63,6 +64,20 @@ CEILING_RECORDS = {
     "PID_SC00_05_レダ": ("JID_踊り子", [(1, "JID_無職"), (5, "JID_猟兵"), (20, "JID_ローグ"), (35, "JID_レンジャー"),
                                       (45, "JID_シャドーシーカー"), (55, "JID_ジ・アプサラス")]),
     "PID_SC00_05_リンド": ("JID_ハイエピタフ", []),
+}
+# Prologue Ch. 2's defence ceiling (owner, 2026-12-11: a Flame Lord on a tanky class was near unbeatable for a physical team, and one
+# death ends the chapter): on each difficulty, a CEILING_RECORDS record's Defence at its level stays at most the player team's best
+# Strength + DEFENCE_MARGIN, its Resistance at most the team's best Magic + DEFENCE_MARGIN, so the team's best attacker of each kind
+# always gets through (the margin: sometimes a slightly tankier Lord). The team: Eshmel and the two open slots, always Hong Hua and
+# Troy (classes.ROOM_MAPS), modelled the same way (level_stat; no difficulty offsets on the player's side): their vanilla class and
+# class plan. Only the enemies' offsets go down; nothing is raised.
+DEFENCE_MARGIN = 2
+TEAM_RECORDS = {
+    "PID_イシュマール": ("JID_ガーディアン", [(1, "JID_無職"), (5, "JID_兵士"), (20, "JID_重装歩兵"), (35, "JID_ガーディアン"),
+                                         (45, "JID_ホーリーランサー"), (55, "JID_ザ・トライデント")]),
+    "PID_コウカ": ("JID_ウァテス", [(1, "JID_無職"), (5, "JID_呪い師"), (20, "JID_シャーマン"), (35, "JID_ウァテス"), (45, "JID_ドルイド")]),
+    "PID_トロイア": ("JID_バトルモンク", [(1, "JID_無職"), (5, "JID_呪い師"), (20, "JID_プリースト"), (35, "JID_ビショップ"),
+                                       (45, "JID_バトルモンク")]),
 }
 F_LEVEL = "固定成長"
 JOB_MOD_BLOCK = 4                         # Job.bin: the growth modifiers
@@ -323,7 +338,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
             drawn += 1
             n_recs += len(touched)
             lines.append(stats_line(ident, parts))
-            if classes and any(b.key(r) in CEILING_RECORDS for r in rs):
+            if classes and any(b.key(r) in CEILING_RECORDS or b.key(r) in TEAM_RECORDS for r in rs):
                 if jobs is None:
                     jobs = rc.Jobs(job_data)
                 d = rc.draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
@@ -345,24 +360,39 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
                             out[H + rec + s:H + rec + s + 2] = x.to_bytes(2, "little", signed=True)
                         changed = True
                 moved += changed
-    capped, capped_recs = 0, 0
+    capped, capped_recs, caps = 0, 0, None
     if drawn:
-        capped, capped_recs = apply_ceiling(b, t, f, out, mods, tiers, job_bonuses(job_data), lines_of)
+        capped, capped_recs, caps = apply_ceiling(b, t, f, out, mods, tiers, job_bonuses(job_data), lines_of)
     out = bytes(out)
     head = "randomizer: stats: seed %d: bases %s, growths %s: %d characters" % (seed, MODES[stats], MODES[growths], drawn)
     return out, [head] + lines + [
-        "randomizer: Person.bin: Prologue Ch. 2 ceiling: %d stats capped on %d records" % (capped, capped_recs),
+        "randomizer: Person.bin: Prologue Ch. 2 ceiling: %d stats capped on %d records%s" % (
+            capped, capped_recs, " (Def <= %d, Res <= %d)" % caps if caps else ""),
         "randomizer: Person.bin: stats on %d records, difficulty offsets moved on %d (fnv1a64 %016x)" % (n_recs, moved, fnv1a64(out))]
 
 
 def apply_ceiling(b, t, f, out, mods, tiers, bonus, lines_of):
-    """CEILING_RECORDS' Strength and Magic offsets lowered where the drawn stats pass the ceiling (`out`: Person.bin being edited;
-    `b`: as it came in, vanilla stats). lines_of: {identifier: its drawn class line} with randomize_classes. Returns (stats capped,
-    records)."""
+    """CEILING_RECORDS' Strength and Magic offsets lowered where the drawn stats pass the attack ceiling, and their Defence and
+    Resistance offsets where they pass the defence ceiling (TEAM_RECORDS) (`out`: Person.bin being edited; `b`: as it came in, vanilla
+    stats). lines_of: {identifier: its drawn class line} with randomize_classes. Returns (stats capped, records, (Def cap, Res cap) or
+    None when the team's records are missing)."""
     f_level = t.field(F_LEVEL).off
     base_f, growth_f = stat_fields(t, BASE_BLOCK), stat_fields(t, GROWTH_BLOCK)
     offset_f = [stat_fields(t, k) for k in OFFSET_BLOCKS]
     nb = gamedata_bin.GameDataBin(bytes(out))
+
+    def plan_of(rec, plan):
+        line = lines_of.get(b.string(rec + f[F_IDENT]))
+        if line is None:
+            return plan
+        return [(at, k if tiers.get(k, 0) == 0 else line[max(tiers.get(k, 1), 1)]) for at, k in plan]
+
+    def drawn_at_level(rec, own, plan, stats):
+        level = b.d[H + rec + f_level]
+        nbase, ngrowth = read_stats(nb, rec, base_f), read_stats(nb, rec, growth_f)
+        return [level_stat(nbase, ngrowth, plan_of(rec, plan), b.string(rec + f[F_CLASS]) or own, level, mods, bonus, s) for s in stats]
+    team = [drawn_at_level(rec, *TEAM_RECORDS[b.key(rec)], (STR, MAG)) for rec in t.records() if b.key(rec) in TEAM_RECORDS]
+    caps = (max(x[0] for x in team) + DEFENCE_MARGIN, max(x[1] for x in team) + DEFENCE_MARGIN) if team else None
     capped = recs_n = 0
     for rec in t.records():
         pid = b.key(rec)
@@ -370,23 +400,16 @@ def apply_ceiling(b, t, f, out, mods, tiers, bonus, lines_of):
             continue
         own, plan = CEILING_RECORDS[pid]
         level = b.d[H + rec + f_level]
-        ident = b.string(rec + f[F_IDENT])
-        now_own = b.string(rec + f[F_CLASS]) or own
-        line = lines_of.get(ident)
-        if line is not None:
-            new_plan = [(at, k if tiers.get(k, 0) == 0 else line[max(tiers.get(k, 1), 1)]) for at, k in plan]
-        else:
-            new_plan = plan
         vb, vg = read_stats(b, rec, base_f), read_stats(b, rec, growth_f)
-        nbase, ngrowth = read_stats(nb, rec, base_f), read_stats(nb, rec, growth_f)
         vanilla = [level_stat(vb, vg, plan, own, level, mods, bonus, s) for s in (STR, MAG)]
-        drawn_ = [level_stat(nbase, ngrowth, new_plan, now_own, level, mods, bonus, s) for s in (STR, MAG)]
+        drawn_ = drawn_at_level(rec, own, plan, (STR, MAG, DEF, RES))
         changed = False
         for offs in offset_f:
             vo, no = read_stats(b, rec, offs), read_stats(nb, rec, offs)
             cap = max(vanilla[0] + vo[STR], vanilla[1] + vo[MAG]) + CEILING
-            for i, s in enumerate((STR, MAG)):
-                over = drawn_[i] + no[s] - cap
+            limits = [(STR, cap), (MAG, cap)] + ([(DEF, caps[0]), (RES, caps[1])] if caps else [])
+            for i, (s, limit) in enumerate(limits):
+                over = drawn_[i] + no[s] - limit
                 if over > 0:
                     x = no[s] - over
                     o = offs[s]
@@ -394,4 +417,4 @@ def apply_ceiling(b, t, f, out, mods, tiers, bonus, lines_of):
                     capped += 1
                     changed = True
         recs_n += changed
-    return capped, recs_n
+    return capped, recs_n, caps
