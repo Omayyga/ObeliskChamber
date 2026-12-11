@@ -209,6 +209,7 @@ def items_main(a):
                 item = fh.read()
         out, shops, counts = ri.apply_shops(item, a.seed, pool)
         print("\n".join(ri.shop_lines(shops, counts, out)))
+        a.item_data = out                # the lords' own weapons' unbound copies are added to it (unbound_main)
         if a.o_item:
             with open(a.o_item, "wb") as fh:
                 fh.write(out)
@@ -226,6 +227,22 @@ def items_main(a):
         if a.o_hub:
             with open(a.o_hub, "wb") as fh:
                 fh.write(out)
+
+
+def unbound_main(a):
+    """Every part that hands out items: Item.bin gets the unbound copies of the lords' own weapons the pool hands out (after the
+    spells' and the shops' edits, as the runtime); write --o-item."""
+    from . import items as ri
+    item = getattr(a, "item_data", None)
+    if item is None:
+        with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+            item = fh.read()
+    item, line = ri.apply_unbound(item)
+    print(line)
+    a.item_data = item
+    if a.o_item:
+        with open(a.o_item, "wb") as fh:
+            fh.write(item)
 
 
 def hub_main(a, pool):
@@ -368,6 +385,8 @@ def main(argv=None):
             items_main(a)
         if a.gifts or a.mapchests:
             gifts_main(a, edited)
+        if a.chests or a.shops or a.boxdrops or a.townitems or a.gifts or a.mapchests:
+            unbound_main(a)
         if a.o:
             with open(a.o, "wb") as fh:
                 fh.write(edited)
@@ -405,6 +424,8 @@ def main(argv=None):
         items_main(a)
     if a.gifts or a.mapchests:
         gifts_main(a, edited)
+    if a.chests or a.shops or a.boxdrops or a.townitems or a.gifts or a.mapchests:
+        unbound_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):
         with open(assets, "rb") as fh:

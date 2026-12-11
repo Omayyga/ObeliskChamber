@@ -9,7 +9,11 @@ manuals, archives and tomes, licences). Left out: spells (種類 5, 6), monster 
 Chest Key, ores, crates, money, food and gifts, ingredients, relic items, sell-for-gold and quest items, Magic Echo, props (用途
 NOT_POOL_USES); every item with a NOT_POOL_FLAGS bit (internal, cutscene prop, story copy, subquest item, key item); a map's or story's
 own variant of an item (an ID with VARIANT_MARKS after its IID_); the mount charms (every item of an Item.bin `抽選` group named
-"<mount>_友好LV_<n>", MOUNT_DRAW_MARK). Legendary, relic and Dark boss weapons and the lords' own weapons are in.
+"<mount>_友好LV_<n>", MOUNT_DRAW_MARK). Legendary, relic and Dark boss weapons and the lords' own weapons are in. A lord's own weapon
+(Item.bin フラグ LORD_FLAG: Answerer, the Star Spear, Mahadu's Spear, Zalmoxis and their copies) is bound to its lord: given to the
+party it never reached the inventory (owner's test, 2026-12-11: the Star Spear from Dng_040's rest point). So the pool holds an
+unbound copy of each in its place (unbound_key(): the same record but its key, LORD_FLAG cleared and its forge target, 錬成先, the
+next copy; apply_unbound() adds them to Item.bin) and every draw hands out the copies; the lords keep their own.
 
 The dungeon chests: in each HubDispos file's `オブジェクト` table, an object of `タイプ` CHEST_TYPE holds 1-2 item IDs in `タイプ引数`
 (string[]). Each slot draws a weapon or another item, half and half, then one of them, uniformly; a weapon is always a base form. A chest
@@ -91,6 +95,9 @@ PRICE_CAP = 30000
 VALUE_PRICE = {0: 1000, 1: 1000, 2: 3000, 3: 6000, 4: 10000, 5: 20000}
 STRONG_RANK = 7
 STRONG_FLAGS = 0x2 | 0x400 | 0x4000      # legendary, unique and relic weapons, the lords' own
+LORD_FLAG = 0x4000                        # a lord's own weapon (bound to its lord): the pool holds an unbound copy instead
+UNBOUND_MARK = "[複製]"                   # a copy's key: the original's with this before its ＋N (IID_アウロラの星槍[複製]＋１)
+F_FORGE = "錬成先"
 STRONG_PRICE = 10000
 SHOP_SALT = 0x53484F5053                  # "SHOPS"
 T_DUNGEON = "各ダンジョン"
@@ -150,6 +157,14 @@ class ItemPool:
             base, _, level = key.rpartition(UPGRADE_MARK)
             if base in self.copies and len(level) == 1 and "０" <= level <= "９":
                 self.copies[base][ord(level) - ord("０")] = key
+        # a lord's own weapon: its unbound copy in its place (same draws, the copy's key)
+        self.unbound = {k: unbound_key(k) for k, x in self.flags.items() if x & LORD_FLAG}
+        for k, c in self.unbound.items():
+            for d in (self.kind, self.use, self.price, self.value, self.might, self.rank):
+                d[c] = d[k]
+            self.flags[c] = self.flags[k] & ~LORD_FLAG
+        self.weapons = [self.unbound.get(k, k) for k in self.weapons]
+        self.copies = {self.unbound.get(k, k): {n: self.unbound.get(x, x) for n, x in v.items()} for k, v in self.copies.items()}
 
     def box_material(self, rng):
         """A box's material: one of the material groups first (ores, cooked food and gifts, ingredients: a third each; owner,
@@ -190,6 +205,48 @@ class ItemPool:
                                     self.price[key] <= UNPRICED):
             return True
         return price >= STRONG_PRICE
+
+
+def unbound_key(key):
+    """A lord's own weapon's unbound copy: UNBOUND_MARK before its ＋N, or at its end."""
+    base, mark, level = key.rpartition(UPGRADE_MARK)
+    if mark and len(level) == 1 and "０" <= level <= "９":
+        return base + UNBOUND_MARK + mark + level
+    return key + UNBOUND_MARK
+
+
+def apply_unbound(data):
+    """Item.bin with an unbound copy of every lord's own weapon (LORD_FLAG), after the last item, in file order: the same record but
+    its key (unbound_key()), LORD_FLAG cleared and its forge target (錬成先), when a lord's own, the next copy. Returns (bytes, log line)."""
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = b.table(T_ITEM)
+    recs = list(t.records())
+    keys = {b.key(r) for r in recs}
+    ff, fg = t.field(F_FLAGS).off, t.field(F_FORGE).off
+    want = [r for r in recs if b.u32(r + ff) & LORD_FLAG and unbound_key(b.key(r)) not in keys]
+    if not want:
+        return bytes(data), "randomizer: Item.bin: 0 unbound copies of the lords' own weapons added (fnv1a64 %016x)" % fnv1a64(data)
+    end = recs[-1] + t.rec_size
+    row = max(b.u32(r + 0x14) >> 16 for r in recs)
+    count = len(recs)
+    e = gamedata_edit.Editor(bytes(data))
+    e.u32(next(at for at, name in b.labels if name == T_ITEM) + 0x10, (count + len(want)) << 16)
+    e.insert(end, b"".join(bytes(b.d[gamedata_bin.HEADER + r:gamedata_bin.HEADER + r + t.rec_size]) for r in want))
+    lord = {b.key(r) for r in recs if b.u32(r + ff) & LORD_FLAG}
+    for i, src in enumerate(want):
+        rec = end + t.rec_size * i
+        e.copy_ptrs([(rec + o, src + o) for o in range(0, t.rec_size, 8) if src + o in b.ptrs])
+        e.u32(rec + 0x10, 0x10000 | (count + i))
+        e.u32(rec + 0x14, (row + 1 + i) << 16 | (b.u32(src + 0x14) & 0xFFFF))
+        key = unbound_key(b.key(src))
+        e.set_ptr(rec + 8, key)
+        e.u32(rec + ff, b.u32(src + ff) & ~LORD_FLAG)
+        forge = b.string(src + fg)
+        if forge in lord:
+            e.set_ptr(rec + fg, unbound_key(forge))
+        e.add_label(rec, key)
+    out = e.build()
+    return out, "randomizer: Item.bin: %d unbound copies of the lords' own weapons added (fnv1a64 %016x)" % (len(want), fnv1a64(out))
 
 
 def chest_rng(seed, name, n):

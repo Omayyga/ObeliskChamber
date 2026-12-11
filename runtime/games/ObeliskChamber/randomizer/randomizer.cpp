@@ -474,6 +474,10 @@ void randomizer_install() {
     // the shops: Item.bin again, after the spells' edit (randomizer/cli.py items_main() edits what spells_main() left)
     if (g_set.shops && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_shops, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit the shops");
+    // the lords' own weapons' unbound copies the item draws hand out: Item.bin again, after the shops' edit (randomizer/cli.py
+    // unbound_main() edits what items_main() left)
+    if ((items || gifts) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_unbound, nullptr))
+        NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
     // Job.bin: the classes' edit, and the growth modifiers and flat bonuses the stats read (and the mounts the combat arts read)
     if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts) &&
         !services::modapi::add_runtime_edit("randomizer", &match_job, &edit_job, nullptr))

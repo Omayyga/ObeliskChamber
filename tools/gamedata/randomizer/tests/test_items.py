@@ -128,6 +128,11 @@ def objects(data):
 
 
 class TestItems(unittest.TestCase):
+    def test_unbound_key(self):
+        self.assertEqual(ri.unbound_key("IID_アウロラの星槍"), "IID_アウロラの星槍[複製]")
+        self.assertEqual(ri.unbound_key("IID_アウロラの星槍＋３"), "IID_アウロラの星槍[複製]＋３")
+        self.assertEqual(ri.unbound_key("IID_アンスウェラー改"), "IID_アンスウェラー改[複製]")
+
     def test_pool(self):
         pool = ri.ItemPool(item_bin())
         self.assertEqual(pool.weapons, ["IID_木製の剣", "IID_青銅の剣", "IID_銀の槍"])
@@ -297,13 +302,44 @@ class TestItemsInGame(unittest.TestCase):
     def test_pool(self):
         p = self.pool
         self.assertEqual((len(p.weapons), len(p.others), len(p.materials)), (117, 118, 251))
-        for k in ("IID_アウロラの星槍", "IID_アンスウェラー", "IID_闇剣エンジュラ", "IID_カーラの聖弓", "IID_木製の剣"):
+        for k in ("IID_アウロラの星槍[複製]", "IID_アンスウェラー[複製]", "IID_闇剣エンジュラ", "IID_カーラの聖弓", "IID_木製の剣"):
             self.assertIn(k, p.weapons)
+        for k in ("IID_アウロラの星槍", "IID_アンスウェラー", "IID_マハマドゥの槍", "IID_ザルモクシス"):   # the lords' own: their copies instead
+            self.assertNotIn(k, p.weapons)
         for k in ("IID_下級資格手形", "IID_最上級資格手形", "IID_力のしずく", "IID_傷薬", "IID_魔除けの盾", "IID_射手の指輪"):
             self.assertIn(k, p.others)
         for k in ("IID_馬毛のお守り", "IID_馬毛の友宝", "IID_天冠の鍵", "IID_ムーサの首飾り", "IID_質素な武具箱", "IID_金塊", "IID_錬成石",
                   "IID_ファイアー", "IID_鉄の剣＋１", "IID_ソレルの輝槍_SCXX_08", "IID_戦象兵資格手形"):
             self.assertNotIn(k, p.weapons + p.others)
+
+    def test_unbound(self):
+        # owner, 2026-12-11: every lord's own weapon (LORD_FLAG) gets an unbound copy; the pool hands out only copies, all in Item.bin
+        with open(os.path.join(ROMFS, "GameData", "Item.bin"), "rb") as fh:
+            vanilla = fh.read()
+        out, line = ri.apply_unbound(vanilla)
+        self.assertIn(" 21 unbound copies", line)
+        self.assertEqual(ri.apply_unbound(out)[0], out)                                  # a second run adds nothing
+        b0, b1 = gb.GameDataBin(vanilla), gb.GameDataBin(out)
+        t0, t1 = b0.table(ri.T_ITEM), b1.table(ri.T_ITEM)
+        r0 = {b0.key(r): b0.record(t0, r) for r in t0.records()}
+        r1 = {b1.key(r): b1.record(t1, r) for r in t1.records()}
+        lords = [k for k, x in r0.items() if x.get("フラグ", 0) & ri.LORD_FLAG]
+        self.assertEqual(len(lords), 21)
+        self.assertEqual(list(r1)[:len(r0)], list(r0))
+        self.assertEqual(list(r1)[len(r0):], [ri.unbound_key(k) for k in lords])
+        for k, x in r0.items():
+            self.assertEqual(r1[k], x, k)                                                # every original as it was
+        for k in lords:
+            c, x = dict(r1[ri.unbound_key(k)]), dict(r0[k])
+            self.assertEqual(c.pop("フラグ"), x.pop("フラグ") & ~ri.LORD_FLAG)
+            forge = x.pop(ri.F_FORGE, None)
+            self.assertEqual(c.pop(ri.F_FORGE, None), ri.unbound_key(forge) if forge in lords else forge)
+            c.pop("$key"), x.pop("$key")
+            self.assertEqual(c, x, k)
+        p = self.pool
+        drawn = p.weapons + [x for v in p.copies.values() for x in v.values()]
+        self.assertFalse([k for k in drawn if r1[k].get("フラグ", 0) & ri.LORD_FLAG])
+        self.assertTrue(all(k in r1 for k in drawn))
 
     def test_chests(self):
         root = os.path.join(ROMFS, "GameData", ri.HUB_DISPOS)

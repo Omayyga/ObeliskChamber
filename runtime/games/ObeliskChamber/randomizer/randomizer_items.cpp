@@ -58,6 +58,10 @@ constexpr uint32_t kMightPrice = 500, kPriceCap = 30000;
 constexpr uint32_t kValuePrice[] = {1000, 1000, 3000, 6000, 10000, 20000};   // by 価値 0-5
 constexpr uint8_t kStrongRank = 7;
 constexpr uint32_t kStrongFlags = 0x2 | 0x400 | 0x4000;
+// A lord's own weapon (randomizer/items.py LORD_FLAG): bound to its lord, so the pool holds an unbound copy (kUnboundMark) instead
+constexpr uint32_t kLordFlag = 0x4000;
+constexpr const char* kUnboundMark = "[\xe8\xa4\x87\xe8\xa3\xbd]";                                            // [複製]
+constexpr const char* kFieldForge = "\xe9\x8c\xac\xe6\x88\x90\xe5\x85\x88";                                 // 錬成先
 constexpr uint32_t kStrongPrice = 10000;
 constexpr uint64_t kShopSalt = 0x53484F5053ull;                                                              // "SHOPS"
 constexpr size_t kShopsPerLine = 20;
@@ -157,6 +161,19 @@ struct ItemPool {
 // HubDispos files and Dungeon.bin (late edits)
 ItemPool g_pool;
 
+// randomizer/items.py unbound_key(): a lord's own weapon's unbound copy, kUnboundMark before its ＋N (EF BC 8B, then ０-９: EF BC 90-99),
+// or at its end
+std::string unbound_key(const std::string& key) {
+    const std::string mark = kUpgradeMark;
+    const size_t at = key.rfind(mark);
+    if (at != std::string::npos) {
+        const std::string d = key.substr(at + mark.size());
+        if (d.size() == 3 && uint8_t(d[0]) == 0xEF && uint8_t(d[1]) == 0xBC && uint8_t(d[2]) >= 0x90 && uint8_t(d[2]) <= 0x99)
+            return key.substr(0, at) + kUnboundMark + key.substr(at);
+    }
+    return key + kUnboundMark;
+}
+
 template <typename T, size_t N>
 bool in(const T (&list)[N], T v) {
     return std::find(std::begin(list), std::end(list), v) != std::end(list);
@@ -239,6 +256,26 @@ void edit_item_pool(const NxModFile* file, void*) {
         const auto base = p.copies.find(c.substr(0, at));
         if (base != p.copies.end()) base->second[uint8_t(digit[2]) - 0x90] = c;
     }
+    // a lord's own weapon: its unbound copy in its place (randomizer/items.py ItemPool: same draws, the copy's key)
+    std::unordered_map<std::string, std::string> unbound;
+    for (const auto& [k, x] : p.info)
+        if (x.flags & kLordFlag) unbound[k] = unbound_key(k);
+    for (const auto& [k, c] : unbound) {
+        ItemInfo x = p.info.at(k);
+        x.flags &= ~kLordFlag;
+        p.info[c] = x;
+    }
+    auto swap_key = [&](const std::string& k) {
+        const auto it = unbound.find(k);
+        return it == unbound.end() ? k : it->second;
+    };
+    for (std::string& w : p.weapons) w = swap_key(w);
+    std::unordered_map<std::string, std::map<int, std::string>> copies;
+    for (const auto& [k, m] : p.copies) {
+        std::map<int, std::string>& to = copies[swap_key(k)];
+        for (const auto& [n, x] : m) to[n] = swap_key(x);
+    }
+    p.copies = std::move(copies);
     p.known = !p.weapons.empty() && !p.others.empty() && !p.materials.empty();
     g_pool = std::move(p);
     NXLOG_I(kTag, "randomizer: items: pool of %zu weapons, %zu other items and %zu materials", g_pool.weapons.size(), g_pool.others.size(),
@@ -686,4 +723,61 @@ std::string pool_same_group(uint64_t& s, const std::string& key) {
         if (std::find(g->begin(), g->end(), key) != g->end()) return g_pool.pick(s, *g);
     return "";
 }
+// ---- Item.bin: the lords' own weapons' unbound copies (randomizer/items.py apply_unbound) --------------------------------------------
+// An unbound copy of every lord's own weapon (kLordFlag) after the last item, in file order: the same record but its key, kLordFlag
+// cleared and its forge target (錬成先), when a lord's own, the next copy. After the spells' and the shops' edits of Item.bin.
+void edit_item_unbound(const NxModFile* file, void*) {
+    Bin b;
+    Table t;
+    uint32_t f_flags = 0, f_forge = 0;
+    if (!b.open(file->data, file->size) || !find_table(b, kTableItem, &t) || !t.count || !find_field(b, t, kFieldFlags, 4, &f_flags) ||
+        !find_field(b, t, kFieldForge, 16, &f_forge)) {
+        NXLOG_W(kTag, "randomizer: %s: not the item table the randomizer knows: the lords' own weapons have no unbound copies", file->path);
+        return;
+    }
+    std::set<std::string> keys, lords;
+    uint32_t row = 0;
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const char* k = b.string(t.rec(i) + 8);
+        if (k) keys.insert(k);
+        if (k && (b.u32(t.rec(i) + f_flags) & kLordFlag)) lords.insert(k);
+        row = std::max(row, b.u32(t.rec(i) + 0x14) >> 16);
+    }
+    std::vector<uint64_t> want;
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const char* k = b.string(t.rec(i) + 8);
+        if (k && (b.u32(t.rec(i) + f_flags) & kLordFlag) && !keys.count(unbound_key(k))) want.push_back(t.rec(i));
+    }
+    if (want.empty()) {
+        NXLOG_I(kTag, "randomizer: Item.bin: 0 unbound copies of the lords' own weapons added (fnv1a64 %016" PRIx64 ")",
+                fnv1a64(std::vector<uint8_t>(file->data, file->data + file->size)));
+        return;
+    }
+    const uint64_t end = t.rec(t.count - 1) + t.rec_size;
+    Grow e(file->data, file->size);
+    e.set_u32(t.obj + 0x10, uint32_t(t.count + want.size()) << 16);
+    std::vector<uint8_t> raw;
+    for (const uint64_t r : want) raw.insert(raw.end(), file->data + kHeader + r, file->data + kHeader + r + t.rec_size);
+    e.insert(end, raw);
+    for (size_t i = 0; i < want.size(); ++i) {
+        const uint64_t rec = end + uint64_t(t.rec_size) * i, src = want[i];
+        std::vector<std::pair<uint64_t, uint64_t>> copies;
+        for (uint32_t o = 0; o < t.rec_size; o += 8)
+            if (b.is_ptr(src + o)) copies.push_back({rec + o, src + o});
+        e.copy_ptrs(copies);
+        e.set_u32(rec + 0x10, 0x10000u | uint32_t(t.count + i));
+        e.set_u32(rec + 0x14, uint32_t(row + 1 + i) << 16 | (b.u32(src + 0x14) & 0xFFFF));
+        const std::string key = unbound_key(b.string(src + 8));
+        e.set_ptr(rec + 8, key);
+        e.set_u32(rec + f_flags, b.u32(src + f_flags) & ~kLordFlag);
+        const char* forge = b.string(src + f_forge);
+        if (forge && lords.count(forge)) e.set_ptr(rec + f_forge, unbound_key(forge));
+        e.add_label(rec, key);
+    }
+    const std::vector<uint8_t> out = e.build();
+    NXLOG_I(kTag, "randomizer: Item.bin: %zu unbound copies of the lords' own weapons added (fnv1a64 %016" PRIx64 ")", want.size(),
+            fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+}
+
 }  // namespace nxrt::games::ObeliskChamber::randomizer

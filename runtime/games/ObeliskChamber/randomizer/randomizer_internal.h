@@ -534,6 +534,7 @@ bool match_hub_dispos(const std::string& key);
 void edit_chests(const NxModFile* file, void*);      // a late edit of a HubDispos file, after Item.bin
 void edit_fixed_boxes(const NxModFile* file, void*); // a late edit of a HubDispos file, after the chests' edit
 void edit_shops(const NxModFile* file, void*);       // Item.bin's shops, after the spells' Item.bin edit
+void edit_item_unbound(const NxModFile* file, void*);   // Item.bin: the lords' own weapons' unbound copies, after the shops' edit
 bool match_dungeon(const std::string& key);
 void edit_boxes(const NxModFile* file, void*);       // a late edit of Dungeon.bin (before Item.bin in path order)
 bool match_hub(const std::string& key);
