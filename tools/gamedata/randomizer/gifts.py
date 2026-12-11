@@ -231,15 +231,18 @@ def script_paths(chests, gifts):
 
 
 def apply_script(data, seed, g, path, entries):
-    """A script (decompressed; path: its RomFS path without .zst) with its listed constants drawn again. Returns (bytes, [(old, new,
-    mode, receiver)]); the bytes as they were when a constant is missing (each one missing is listed with new None)."""
+    """A script (decompressed; path: its RomFS path without .zst) with its listed constants drawn again, and a count the script passes
+    with one (asf.counts(): Dng_040's rest point, 5) set to 1 unless the new item is a material (owner, 2026-12-11). Returns (bytes,
+    [(old, new, mode, receiver, count)]), count the old count set to 1 or None; the bytes as they were when a constant is missing (each
+    one missing is listed with new None)."""
     table = asf.constants(data)
+    data = bytearray(data)
     name = path.rsplit("/", 1)[-1]
     changes, done = {}, []
     for text, mode, who in entries:
         n = table.index(text) if table is not None else None
         if n is None:
-            done.append((text, None, mode, who))
+            done.append((text, None, mode, who, None))
             continue
         old, bare = full_key(text)
         if mode in MAP_MODES:
@@ -249,7 +252,11 @@ def apply_script(data, seed, g, path, entries):
         else:
             new = g.draw(seed, "gift|%s|%s" % (name, old), old)
         changes[n] = as_written(new, bare)
-        done.append((text, changes[n], mode, who))
+        count = None
+        if new not in g.pool.materials:
+            for at in asf.counts(data, table, n):
+                count, data[at] = data[at], 1
+        done.append((text, changes[n], mode, who, count))
     if not changes:
         return bytes(data), done
     return asf.set_constants(data, table, changes), done
@@ -259,8 +266,9 @@ def script_line(path, done, out):
     def what(mode, who):
         return "%s %s" % (mode, who) if who else mode
     return "randomizer: %s%s: %s (fnv1a64 %016x)" % (
-        path, SCRIPT_ZST, ", ".join("%s -> %s (%s)" % (old, new if new is not None else "not found, left as it is", what(mode, who))
-                                    for old, new, mode, who in done), fnv1a64(out))
+        path, SCRIPT_ZST, ", ".join("%s -> %s (%s%s)" % (old, new if new is not None else "not found, left as it is", what(mode, who),
+                                                         ", x%d -> x1" % count if count else "")
+                                    for old, new, mode, who, count in done), fnv1a64(out))
 
 
 # ---- the GameData tables ---------------------------------------------------------------------------------------------------------------

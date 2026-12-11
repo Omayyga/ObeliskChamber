@@ -541,6 +541,7 @@ bool match_hub(const std::string& key);
 void edit_town_items(const NxModFile* file, void*);  // a late edit of Hub.bin (before Item.bin in path order)
 bool pool_known();
 std::string pool_draw(uint64_t& s);                   // a weapon or another item, half and half (ItemPool.draw)
+bool pool_material(const std::string& key);           // in the materials pool (ItemPool.materials)
 std::string pool_anything(uint64_t& s);               // a weapon, another item or a material
 std::string pool_weapon_at(uint64_t& s, int level);   // a pool weapon at an upgrade level
 int pool_kind(const std::string& key);                // Item.bin 種類, 255 for no item

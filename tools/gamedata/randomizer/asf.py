@@ -13,6 +13,10 @@ A varint is 1 byte below 0x40, 2 bytes from 0x40 ((b & 0x3f) << 8 | next), 3 byt
 the whole body: an even varint 2n starts a new string of n UTF-8 bytes, an odd one 2k+1 refers back to string k. The code loads a
 constant by its index in the table (62 <varint 2k>), so a constant's string can change length in place: nothing before the table moves,
 and the tail holds no offsets. Only the body size (0x08) follows. One constant is one string: every place that loads it gets the new one.
+
+A talk pickup (RegisterTalkImpl, Dng_040's rest point) passes its count as an integer literal pushed right before the item's constant:
+02 <n> 04 <r> 62 <varint 2k> (02 <varint> an integer, 02 78/f8 <f32> a float). counts() finds those of one constant (a one-byte n of
+2 or more); its byte changes in place (owner, 2026-12-11: the Star Spear came x5, the vanilla 5 Sandworm Meat).
 """
 import struct
 
@@ -109,6 +113,22 @@ def constants(d):
         except IndexError:
             continue
     return None
+
+
+LOAD_CONSTANT, PUSH_INT, PUSH_MARK = 0x62, 0x02, 0x04
+
+
+def counts(d, table, n):
+    """The offsets of the counts pushed right before constant `n` (of `table`, constants(d)) is loaded: 02 <c> 04 <r> 62 <2n>, c a
+    one-byte varint of 2 or more."""
+    d = bytes(d)
+    load = bytes([LOAD_CONSTANT]) + encode(2 * n)
+    out, i = [], d.find(load, HEADER_SIZE)
+    while 0 <= i < table.start:
+        if i >= HEADER_SIZE + 4 and d[i - 4] == PUSH_INT and d[i - 2] == PUSH_MARK and 2 <= d[i - 3] < 0x40:
+            out.append(i - 3)
+        i = d.find(load, i + 1)
+    return out
 
 
 def set_constants(d, table, changes):

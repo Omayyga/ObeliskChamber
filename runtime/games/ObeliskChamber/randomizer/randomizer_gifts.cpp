@@ -180,6 +180,19 @@ bool find_constants(const std::vector<uint8_t>& d, Constants* out) {
     }
     return false;
 }
+// asf.py counts(): the offsets of the counts pushed right before constant n is loaded (02 <c> 04 <r> 62 <varint 2n>, c a one-byte
+// varint of 2 or more): Dng_040's rest point passes 5 (owner, 2026-12-11: 1 unless the new item is a material)
+constexpr uint8_t kLoadConstant = 0x62, kPushInt = 0x02, kPushMark = 0x04;
+std::vector<size_t> counts(const std::vector<uint8_t>& d, const Constants& c, int n) {
+    std::vector<uint8_t> load{kLoadConstant};
+    put_varint(load, static_cast<uint32_t>(2 * n));
+    std::vector<size_t> out;
+    for (size_t i = kAsfHeader; i < c.start && i + load.size() <= d.size(); ++i) {
+        if (std::memcmp(d.data() + i, load.data(), load.size()) != 0) continue;
+        if (i >= kAsfHeader + 4 && d[i - 4] == kPushInt && d[i - 2] == kPushMark && d[i - 3] >= 2 && d[i - 3] < 0x40) out.push_back(i - 3);
+    }
+    return out;
+}
 // asf.py set_constants()
 std::vector<uint8_t> set_constants(const std::vector<uint8_t>& d, const Constants& c, const std::map<int, std::string>& changes) {
     std::vector<uint8_t> out(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(c.entries.empty() ? c.end : c.entries[0].at));
@@ -313,6 +326,7 @@ void edit_gift_script(const NxModFile* file, void*) {
         if (!active(g) || lower(g.path) != lower(bare_path)) continue;
         const int n = found ? c.index(g.text) : -1;
         std::string shown = "not found, left as it is";
+        int count = 0;
         if (n >= 0) {
             bool bare = false;
             const std::string old = full_key(g.text, &bare);
@@ -327,9 +341,11 @@ void edit_gift_script(const NxModFile* file, void*) {
             }
             changes[n] = as_written(now, bare);
             shown = changes[n];
+            if (!pool_material(now))
+                for (const size_t at : counts(d, c, n)) count = d[at], d[at] = 1;
         }
         line += (line.empty() ? "" : ", ") + std::string(g.text) + " -> " + shown + " (" + mode_name(g.mode) +
-                (g.receiver ? std::string(" ") + g.receiver : "") + ")";
+                (g.receiver ? std::string(" ") + g.receiver : "") + (count ? ", x" + std::to_string(count) + " -> x1" : "") + ")";
     }
     const std::vector<uint8_t> out = changes.empty() ? d : set_constants(d, c, changes);
     NXLOG_I(kTag, "randomizer: %s: %s (fnv1a64 %016" PRIx64 ")", path.c_str(), line.c_str(), fnv1a64(out));

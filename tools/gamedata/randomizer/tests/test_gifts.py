@@ -123,12 +123,14 @@ class TestGiftsInGame(unittest.TestCase):
             for path, entries in rg.script_paths(True, True):
                 d = self.scripts[path]
                 out, done = rg.apply_script(d, seed, self.g, path, entries)
-                self.assertTrue(all(new is not None for _, new, _, _ in done), path)
+                self.assertTrue(all(new is not None for _, new, _, _, _ in done), path)
                 t, t2 = asf.constants(d), asf.constants(out)
                 self.assertEqual(len(t.entries), len(t2.entries), path)
                 self.assertEqual(out[t2.end:], d[t.end:], path)
-                self.assertEqual(out[12:t.start], d[12:t.start], path)
-                for text, new, _, _ in done:
+                counted = [at for text, _, _, _, c in done if c for at in asf.counts(d, t, t.index(text))]
+                self.assertEqual([i for i in range(12, t.start) if out[i] != d[i]], counted, path)   # only the counts, to 1
+                self.assertTrue(all(out[at] == 1 for at in counted), path)
+                for text, new, _, _, _ in done:
                     self.assertEqual(text.startswith("IID_"), new.startswith("IID_"), (path, text, new))   # bare stays bare
                     self.assertIn(rg.full_key(new)[0], self.g.pool.kind, new)
 
@@ -137,7 +139,7 @@ class TestGiftsInGame(unittest.TestCase):
         for seed in range(1, 40):
             for path, entries in rg.script_paths(False, True):
                 _, done = rg.apply_script(self.scripts[path], seed, g, path, entries)
-                for text, new, mode, who in done:
+                for text, new, mode, who, _ in done:
                     old = rg.full_key(text)[0]
                     if mode != rg.GIFT or g.pool.kind[old] >= rg.WEAPON_KINDS:
                         continue
@@ -161,7 +163,7 @@ class TestGiftsInGame(unittest.TestCase):
             for g in (self.g, rg.Gifts(ri.ItemPool(item), weapons, jobs, edited, item)):
                 for path, entries in rg.script_paths(False, True):
                     _, done = rg.apply_script(self.scripts[path], seed, g, path, entries)
-                    for text, new, mode, who in done:
+                    for text, new, mode, who, _ in done:
                         if mode != rg.GIFT or g.pool.kind[rg.full_key(text)[0]] >= rg.WEAPON_KINDS:
                             continue
                         hit += 1
@@ -174,8 +176,33 @@ class TestGiftsInGame(unittest.TestCase):
             got = set()
             for path, entries in rg.script_paths(False, True):
                 _, done = rg.apply_script(self.scripts[path], seed, self.g, path, entries)
-                got |= {new for text, new, _, who in done if who == "Kou"}
+                got |= {new for text, new, _, who, _ in done if who == "Kou"}
             self.assertEqual(len(got), 1, got)
+
+    def test_counts(self):
+        # owner, 2026-12-11: Dng_040's rest point passes 5 (vanilla 5 Sandworm Meat): 1 unless the new item is a material; no other
+        # listed constant has a count of 2 or more
+        path = "Script/hub/Dng_040.bin"
+        d = self.scripts[path]
+        t = asf.constants(d)
+        at = asf.counts(d, t, t.index("砂虫肉"))
+        self.assertEqual(len(at), 1)
+        self.assertEqual(d[at[0]], 5)
+        for other, text, _, _ in rg.SCRIPTS:
+            if (other, text) != (path, "砂虫肉"):
+                u = asf.constants(self.scripts[other])
+                self.assertEqual(asf.counts(self.scripts[other], u, u.index(text)), [], (other, text))
+        seen = set()
+        for seed in range(1, 60):
+            out, done = rg.apply_script(d, seed, self.g, path, [("砂虫肉", rg.ANY, None)])
+            new = rg.full_key(done[0][1])[0]
+            material = new in self.g.pool.materials
+            seen.add(material)
+            self.assertEqual(out[at[0]], 5 if material else 1, (seed, new))
+            self.assertEqual(done[0][4], None if material else 5)
+        self.assertEqual(seen, {True, False})
+        out, done = rg.apply_script(d, 17943407074539531472, self.g, path, [("砂虫肉", rg.ANY, None)])
+        self.assertEqual((done[0][1], done[0][4], out[at[0]]), ("アウロラの星槍[複製]", 5, 1))   # the owner's seed: one Star Spear
 
     def test_tables(self):
         g = self.g

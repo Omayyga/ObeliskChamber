@@ -698,6 +698,9 @@ bool match_hub(const std::string& key) { return key == "/gamedata/hub.bin"; }
 // ---- what the story gifts draw from (randomizer_gifts.cpp; randomizer/gifts.py Gifts) -------------------------------------------------
 bool pool_known() { return g_pool.known; }
 std::string pool_draw(uint64_t& s) { return g_pool.draw(s); }
+bool pool_material(const std::string& key) {
+    return std::find(g_pool.materials.begin(), g_pool.materials.end(), key) != g_pool.materials.end();
+}
 // randomizer/gifts.py draw_anything(): a weapon, another item or a material (a third each), then one of them
 std::string pool_anything(uint64_t& s) {
     const uint64_t g = splitmix64(s) % 3;
