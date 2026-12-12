@@ -1344,4 +1344,54 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
     counts[3] = changed.size();
     return counts[0] || counts[1] || counts[2] || counts[3] ? e.build() : d;
 }
+
+// ---- the duels (randomizer/duels.py): the classes and weapons they draw from ----------------------------------------------------------
+bool duel_classes_known() { return !g_jobs.list.empty() && g_weapons_known; }
+
+// randomizer/duels.py duel_classes(): of `tier`, drawable, wielding `kind`, a woman's class only for a woman's look; Job.bin order
+std::vector<std::string> duel_classes(int tier, size_t kind, bool female) {
+    std::vector<std::string> out;
+    for (const ClassJob& j : g_jobs.list)
+        if (g_jobs.drawable(j.key) && j.tier == tier && j.apt[kind] >= 0 && (j.sex != kFemaleSex || female)) out.push_back(j.key);
+    return out;
+}
+
+std::vector<uint8_t> class_least(const std::string& job) {
+    const ClassJob* j = g_jobs.get(job);
+    return j ? std::vector<uint8_t>(std::begin(j->least), std::end(j->least)) : std::vector<uint8_t>();
+}
+
+std::string first_class_weapon(const std::vector<std::string>& items) {
+    for (const std::string& k : items)
+        if (is_class_weapon(k)) return k;
+    return "";
+}
+
+int weapon_band(const std::string& key) {
+    const ClassWeapon* w = g_weapons.get(key);
+    return w && w->kind < kWeaponKinds ? w->need[w->kind] : -1;
+}
+
+// randomizer/duels.py duel_weapon(): a plain weapon of `kind` a unit with `ranks` can wield (thrown as `kind` when `throw_only`; never a
+// story variant) at rank band `band` (else the nearest, the lower on a tie), drawn at random, then its copy at `level` (its highest at
+// or below)
+std::string duel_weapon(uint64_t& s, size_t kind, const std::unordered_map<std::string, size_t>& thrown, bool throw_only, int band,
+                        int level, const std::vector<uint8_t>& ranks) {
+    std::vector<const ClassWeapon*> pool;
+    for (size_t i : g_weapons.pool[kind]) {
+        const ClassWeapon& w = g_weapons.list[i];
+        const auto t = thrown.find(w.key);
+        if (!w.variant() && w.wieldable(ranks.data()) && (!throw_only || (t != thrown.end() && t->second == kind))) pool.push_back(&w);
+    }
+    if (pool.empty()) return "";
+    auto score = [&](const ClassWeapon* w) { return std::abs(int(w->need[kind]) - band) * 2 + (int(w->need[kind]) > band); };
+    int best = score(pool[0]);
+    for (const ClassWeapon* w : pool) best = std::min(best, score(w));
+    pool.erase(std::remove_if(pool.begin(), pool.end(), [&](const ClassWeapon* w) { return score(w) != best; }), pool.end());
+    const ClassWeapon* w = pool[static_cast<size_t>(splitmix64(s) % pool.size())];
+    const ClassWeapon* out = w;
+    for (const auto& [n, i] : w->copies)
+        if (n <= level) out = &g_weapons.list[i];
+    return out->key;
+}
 }  // namespace nxrt::games::ObeliskChamber::randomizer

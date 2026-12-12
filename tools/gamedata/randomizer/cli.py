@@ -158,6 +158,7 @@ def personal_main(a, person_data, look):
             fh.write(growth)
     skill, line = rp.apply_skill(getattr(a, "skill_data", None) or read("Skill.bin"))
     print(line)
+    a.skill_data = skill                # the duels edit it further
     if a.o_skill:
         with open(a.o_skill, "wb") as fh:
             fh.write(skill)
@@ -172,14 +173,65 @@ def arts_main(a, person_data, look):
     def read(name):
         with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
             return fh.read()
-    edited, lines, plan = ra.apply_person(person_data, a.seed, a.arts, read("Job.bin"), read("Item.bin"), a.classes, look is not None)
+    avoid = frozenset()
+    if a.duels:         # the duels' arts are taught only there
+        from . import duels as rd
+        avoid = frozenset(rd.avoid_arts(a.seed, True))
+    edited, lines, plan = ra.apply_person(person_data, a.seed, a.arts, read("Job.bin"), read("Item.bin"), a.classes, look is not None,
+                                          avoid)
     print("\n".join(lines))
-    growth, lines = ra.apply_growth(getattr(a, "growth_data", None) or read("Growth.bin"), a.seed, a.arts, plan)
+    growth, lines = ra.apply_growth(getattr(a, "growth_data", None) or read("Growth.bin"), a.seed, a.arts, plan, avoid)
     print("\n".join(lines))
     a.growth_data = growth
     if a.o_growth:
         with open(a.o_growth, "wb") as fh:
             fh.write(growth)
+    return edited
+
+
+def duels_main(a, person_data, look, mapping):
+    """--duels: print the draws and what Person.bin, Skill.bin (after the other parts' edits), the duel maps and each language's
+    SubQuest.msbt get; write --o-skill, --o-dispos and --o-msg (<language>_SubQuest.msbt, uncompressed). mapping: the unit swap's pairs
+    (None with --no-units). Returns the edited Person.bin."""
+    from . import duels as rd
+    import inspect_romfs
+
+    def read(name):
+        with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
+            return fh.read()
+    vanilla = read("Person.bin")
+    cands = rd.look_candidates(Person(vanilla), kasumi_character(look) if look else None, rd.dietrich_slot(mapping), mapping is not None)
+    duels = rd.plan(a.seed, vanilla, read("Job.bin"), read("Item.bin"), rd.draw_looks(a.seed, cands), rd.draw_arts(a.seed, bool(a.arts)))
+    print("\n".join(rd.duel_lines(a.seed, bool(a.arts), duels)))
+    edited, line = rd.apply_person(person_data, duels)
+    print(line)
+    skill, line = rd.apply_skill(getattr(a, "skill_data", None) or read("Skill.bin"), duels)
+    print(line)
+    a.skill_data = skill
+    if a.o_skill:
+        with open(a.o_skill, "wb") as fh:
+            fh.write(skill)
+    for d in duels:
+        name = d.map + ".bin"
+        out, n = rd.apply_dispos(read(os.path.join("Dispos", name)), duels, name)
+        if n:
+            print(rd.dispos_line("Dispos/" + name, out))
+            if a.o_dispos:
+                os.makedirs(a.o_dispos, exist_ok=True)
+                with open(os.path.join(a.o_dispos, name), "wb") as fh:
+                    fh.write(out)
+    msg_dir = os.path.join(a.romfs, "Msg")
+    for lang in sorted(os.listdir(msg_dir)) if os.path.isdir(msg_dir) else []:
+        path = os.path.join(msg_dir, lang, rd.MSG_FILE + ".msbt.zst")
+        if not os.path.exists(path):
+            continue
+        with open(path, "rb") as fh:
+            out, n = rd.apply_msbt(inspect_romfs.unzstd(fh.read()), duels)
+        print("randomizer: Msg/%s/%s.msbt.zst: duels: %d lines name the drawn duelist" % (lang, rd.MSG_FILE, n))
+        if a.o_msg and n:
+            os.makedirs(a.o_msg, exist_ok=True)
+            with open(os.path.join(a.o_msg, "%s_%s.msbt" % (lang, rd.MSG_FILE)), "wb") as fh:
+                fh.write(out)
     return edited
 
 
@@ -325,21 +377,21 @@ def main(argv=None):
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
-    ap.add_argument("--o-msg", help="write each language's Levelup.msbt and Die.msbt with the speakers rewritten here, as "
-                                    "<language>_<name>.msbt, uncompressed")
+    ap.add_argument("--o-msg", help="write each language's Levelup.msbt and Die.msbt with the speakers rewritten (and with --duels its "
+                                    "SubQuest.msbt) here, as <language>_<name>.msbt, uncompressed")
     ap.add_argument("--o-rigs", help="write the portrait rigs with their eye slots renamed (EYE_RIGS) here, as <n>.skel, uncompressed")
     ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
                                        "900.skel, 900.spdb and the same for 901, uncompressed")
     ap.add_argument("--diadems", action="store_true", help="as [fefw] randomize_diadems = on")
     ap.add_argument("--no-units", action="store_true", help="as [fefw] randomize_units = off (with --diadems: the Diadems only)")
-    ap.add_argument("--o-skill", help="with --diadems or --personal: write the edited Skill.bin here")
+    ap.add_argument("--o-skill", help="with --diadems, --personal or --duels: write the edited Skill.bin here")
     ap.add_argument("--o-growth", help="with --diadems, --spells, --classes, --personal, --arts or --gifts: write the edited "
                                        "Growth.bin here")
     ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
     ap.add_argument("--o-item", help="with --spells, --spell-uses or --shops: write the edited Item.bin here")
-    ap.add_argument("--o-dispos", help="with --spells or --classes: write each edited Dispos/*.bin here")
+    ap.add_argument("--o-dispos", help="with --spells, --classes or --duels: write each edited Dispos/*.bin here")
     ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
     modes = ["off", "shuffle", "redistribute", "random", "class"]
@@ -349,6 +401,7 @@ def main(argv=None):
     ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
     ap.add_argument("--arts", choices=["shuffle", "full"], help="as [fefw] randomize_arts (shuffle: within each tier; full: any art "
                                                                  "of the row's weapon)")
+    ap.add_argument("--duels", action="store_true", help="as [fefw] randomize_duels = on")
     ap.add_argument("--chests", action="store_true", help="as [fefw] randomize_chests = on")
     ap.add_argument("--o-hubdispos", help="with --chests or --boxdrops: write each edited HubDispos/*.bin here")
     ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
@@ -381,6 +434,8 @@ def main(argv=None):
             edited = personal_main(a, edited, None)
         if a.arts:
             edited = arts_main(a, edited, None)
+        if a.duels:
+            edited = duels_main(a, edited, None, None)
         if a.chests or a.shops or a.boxdrops or a.townitems:
             items_main(a)
         if a.gifts or a.mapchests:
@@ -420,6 +475,8 @@ def main(argv=None):
         edited = personal_main(a, edited, look)
     if a.arts:
         edited = arts_main(a, edited, look)
+    if a.duels:
+        edited = duels_main(a, edited, look, mapping)
     if a.chests or a.shops or a.boxdrops or a.townitems:
         items_main(a)
     if a.gifts or a.mapchests:

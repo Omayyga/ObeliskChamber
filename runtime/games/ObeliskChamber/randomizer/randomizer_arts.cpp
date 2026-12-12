@@ -8,7 +8,7 @@ namespace nxrt::games::ObeliskChamber::randomizer {
 // arts are drawn again in their row's weapon (shuffle: the same tier), its support arts from one pool (at most two a character, the
 // on-foot ones for on-foot lines only), pool characters with no art row get a list, forced arts are drawn again (a reclassed boss's in
 // one weapon type its class can wield, which its maps then give it), excluded arts follow their row. Person.bin's edit makes the plan;
-// Growth.bin's late edit draws the lists.
+// Growth.bin's late edit draws the lists. With the duels (randomizer_duels.cpp), the arts they teach are taught nowhere else.
 // The weapon arts (randomizer/arts.py WEAPON_ARTS): (name after SID_, weapon, tier, English name), in its order
 struct ArtDef {
     const char* name;
@@ -217,6 +217,8 @@ std::unordered_map<std::string, bool> g_art_foot;
 std::unordered_map<std::string, std::set<std::string>> g_art_pins;
 std::vector<std::string> g_art_new;
 bool g_art_known = false;
+// With the duels: what each list's rows of its excluded arts teach, settled by Person.bin's edit (catalogue indices: vanilla -> now)
+std::unordered_map<std::string, std::map<int, int>> g_art_fixed;
 
 // An entry of the support pool (randomizer/arts.py POOL): a Lend chain (its three levels) or a single art
 struct ArtSupport {
@@ -278,6 +280,19 @@ std::string art_english(const std::string& sid) {
     return sid.empty() ? "-" : sid.substr(4);
 }
 
+size_t art_catalogue_size() { return std::size(kArts); }
+void art_catalogue(size_t i, std::string* name, int* kind, std::string* english) {
+    *name = kArts[i].name, *kind = kArts[i].kind, *english = kArts[i].english;
+}
+
+// the duels' arts (randomizer/duels.py avoid_arts), as catalogue indices: none unless randomize_duels is on
+std::set<int> art_avoid() {
+    std::set<int> out;
+    if (g_set.duels && g_set.arts)
+        for (const std::string& sid : duel_avoid_arts(g_set.seed)) out.insert(art_by_sid(sid));
+    return out;
+}
+
 // randomizer/arts.py weapon_pool(): the catalogue's arts of a weapon and tier (-1: any), in order
 std::vector<int> art_weapon_pool(int kind, int tier) {
     std::vector<int> out;
@@ -301,23 +316,83 @@ int art_weapon_art(uint64_t seed, int mode, const std::string& name, int a) {
     return out[static_cast<size_t>(std::find(pool.begin(), pool.end(), a) - pool.begin())];
 }
 
+// randomizer/arts.py _walk(): the next art of list `name`'s shuffle after vanilla art `a`'s image (around), in neither `avoid` nor `used`;
+// none left: the weapon's catalogue order, any tier
+int art_walk(uint64_t seed, int mode, const std::string& name, int a, const std::set<int>& avoid, const std::set<int>& used) {
+    const int tier = mode == 2 ? -1 : kArts[a].tier;
+    const std::vector<int> pool = art_weapon_pool(kArts[a].kind, tier), perm = art_permutation(seed, name, kArts[a].kind, tier);
+    const size_t i = static_cast<size_t>(std::find(pool.begin(), pool.end(), a) - pool.begin());
+    std::vector<int> cands;
+    for (size_t k = 1; k < perm.size(); ++k) cands.push_back(perm[(i + k) % perm.size()]);
+    for (int c : art_weapon_pool(kArts[a].kind, -1)) cands.push_back(c);
+    return *std::find_if(cands.begin(), cands.end(), [&](int c) { return !avoid.count(c) && !used.count(c); });
+}
+
+// randomizer/arts.py excluded_art(): what list `name`'s row of excluded art `a` teaches, settled without the list: art_weapon_art's,
+// unless in `avoid` or `taken` (the list's excluded arts settled before): then art_walk's
+int art_excluded(uint64_t seed, int mode, const std::string& name, int a, const std::set<int>& avoid, const std::set<int>& taken) {
+    const int x = art_weapon_art(seed, mode, name, a);
+    return !avoid.count(x) && !taken.count(x) ? x : art_walk(seed, mode, name, a, avoid, taken);
+}
+
+// randomizer/arts.py weapon_arts(): what list `name`'s rows of its weapon arts `arts` (catalogue indices) teach now. fixed: the rows
+// Person.bin's edit settled (art_excluded). Every other row: art_weapon_art's, unless in `avoid` or fixed: then art_walk's (not one the
+// list teaches already), rows taken in the pool's order
+std::map<int, int> art_weapon_arts(uint64_t seed, int mode, const std::string& name, const std::vector<int>& arts,
+                                   const std::set<int>& avoid, const std::map<int, int>& fixed) {
+    std::map<int, int> out;
+    std::vector<std::pair<std::pair<int, int>, std::vector<int>>> groups;
+    for (int a : arts) {
+        const std::pair<int, int> key = {kArts[a].kind, mode == 2 ? -1 : kArts[a].tier};
+        auto g = std::find_if(groups.begin(), groups.end(), [&](const auto& x) { return x.first == key; });
+        if (g == groups.end()) groups.push_back({key, {a}});
+        else if (std::find(g->second.begin(), g->second.end(), a) == g->second.end()) g->second.push_back(a);
+    }
+    for (auto& [key, group] : groups) {
+        const std::vector<int> pool = art_weapon_pool(key.first, key.second), perm = art_permutation(seed, name, key.first, key.second);
+        auto index = [&](int a) { return static_cast<size_t>(std::find(pool.begin(), pool.end(), a) - pool.begin()); };
+        std::set<int> used;
+        for (const auto& [from, to] : fixed) used.insert(to);
+        std::sort(group.begin(), group.end(), [&](int x, int y) { return index(x) < index(y); });
+        std::vector<int> rest;
+        for (int a : group) {
+            if (fixed.count(a)) out[a] = fixed.at(a);
+            else rest.push_back(a);
+        }
+        for (int a : rest) {
+            const int x = perm[index(a)];
+            if (!avoid.count(x) && !used.count(x)) out[a] = x, used.insert(x);
+        }
+        for (int a : rest)
+            if (!out.count(a)) used.insert(out[a] = art_walk(seed, mode, name, a, avoid, used));
+    }
+    return out;
+}
+
 struct ArtRow {
     uint8_t kind = 0, rank = 0;
     std::string sid;   // the vanilla art; "" for a new list's row
 };
 
 // randomizer/arts.py draw_list(): new arts for the art rows of list `name` ("" for a row that goes)
+// avoid, fixed: the arts no row may teach and the rows Person.bin's edit settled (art_weapon_arts; a new list's rows skip `avoid`)
 std::vector<std::string> draw_art_list(uint64_t seed, int mode, const std::string& name, const std::vector<ArtRow>& rows, bool foot,
-                                       const std::set<std::string>& pins) {
+                                       const std::set<std::string>& pins, const std::set<int>& avoid, const std::map<int, int>& fixed) {
     std::vector<std::string> out(rows.size());
     std::map<std::pair<int, int>, size_t> taken_new;
+    std::vector<int> weapon;
+    for (const ArtRow& r : rows)
+        if (const int a = art_by_sid(r.sid); a >= 0) weapon.push_back(a);
+    const std::map<int, int> images = art_weapon_arts(seed, mode, name, weapon, avoid, fixed);
     for (size_t i = 0; i < rows.size(); ++i) {
         if (rows[i].sid.empty()) {
             const int tier = mode == 2 ? -1 : (rows[i].rank <= kArtLowRankMax ? kArtLow : kArtHigh);
-            const std::vector<int> perm = art_permutation(seed, name, rows[i].kind, tier);
+            std::vector<int> perm;
+            for (int a : art_permutation(seed, name, rows[i].kind, tier))
+                if (!avoid.count(a)) perm.push_back(a);
             out[i] = std::string("SID_") + kArts[perm[taken_new[{rows[i].kind, tier}]++]].name;
         } else if (const int a = art_by_sid(rows[i].sid); a >= 0) {
-            out[i] = std::string("SID_") + kArts[art_weapon_art(seed, mode, name, a)].name;
+            out[i] = std::string("SID_") + kArts[images.at(a)].name;
         }
     }
     std::vector<std::pair<std::string, std::vector<size_t>>> units;
@@ -357,8 +432,9 @@ std::vector<std::string> draw_art_list(uint64_t seed, int mode, const std::strin
 }
 
 // randomizer/arts.py draw_forced(): a record's forced arts drawn again; kinds: the weapon types its class can wield (one is drawn and
-// every weapon art becomes of it), or empty (each keeps its type). Returns the type drawn, or -1.
-int draw_forced_arts(uint64_t seed, const std::string& pid, std::vector<std::string>& arts, const std::vector<size_t>& kinds) {
+// every weapon art becomes of it), or empty (each keeps its type); never an art of `avoid` (the duels'). Returns the type drawn, or -1.
+int draw_forced_arts(uint64_t seed, const std::string& pid, std::vector<std::string>& arts, const std::vector<size_t>& kinds,
+                     const std::set<int>& avoid) {
     uint64_t s = seed ^ kArtSalt ^ fnv1a64_str("forced|" + pid);
     const int want = kinds.empty() ? -1 : static_cast<int>(kinds[static_cast<size_t>(splitmix64(s) % kinds.size())]);
     std::set<int> used;
@@ -368,10 +444,10 @@ int draw_forced_arts(uint64_t seed, const std::string& pid, std::vector<std::str
         const int kind = want < 0 ? kArts[a].kind : want;
         std::vector<int> cands;
         for (int c : art_weapon_pool(kind, kArts[a].tier))
-            if (!used.count(c)) cands.push_back(c);
+            if (!used.count(c) && !avoid.count(c)) cands.push_back(c);
         if (cands.empty())
             for (int c : art_weapon_pool(kind, -1))
-                if (!used.count(c)) cands.push_back(c);
+                if (!used.count(c) && !avoid.count(c)) cands.push_back(c);
         const int c = cands[static_cast<size_t>(splitmix64(s) % cands.size())];
         used.insert(c);
         sid = std::string("SID_") + kArts[c].name;
@@ -388,7 +464,7 @@ std::vector<std::string> art_new_idents(bool kasumi) { return spell_new_idents(k
 // for Growth.bin, and the bosses' weapon types for the classes' maps (g_art_kinds)
 std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed) {
     *changed = false;
-    g_art_kinds.clear(), g_art_foot.clear(), g_art_pins.clear(), g_art_new.clear();
+    g_art_kinds.clear(), g_art_foot.clear(), g_art_pins.clear(), g_art_new.clear(), g_art_fixed.clear();
     Bin b;
     PersonTable t;
     std::string why;
@@ -400,6 +476,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
         return d;
     }
     const bool classes = g_set.classes;
+    const std::set<int> avoid = art_avoid();
     const std::vector<std::string> drawn = class_idents(kasumi);
     std::set<std::string> keys(drawn.begin(), drawn.end());
     for (const std::string& k : boss_keys()) keys.insert(k);   // randomizer/arts.py reclassed(): the classes' characters and bosses
@@ -474,7 +551,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
             std::vector<size_t> kinds;
             if (classes && keys.count(ident.empty() ? pid : ident)) kinds = record_wield_kinds(b, t, rec);
             const std::vector<std::string> before = forced;
-            const int want = draw_forced_arts(seed, pid, forced, kinds);
+            const int want = draw_forced_arts(seed, pid, forced, kinds, avoid);
             if (forced != before) arrays.push_back({rec + f_force, forced});
             ++n_forced;
             if (want >= 0) {
@@ -496,10 +573,20 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
             }
         if (!own.empty() && std::none_of(excl.begin(), excl.end(), [](const std::string& x) { return x.empty(); }) &&
             std::any_of(excl.begin(), excl.end(), [](const std::string& x) { return is_art_row(x); })) {
+            std::map<int, int>& fixed = g_art_fixed[own];
             std::vector<std::string> now;
             for (const std::string& x : excl) {
                 std::string n = x;
-                if (const int a = art_by_sid(x); a >= 0) n = std::string("SID_") + kArts[art_weapon_art(seed, mode, own, a)].name;
+                if (const int a = art_by_sid(x); a >= 0 && !avoid.empty()) {
+                    if (!fixed.count(a)) {
+                        std::set<int> taken;
+                        for (const auto& [from, to] : fixed) taken.insert(to);
+                        fixed[a] = art_excluded(seed, mode, own, a, avoid, taken);
+                    }
+                    n = std::string("SID_") + kArts[fixed[a]].name;
+                } else if (a >= 0) {
+                    n = std::string("SID_") + kArts[art_weapon_art(seed, mode, own, a)].name;
+                }
                 if (art_support(x).first >= 0) g_art_pins[own].insert(art_unit_key(x));
                 if (std::find(now.begin(), now.end(), n) == now.end()) now.push_back(n);
             }
@@ -572,6 +659,8 @@ void edit_growth_arts(const NxModFile* file, void*) {
         return base != g_art_foot.end() && base->second;
     };
     static const std::set<std::string> no_pins;
+    static const std::map<int, int> no_fixed;
+    const std::set<int> avoid = art_avoid();
     Grow e(file->data, file->size);
     std::vector<std::string> lines;
     size_t lists = 0, n_arts = 0, changed = 0, removed = 0;
@@ -589,8 +678,10 @@ void edit_growth_arts(const NxModFile* file, void*) {
         }
         if (rows.empty()) continue;
         const auto pins = g_art_pins.find(gr.name);
-        const std::vector<std::string> now =
-            draw_art_list(seed, mode, gr.name, rows, foot_of(gr.name), pins == g_art_pins.end() ? no_pins : pins->second);
+        const auto fixed = g_art_fixed.find(gr.name);
+        const std::vector<std::string> now = draw_art_list(seed, mode, gr.name, rows, foot_of(gr.name),
+                                                           pins == g_art_pins.end() ? no_pins : pins->second, avoid,
+                                                           fixed == g_art_fixed.end() ? no_fixed : fixed->second);
         ++lists;
         for (const std::string& x : now) n_arts += !x.empty();
         lines.push_back(art_list_line(gr.name, rows, now));
@@ -626,7 +717,7 @@ void edit_growth_arts(const NxModFile* file, void*) {
         std::vector<ArtRow> rows;
         for (uint8_t kind = 0; kind < 5; ++kind)
             for (uint8_t rank : kArtNewRanks) rows.push_back({kind, rank, ""});
-        const std::vector<std::string> now = draw_art_list(seed, mode, name, rows, false, no_pins);
+        const std::vector<std::string> now = draw_art_list(seed, mode, name, rows, false, no_pins, avoid, no_fixed);
         lines.push_back(art_list_line(name, rows, now));
         for (size_t i = 0; i < rows.size(); ++i) rows[i].sid = now[i];
         fresh.push_back({name, rows});

@@ -150,6 +150,7 @@ struct Settings {
     bool mapchests = false;       // randomize_mapchests
     bool townitems = false;       // randomize_townitems
     int arts = 0;                 // randomize_arts: 0 off, 1 shuffle, 2 full
+    bool duels = false;           // randomize_duels
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -442,6 +443,19 @@ KasumiLook draw_kasumi(uint64_t seed, bool hood);
 std::vector<std::vector<std::string>> kasumi_alternatives(const std::vector<std::vector<std::string>>& alts, const KasumiLook& look);
 bool match_person(const std::string& key);
 void edit_person(const NxModFile* file, void*);
+// A pool character as its base record (vanilla Person.bin) has it: what a replacement hands over (randomizer/units.py Character)
+struct Character {
+    std::string ident, key, mpid, aid;   // aid: the model's asset key, AID_カイ
+    uint64_t name_ptr = 0, aid_ptr = 0, key_ptr = 0;
+    uint8_t gender = 0;
+    bool kasumi = false;   // the second Eshmel: no record; its name and model are strings the file does not have yet (mpid, aid)
+    std::string label() const {
+        std::string m = mpid;
+        if (m.rfind("MPID_", 0) == 0) m.erase(0, 5);
+        return ident + "(" + m + ")";
+    }
+};
+std::vector<Character> characters(const Bin& b, const PersonTable& t);
 // randomizer_diadems.cpp
 using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn
 extern Draws g_diadems;   // drawn at install when randomize_diadems is on
@@ -506,6 +520,15 @@ std::string gift_weapon(uint64_t& s, const GiftReceiver& r, int level);   // "" 
 std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8_t min_range,
                           const std::unordered_map<std::string, uint8_t>& range);   // "" when it stays
 int job_tier(const std::string& key);
+std::string class_name(const std::string& key);   // a class's English name (randomizer/classes.py class_name)
+// the duels (randomizer/duels.py): what they draw from Job.bin and Item.bin
+bool duel_classes_known();   // Job.bin and Item.bin were read
+std::vector<std::string> duel_classes(int tier, size_t kind, bool female);   // duels.py duel_classes()
+std::vector<uint8_t> class_least(const std::string& job);   // its least ranks (classes.py PERSON_RANKS order); empty when unknown
+std::string first_class_weapon(const std::vector<std::string>& items);   // the first that is a weapon (classes.py is_weapon), or ""
+int weapon_band(const std::string& key);   // its rank need in its own type; -1 when unknown
+std::string duel_weapon(uint64_t& s, size_t kind, const std::unordered_map<std::string, size_t>& thrown, bool throw_only, int band,
+                        int level, const std::vector<uint8_t>& ranks);   // duels.py duel_weapon(); "" when none fits
 uint8_t stage_of(int part, int chapter);         // randomizer/classes.py stage_of(): a part's and chapter's story stage
 int upgrade_level(uint64_t& s, uint8_t stage);   // an upgrade level drawn by the stage's odds (4: "4 and up")
 bool line_mounted(const std::vector<std::string>& line);
@@ -526,6 +549,19 @@ int art_mode();                       // the ini key randomize_arts
 std::string art_mode_name(int mode);
 std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed);
 void edit_growth_arts(const NxModFile* file, void*);   // a late edit of Growth.bin, after Person.bin (the plan)
+size_t art_catalogue_size();   // randomizer/arts.py CATALOGUE: its i-th art's name after SID_, weapon and English name
+void art_catalogue(size_t i, std::string* name, int* kind, std::string* english);
+// randomizer_duels.cpp
+// the catalogue arts the duels teach with randomize_arts on (randomizer/duels.py avoid_arts): taught nowhere else
+std::vector<std::string> duel_avoid_arts(uint64_t seed);
+void read_duel_items(const uint8_t* d, size_t n);   // edit_item hands it Item.bin as it loads (the throwing weapons)
+// the duelists' draws and records; vanilla: Person.bin as it loads (the characters' own looks, the duelists' own classes and weapons)
+std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin& vanilla, const PersonTable& vt, bool* changed);
+void edit_skill_duels(const NxModFile* file, void*);   // the hidden arts (Skill.bin, after Person.bin)
+bool match_duel_map(const std::string& key);
+void edit_duel_map(const NxModFile* file, void*);      // a late edit of Dispos/DB_0N.bin, after Person.bin
+bool match_duel_msg(const std::string& key);
+void edit_duel_msg(const NxModFile* file, void*);      // a late edit of Msg/<language>/SubQuest.msbt.zst
 // PID -> the weapon type its forced combat arts were drawn in (apply_person_arts -> apply_dispos_classes: that boss carries one)
 extern std::unordered_map<std::string, int> g_art_kinds;
 // randomizer_items.cpp

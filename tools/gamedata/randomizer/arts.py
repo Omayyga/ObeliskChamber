@@ -9,7 +9,7 @@ lists (Growth.bin 技能習得, the lists spells.py edits too): a row with 技�
 weapon rank (技能レベル), most lists one art each at D, C, B and A for every weapon; the support arts sit in command rows (type 12),
 armour rows (type 10) or two level rows (Maxime's Swap, Saran's Draw Back at level 1). Person.bin gives a record forced arts (強制戦技:
 the bosses, the stand-ins) and excluded ones (除外戦技: the Prologue Ch. 2 lords). Arts on weapons (Item.bin 使用スキル), the class
-masteries, Dance, Leda's songs and the duels' hidden arts are none of these and stay (owner, docs/randomizer/HANDOFF.md "Combat
+masteries, Dance, Leda's songs and the duels' hidden arts (duels.py) are none of these and stay (owner, docs/randomizer/HANDOFF.md "Combat
 arts: FINAL DESIGN").
 
 What changes (the owner's rules there):
@@ -34,6 +34,11 @@ What changes (the owner's rules there):
     makes that boss carry a weapon of the type (forced_kinds). Any other record: each art keeps its weapon type.
   - excluded weapon arts follow their row: each becomes what the record's own list (the first it names but LID_汎用) teaches in its
     place, the permutation's image (an art the list does not teach maps to one it does not teach either).
+  - with randomize_duels (duels.py), the catalogue arts the duels teach (duels.avoid_arts, seeded alone) are taught only there: a row
+    whose image is one takes the next art of its shuffle the list does not teach (weapon_arts), a new list's rows and the forced arts
+    skip them. Person.bin's edit cannot read the lists (Growth.bin comes after it), so it settles what an excluded art's row teaches
+    without them (excluded_art: its image, or the next free art of its shuffle) and Growth.bin's edit keeps that (Plan.fixed), moving
+    any other row that would teach it. With no duel arts, every draw is the one above.
 Person.bin's edit makes the plan (Plan: which lists may draw the on-foot arts, the pinned units, the new lists); Growth.bin's late edit
 draws and applies it.
 """
@@ -117,7 +122,7 @@ SUPPORT_MAX = 2
 NEW_LIST_PREFIX = "LID_戦技_"
 NEW_LIST_RANKS = [(kind, rank) for kind in range(5) for rank in (3, 5, 7, 9)]   # D, C, B, A
 LOW_RANK_MAX = 5                         # a new list's row at C or below wants a LOW art (shuffle)
-DUEL_PREFIX = "PID_DB_"                  # the Dietrich route duelists: their hidden art needs their weapon (the duels' step)
+DUEL_PREFIX = "PID_DB_"                  # the Dietrich route duelists: their arts are the duels' step (duels.py)
 ENEMY_LIST_SUFFIX = "_敵"
 GENERIC_LISTS = ["LID_汎用", "LID_無し"]
 ART_SALT = 0x41525453                    # "ARTS"
@@ -203,6 +208,55 @@ def weapon_art(seed, mode, name, sid):
     return out[pool.index(a)]
 
 
+def _walk(seed, mode, name, a, avoid, used):
+    """The next art of list `name`'s shuffle after vanilla art `a`'s image (around), neither in `avoid` nor in `used` (sids); none left:
+    the weapon's catalogue order, any tier."""
+    pool, perm = permutation(seed, name, a.kind, None if mode == "full" else a.tier)
+    i = pool.index(a)
+    cands = [perm[(i + k) % len(perm)] for k in range(1, len(perm))] + weapon_pool(a.kind, None)
+    return next(c for c in cands if c.sid not in avoid and c.sid not in used)
+
+
+def excluded_art(seed, mode, name, sid, avoid, taken):
+    """What list `name`'s row of vanilla art `sid` teaches, for an excluded art (Person.bin's edit, which cannot read the list):
+    weapon_art()'s, unless that is an art of `avoid` or of `taken` (the list's excluded arts settled before): then _walk()'s."""
+    x = weapon_art(seed, mode, name, sid)
+    return x if x.sid not in avoid and x.sid not in taken else _walk(seed, mode, name, art_by_sid(sid), avoid, taken)
+
+
+def weapon_arts(seed, mode, name, sids, avoid=frozenset(), fixed=None):
+    """{vanilla sid: the art (Art) list `name`'s rows of it teach now}, for the list's weapon arts `sids` (its vanilla rows). fixed:
+    {vanilla sid: sid} that Person.bin's edit settled (excluded_art; the list's rows of those teach that). Every other row: weapon_art()'s,
+    unless that is an art of `avoid` (the duels', duels.avoid_arts) or a fixed one: then _walk()'s (not one the list teaches already),
+    rows taken in the pool's order. No avoid and nothing fixed: weapon_art()'s, every one."""
+    fixed = fixed or {}
+    out, groups = {}, {}
+    for sid in sids:
+        a = art_by_sid(sid)
+        key = (a.kind, None if mode == "full" else a.tier)
+        if a not in groups.setdefault(key, []):
+            groups[key].append(a)
+    for (kind, tier), arts in groups.items():
+        pool, perm = permutation(seed, name, kind, tier)
+        used = set(fixed.values())
+        rest = []
+        for a in sorted(arts, key=pool.index):
+            if a.sid in fixed:
+                out[a.sid] = art_by_sid(fixed[a.sid])
+            else:
+                rest.append(a)
+        for a in rest:
+            x = perm[pool.index(a)]
+            if x.sid not in avoid and x.sid not in used:
+                out[a.sid] = x
+                used.add(x.sid)
+        for a in rest:
+            if a.sid not in out:
+                out[a.sid] = _walk(seed, mode, name, a, avoid, used)
+                used.add(out[a.sid].sid)
+    return out
+
+
 def unit_key(sid):
     """A support row's unit: a Lend chain by its stat, any other art by itself."""
     return _LEND_OF[sid][0] if sid in _LEND_OF else sid
@@ -214,20 +268,22 @@ def entry_of(sid):
     return next(p for p in POOL if p.names[0] == key or (not p.chain and "SID_" + p.names[0] == key))
 
 
-def draw_list(seed, mode, name, rows, foot, pins=()):
+def draw_list(seed, mode, name, rows, foot, pins=(), avoid=frozenset(), fixed=None):
     """New arts for the art rows of list `name`. rows: [(kind, rank, vanilla sid or None for a new list's row)] in row order; foot: the
-    on-foot entries may be drawn; pins: the support units that stay (unit_key). Returns [sid, or None for a row that goes]."""
+    on-foot entries may be drawn; pins: the support units that stay (unit_key); avoid, fixed: the arts no row may teach and the rows
+    Person.bin's edit settled (weapon_arts; a new list's rows skip `avoid`). Returns [sid, or None for a row that goes]."""
     out = [None] * len(rows)
     taken_new = {}
+    images = weapon_arts(seed, mode, name, [sid for _, _, sid in rows if art_by_sid(sid) is not None], avoid, fixed)
     for i, (kind, rank, sid) in enumerate(rows):
         if sid is None:
             tier = None if mode == "full" else (LOW if rank <= LOW_RANK_MAX else HIGH)
             _, perm = permutation(seed, name, kind, tier)
             k = taken_new.get((kind, tier), 0)
             taken_new[(kind, tier)] = k + 1
-            out[i] = perm[k].sid
+            out[i] = [a for a in perm if a.sid not in avoid][k].sid
         elif art_by_sid(sid) is not None:
-            out[i] = weapon_art(seed, mode, name, sid).sid
+            out[i] = images[sid].sid
     units = []                                       # [(key, [row index])]
     for i, (_, _, sid) in enumerate(rows):
         if sid not in _SUPPORT_SIDS:
@@ -257,9 +313,9 @@ def draw_list(seed, mode, name, rows, foot, pins=()):
     return out
 
 
-def draw_forced(seed, pid, forced, kinds):
+def draw_forced(seed, pid, forced, kinds, avoid=frozenset()):
     """A record's forced arts drawn again: kinds, the weapon types its class can wield (one is drawn and every weapon art becomes of
-    it), or None (each keeps its type). Returns (the type drawn or None, the new list)."""
+    it), or None (each keeps its type); never an art of `avoid` (the duels'). Returns (the type drawn or None, the new list)."""
     rng = rng_for(seed, "forced|" + pid)
     want = kinds[rng.next() % len(kinds)] if kinds else None
     used, out = set(), []
@@ -269,8 +325,8 @@ def draw_forced(seed, pid, forced, kinds):
             out.append(sid)
             continue
         kind = a.kind if want is None else want
-        cands = [c for c in weapon_pool(kind, a.tier) if c.name not in used]
-        cands = cands or [c for c in weapon_pool(kind, None) if c.name not in used]
+        cands = [c for c in weapon_pool(kind, a.tier) if c.name not in used and c.sid not in avoid]
+        cands = cands or [c for c in weapon_pool(kind, None) if c.name not in used and c.sid not in avoid]
         c = pick(rng, cands)
         used.add(c.name)
         out.append(c.sid)
@@ -303,6 +359,7 @@ class Plan:
         self.foot = {}                   # list name -> its characters' lines are on foot
         self.pins = {}                   # list name -> {unit_key}
         self.new = []                    # [identifier]
+        self.fixed = {}                  # list name -> {vanilla sid: sid}: its excluded arts' rows, with the duels (excluded_art)
 
     def foot_of(self, name):
         if name in self.foot:
@@ -347,9 +404,11 @@ def _mounted(jobs, k):
     return jobs.mount_kind(k) is not None or k.endswith(rc.DISMOUNT_SUFFIX)
 
 
-def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=False):
+def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=False, avoid=frozenset()):
     """Person.bin with the new lists named on their characters' records, forced and excluded arts drawn again; and the Plan for
-    Growth.bin. job_data, item_data: vanilla Job.bin and Item.bin. Returns (bytes, log lines, Plan)."""
+    Growth.bin. job_data, item_data: vanilla Job.bin and Item.bin. avoid: the duels' arts (duels.avoid_arts), which no forced art
+    and no row takes; with them, what an excluded art's row teaches is settled here (excluded_art, Plan.fixed). Returns (bytes, log
+    lines, Plan)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(rc.T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_LISTS, F_FORCE, F_EXCLUDE)}
@@ -407,7 +466,7 @@ def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=Fa
             job = b.string(rec + f[F_CLASS])
             if classes and (ident or pid) in keys and jobs.tier_of(job) is not None:
                 kinds = rc.wield_kinds(weapons, jobs, job, _ranks(b, t, rec)) or None
-            want, new = draw_forced(seed, pid, forced, kinds)
+            want, new = draw_forced(seed, pid, forced, kinds, avoid)
             if new != forced:
                 arrays.append((rec + f[F_FORCE], new))
             n_forced += 1
@@ -417,9 +476,15 @@ def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=Fa
         excl = _array(b, rec + f[F_EXCLUDE])
         own = next((x for x in lists if x and x not in GENERIC_LISTS), None)
         if None not in excl and own is not None and any(is_art_row(s) for s in excl):
+            fixed = plan.fixed.setdefault(own, {})
             new = []
             for s in excl:
-                n = weapon_art(seed, mode, own, s).sid if art_by_sid(s) else s
+                if art_by_sid(s) and avoid:
+                    if s not in fixed:
+                        fixed[s] = excluded_art(seed, mode, own, s, avoid, set(fixed.values())).sid
+                    n = fixed[s]
+                else:
+                    n = weapon_art(seed, mode, own, s).sid if art_by_sid(s) else s
                 if s in _SUPPORT_SIDS:
                     plan.pins.setdefault(own, set()).add(unit_key(s))
                 if n not in new:
@@ -461,10 +526,10 @@ def _learn_table(b):
     return at, t
 
 
-def apply_growth(data, seed, mode, plan):
-    """Growth.bin with every list that has an art row (is_art_row) drawn again (draw_list): its art rows take their new arts, the
-    rows that go removed (the rows after one move up, the list's count drops); the new lists added after the last group. Returns
-    (bytes, log lines)."""
+def apply_growth(data, seed, mode, plan, avoid=frozenset()):
+    """Growth.bin with every list that has an art row (is_art_row) drawn again (draw_list; avoid: the duels' arts, taught by no row):
+    its art rows take their new arts, the rows that go removed (the rows after one move up, the list's count drops); the new lists
+    added after the last group. Returns (bytes, log lines)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     at, t = _learn_table(b)
     if t is None:
@@ -480,7 +545,7 @@ def apply_growth(data, seed, mode, plan):
         if not art_recs:
             continue
         rows = [(b.d[H + r + f[F_KIND]], b.d[H + r + f[F_RANK]], b.string(r + f[F_SKILL])) for r in art_recs]
-        new = draw_list(seed, mode, name, rows, plan.foot_of(name), plan.pins.get(name, ()))
+        new = draw_list(seed, mode, name, rows, plan.foot_of(name), plan.pins.get(name, ()), avoid, plan.fixed.get(name))
         lists += 1
         n_arts += sum(1 for s in new if s is not None)
         lines.append(_list_line(name, rows, new))
@@ -516,7 +581,7 @@ def apply_growth(data, seed, mode, plan):
         if name in names:
             continue
         rows = [(kind, rank, None) for kind, rank in NEW_LIST_RANKS]
-        new = draw_list(seed, mode, name, rows, False)
+        new = draw_list(seed, mode, name, rows, False, avoid=avoid)
         new_lists.append((name, [(kind, rank, s) for (kind, rank, _), s in zip(rows, new)]))
         lines.append(_list_line(name, rows, new))
     if new_lists:

@@ -554,7 +554,9 @@ std::vector<unsigned> draw_spell_uses(uint64_t seed) {
 // randomizer/spells.py apply_item(): the tomes' spells and the cast limits. With randomize_classes, the classes read the weapons first
 // (Item.bin is edited before Person.bin, which needs them).
 void edit_item(const NxModFile* file, void*) {
-    if (g_set.classes || g_set.gifts) read_class_weapons(file->data, file->size);   // the classes' and the story gifts' weapons
+    // the classes', the story gifts' and the duels' weapons
+    if (g_set.classes || g_set.gifts || g_set.duels) read_class_weapons(file->data, file->size);
+    if (g_set.duels) read_duel_items(file->data, file->size);   // the throwing weapons (randomizer_duels.cpp)
     if (!g_set.spells && !g_set.spell_uses) return;
     Bin b;
     Table t;
