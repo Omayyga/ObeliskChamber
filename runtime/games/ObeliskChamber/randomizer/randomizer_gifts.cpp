@@ -135,47 +135,66 @@ struct Constants {
         return -1;
     }
 };
+// asf.py _tail_end() / _tail_end_strings(): the end of a tail starting at i (strings: entries 0x6f <varint> <string> <string>); false when
+// it does not parse
+bool tail_end(const std::vector<uint8_t>& d, size_t& i, bool strings) {
+    uint32_t t = 0, x = 0;
+    if (!varint(d, i, &t)) return false;
+    for (uint32_t k = 0; k < t; ++k) {
+        if (i >= d.size() || d[i] != kTailMark || !(++i, varint(d, i, &x))) return false;
+        if (!strings) {
+            if (i >= d.size() || d[i] != kTailSep || !(++i, varint(d, i, &x))) return false;
+            continue;
+        }
+        for (int j = 0; j < 2; ++j) {
+            if (!varint(d, i, &x)) return false;
+            if (x % 2 == 0) i += x / 2;
+            if (i > d.size()) return false;
+        }
+    }
+    return true;
+}
+
 // asf.py constants(): the first offset from the body on where a count, that many constants and a tail parse to the end of the file
+// (the usual tail; else a tail of string entries)
 bool find_constants(const std::vector<uint8_t>& d, Constants* out) {
     if (d.size() < kAsfHeader || std::memcmp(d.data(), kAsfMagic, 4) != 0) return false;
     uint32_t body = 0;
     std::memcpy(&body, d.data() + 8, 4);
     if (body != d.size() - kAsfHeader) return false;
-    for (size_t s = kAsfHeader; s + 1 < d.size(); ++s) {
-        size_t i = s;
-        uint32_t n = 0;
-        if (!varint(d, i, &n) || n == 0 || n > kMaxConstants) continue;
-        Constants c;
-        c.start = s;
-        bool ok = true;
-        for (uint32_t k = 0; ok && k < n; ++k) {
-            Constant e;
-            e.at = i;
-            uint32_t v = 0;
-            if (!varint(d, i, &v)) {
-                ok = false;
-                break;
-            }
-            if (v % 2 == 0) {
-                const size_t len = v / 2;
-                if (i + len > d.size() || !valid_utf8(d.data() + i, len)) {
+    for (const bool strings : {false, true}) {
+        for (size_t s = kAsfHeader; s + 1 < d.size(); ++s) {
+            size_t i = s;
+            uint32_t n = 0;
+            if (!varint(d, i, &n) || n == 0 || n > kMaxConstants) continue;
+            Constants c;
+            c.start = s;
+            bool ok = true;
+            for (uint32_t k = 0; ok && k < n; ++k) {
+                Constant e;
+                e.at = i;
+                uint32_t v = 0;
+                if (!varint(d, i, &v)) {
                     ok = false;
                     break;
                 }
-                e.text = true, e.s.assign(reinterpret_cast<const char*>(d.data() + i), len);
-                i += len;
+                if (v % 2 == 0) {
+                    const size_t len = v / 2;
+                    if (i + len > d.size() || !valid_utf8(d.data() + i, len)) {
+                        ok = false;
+                        break;
+                    }
+                    e.text = true, e.s.assign(reinterpret_cast<const char*>(d.data() + i), len);
+                    i += len;
+                }
+                c.entries.push_back(std::move(e));
             }
-            c.entries.push_back(std::move(e));
-        }
-        if (!ok || i >= d.size()) continue;
-        c.end = i;
-        uint32_t t = 0, x = 0;
-        if (!varint(d, i, &t)) continue;
-        for (uint32_t k = 0; ok && k < t; ++k)
-            ok = i < d.size() && d[i] == kTailMark && (++i, varint(d, i, &x)) && i < d.size() && d[i] == kTailSep && (++i, varint(d, i, &x));
-        if (ok && i == d.size()) {
-            *out = std::move(c);
-            return true;
+            if (!ok || i >= d.size()) continue;
+            c.end = i;
+            if (tail_end(d, i, strings) && i == d.size()) {
+                *out = std::move(c);
+                return true;
+            }
         }
     }
     return false;
@@ -276,6 +295,42 @@ std::string path_of(const NxModFile* file) {
     return path;
 }
 }  // namespace
+
+// asf.py set_count(): script `d` (decompressed) with every count `old` pushed right before constant `text` is loaded (02 <old> 04
+// <varint> 62 <varint 2n>) pushed as `now` (its varint may be longer: the body size follows); *n how many changed
+std::vector<uint8_t> asf_set_count(const std::vector<uint8_t>& d, const std::string& text, uint32_t old, uint32_t now, size_t* n) {
+    *n = 0;
+    Constants c;
+    const int k = find_constants(d, &c) ? c.index(text) : -1;
+    if (k < 0) return d;
+    std::vector<uint8_t> load{kLoadConstant};
+    put_varint(load, static_cast<uint32_t>(2 * k));
+    std::vector<std::pair<size_t, size_t>> found;
+    for (size_t i = kAsfHeader; i < c.start && i + load.size() <= d.size(); ++i) {
+        if (std::memcmp(d.data() + i, load.data(), load.size()) != 0) continue;
+        for (size_t p = std::max(kAsfHeader, i >= 10 ? i - 10 : 0); p + 3 < i; ++p) {
+            size_t q = p + 1, r = 0;
+            uint32_t v = 0, x = 0;
+            if (d[p] != kPushInt || !varint(d, q, &v) || q >= d.size() || d[q] != kPushMark) continue;
+            r = q + 1;
+            if (!varint(d, r, &x) || r != i || v != old) continue;
+            found.push_back({p + 1, q});
+            break;
+        }
+    }
+    if (found.empty()) return d;
+    std::vector<uint8_t> out = d;
+    for (auto f = found.rbegin(); f != found.rend(); ++f) {
+        std::vector<uint8_t> enc;
+        put_varint(enc, now);
+        out.erase(out.begin() + static_cast<std::ptrdiff_t>(f->first), out.begin() + static_cast<std::ptrdiff_t>(f->second));
+        out.insert(out.begin() + static_cast<std::ptrdiff_t>(f->first), enc.begin(), enc.end());
+    }
+    const uint32_t body = static_cast<uint32_t>(out.size() - kAsfHeader);
+    std::memcpy(out.data() + 8, &body, 4);
+    *n = found.size();
+    return out;
+}
 
 // ---- Item.bin's outer ranges (Part 2's supply) -----------------------------------------------------------------------------------------
 void edit_gift_items(const NxModFile* file, void*) {

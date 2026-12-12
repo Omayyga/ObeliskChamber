@@ -166,8 +166,8 @@ def personal_main(a, person_data, look):
 
 
 def arts_main(a, person_data, look):
-    """--arts: print what Person.bin and Growth.bin get (Growth.bin after Person.bin, as the runtime's late edit); write --o-growth.
-    Returns the edited Person.bin."""
+    """--arts: print what Person.bin and Growth.bin get (Growth.bin after Person.bin, as the runtime's late edit) and the boost
+    tutorial's script; write --o-growth and --o-scripts (hub/Hub_000_DIT.bin, decompressed). Returns the edited Person.bin."""
     from . import arts as ra
 
     def read(name):
@@ -186,6 +186,16 @@ def arts_main(a, person_data, look):
     if a.o_growth:
         with open(a.o_growth, "wb") as fh:
             fh.write(growth)
+    import inspect_romfs
+    with open(os.path.join(a.romfs, ra.TUTORIAL_SCRIPT + ".zst"), "rb") as fh:
+        script = inspect_romfs.unzstd(fh.read())
+    out, line = ra.apply_tutorial(script)
+    print(line)
+    if a.o_scripts and out != script:
+        sub, name = ra.TUTORIAL_SCRIPT.split("/")[-2:]
+        os.makedirs(os.path.join(a.o_scripts, sub), exist_ok=True)
+        with open(os.path.join(a.o_scripts, sub, name), "wb") as fh:
+            fh.write(out)
     return edited
 
 
@@ -411,8 +421,8 @@ def main(argv=None):
     ap.add_argument("--o-hub", help="with --townitems: write the edited Hub.bin here")
     ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
-    ap.add_argument("--o-scripts", help="with --gifts or --mapchests: write each edited script here, as <bmap|hub>/<name>.bin, "
-                                        "decompressed")
+    ap.add_argument("--o-scripts", help="with --gifts, --mapchests or --arts: write each edited script here, as "
+                                        "<bmap|hub>/<name>.bin, decompressed")
     ap.add_argument("--o-gifts", help="with --gifts: write the edited Facility.bin, Reward.bin and SideStory.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)

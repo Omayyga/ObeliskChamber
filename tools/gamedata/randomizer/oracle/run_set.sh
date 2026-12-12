@@ -33,7 +33,7 @@ while IFS='|' read -r seed force eshmel units diadems spells uses classes stats 
   [ "$townitems" = on ] && args+=(--townitems --o-hub "$o/py/Hub.bin")
   [ "$arts" != off ] && args+=(--arts "$arts")
   [ "$duels" = on ] && args+=(--duels --o-msg "$o/py/msg")
-  { [ "$gifts" = on ] || [ "$mapchests" = on ]; } && args+=(--o-scripts "$o/py/scripts")
+  { [ "$gifts" = on ] || [ "$mapchests" = on ] || [ "$arts" != off ]; } && args+=(--o-scripts "$o/py/scripts")
   python3 -I "$PY" "$R" "${args[@]}" 2>&1 | sed "s#$o#OUT#g" > "$o/py.log"
   "$CC" "$R" "$seed" "$force" "$eshmel" "$o/cc/files" "$units" "$diadems" "$spells" "$uses" "$classes" "$stats" "$growths" "$personal" "$fit" "$chests" "$shops" "$boxdrops" "$gifts" "$mapchests" "$townitems" "$arts" "$duels" > "$o/cc.log" 2>&1
   echo "$n: $seed $force $eshmel units=$units diadems=$diadems spells=$spells uses=$uses classes=$classes stats=$stats growths=$growths personal=$personal fit=$fit chests=$chests shops=$shops boxdrops=$boxdrops gifts=$gifts mapchests=$mapchests townitems=$townitems arts=$arts duels=$duels: $(find "$o/cc/files" -type f 2>/dev/null | wc -l) files edited"

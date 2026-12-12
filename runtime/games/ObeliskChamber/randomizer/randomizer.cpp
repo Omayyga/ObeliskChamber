@@ -29,7 +29,8 @@
 //   randomizer_classes.cpp   classes, boons and banes, starting and boss weapons: Job.bin, Person.bin, the maps ([fefw] randomize_classes)
 //   randomizer_stats.cpp     bases and growth rates: Person.bin, Job.bin read ([fefw] randomize_stats, randomize_growths)
 //   randomizer_personal.cpp  personal skills: Person.bin, Growth.bin, Job.bin read ([fefw] randomize_personal, randomize_personal_fit)
-//   randomizer_arts.cpp      combat arts: Person.bin, Growth.bin, Job.bin and Item.bin read ([fefw] randomize_arts)
+//   randomizer_arts.cpp      combat arts: Person.bin, Growth.bin, Script/hub/Hub_000_DIT.bin, Job.bin and Item.bin read
+//                            ([fefw] randomize_arts)
 //   randomizer_duels.cpp     the Dietrich-route duels: Person.bin, Skill.bin, Dispos/DB_0N.bin, Msg/<language>/SubQuest.msbt
 //                            ([fefw] randomize_duels)
 //   randomizer_items.cpp     the item pool (Item.bin read), the dungeon chests, the shops, the box drops: HubDispos/*.bin, Item.bin,
@@ -449,6 +450,9 @@ void randomizer_install() {
     // the combat arts' lists: after Person.bin, whose edit makes the plan (a late edit, after the personal skills')
     if (g_set.arts && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_arts, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's combat arts");
+    // Smyrnos's boost tutorial: enough magic echo shards for any art (randomizer_arts.cpp)
+    if (g_set.arts && !services::modapi::add_runtime_edit("randomizer", &match_tutorial_script, &edit_tutorial_script, nullptr))
+        NXLOG_W(kTag, "randomizer: too late to edit the boost tutorial");
     // Skill.bin: the single skills' personal copies (after the Diadems' display-only ones, registered above)
     if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill_personal, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Skill.bin's personal skills");

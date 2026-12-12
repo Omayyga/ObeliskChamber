@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Combat arts ([fefw] randomize_arts): Growth.bin, Person.bin. The runtime:
+"""Combat arts ([fefw] randomize_arts): Growth.bin, Person.bin, Smyrnos's boost tutorial (Script/hub/Hub_000_DIT.bin). The runtime:
 runtime/games/ObeliskChamber/randomizer/randomizer_arts.cpp.
 
 How combat arts work. An art is a skill of 種類 2 (Skill.bin スキル); its 必要スキル names the weapon it needs (SID_剣 sword, SID_槍
@@ -46,7 +46,7 @@ import gamedata_bin
 import gamedata_edit
 
 from .common import SplitMix64, fnv1a64
-from . import classes as rc
+from . import asf, classes as rc
 from .spells import NEW_LIST_IDENTS, RANK_NAMES, _array, write_arrays
 from .units import KASUMI_SLOT
 
@@ -126,6 +126,12 @@ DUEL_PREFIX = "PID_DB_"                  # the Dietrich route duelists: their ar
 ENEMY_LIST_SUFFIX = "_敵"
 GENERIC_LISTS = ["LID_汎用", "LID_無し"]
 ART_SALT = 0x41525453                    # "ARTS"
+# Smyrnos's boost tutorial (Dietrich's route) gives TUTORIAL_SHARDS[0] magic echo shards, then makes a unit boost an art; with the
+# arts drawn again a unit may hold only arts that cost more (high ones cost 50 or 70), and the tutorial cannot be finished (owner,
+# 2026-12-12). With randomize_arts on it gives TUTORIAL_SHARDS[1], what the dearest art costs.
+TUTORIAL_SCRIPT = "Script/hub/Hub_000_DIT.bin"
+TUTORIAL_ITEM = "魔響石"
+TUTORIAL_SHARDS = (40, 70)
 MODES = ("shuffle", "full")
 LINES_PER_ENTRY = 10
 
@@ -622,3 +628,14 @@ def apply_growth(data, seed, mode, plan, avoid=frozenset()):
     head = "randomizer: arts: seed %d, %s: %d lists drawn again (%d arts, %d support rows go), %d new lists" % (
         seed, mode, lists, n_arts, removed, len(new_lists))
     return out, [head] + lines + ["randomizer: Growth.bin: arts (fnv1a64 %016x)" % fnv1a64(out)]
+
+
+# ---- Script/hub/Hub_000_DIT.bin --------------------------------------------------------------------------------------------------
+def apply_tutorial(data):
+    """Smyrnos's boost tutorial script (decompressed) giving TUTORIAL_SHARDS[1] shards. Returns (bytes, log line)."""
+    out, n = asf.set_count(data, TUTORIAL_ITEM, *TUTORIAL_SHARDS)
+    if not n:
+        return bytes(data), "randomizer: %s.zst: arts: no boost tutorial gift found, left as it is" % TUTORIAL_SCRIPT
+    return out, "randomizer: %s.zst: arts: the boost tutorial gives %d magic echo shards (was %d) (fnv1a64 %016x)" % (
+        TUTORIAL_SCRIPT, TUTORIAL_SHARDS[1], TUTORIAL_SHARDS[0], fnv1a64(out))
+

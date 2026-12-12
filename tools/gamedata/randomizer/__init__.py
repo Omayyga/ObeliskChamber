@@ -9,7 +9,7 @@ starting point for Fortuna. tools/gamedata/randomize_units.py runs its command l
     classes.py   classes, boons and banes, starting and boss weapons: Job.bin, Person.bin, the maps
     stats.py     bases and growth rates: Person.bin
     personal.py  personal skills: Person.bin, Growth.bin
-    arts.py      combat arts: Person.bin, Growth.bin
+    arts.py      combat arts: Person.bin, Growth.bin, the boost tutorial's script
     duels.py     the Dietrich-route duels: Person.bin, Skill.bin, the duel maps, Msg/<language>/SubQuest.msbt
     items.py     the item pool, the dungeon chests, the shops, the box drops: HubDispos/*.bin, Item.bin, Dungeon.bin
     gifts.py     story gifts and battle-map chests: the scripts (asf.py), Facility, Growth, Reward, SideStory.bin

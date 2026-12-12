@@ -519,6 +519,8 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
 std::string gift_weapon(uint64_t& s, const GiftReceiver& r, int level);   // "" when its class is unknown or no weapon fits
 std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8_t min_range,
                           const std::unordered_map<std::string, uint8_t>& range);   // "" when it stays
+// randomizer/asf.py set_count(): a script (decompressed) with every count `old` pushed before constant `text` pushed as `now`
+std::vector<uint8_t> asf_set_count(const std::vector<uint8_t>& d, const std::string& text, uint32_t old, uint32_t now, size_t* n);
 int job_tier(const std::string& key);
 std::string class_name(const std::string& key);   // a class's English name (randomizer/classes.py class_name)
 // the duels (randomizer/duels.py): what they draw from Job.bin and Item.bin
@@ -549,6 +551,8 @@ int art_mode();                       // the ini key randomize_arts
 std::string art_mode_name(int mode);
 std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed);
 void edit_growth_arts(const NxModFile* file, void*);   // a late edit of Growth.bin, after Person.bin (the plan)
+bool match_tutorial_script(const std::string& key);
+void edit_tutorial_script(const NxModFile* file, void*);   // Smyrnos's boost tutorial: its shard gift (Script/hub/Hub_000_DIT.bin.zst)
 size_t art_catalogue_size();   // randomizer/arts.py CATALOGUE: its i-th art's name after SID_, weapon and English name
 void art_catalogue(size_t i, std::string* name, int* kind, std::string* english);
 // randomizer_duels.cpp

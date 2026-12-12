@@ -299,5 +299,31 @@ class TestDuelsInGame(unittest.TestCase):
                         self.assertIn(new, now[own])
 
 
+@unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
+class TestTutorialInGame(unittest.TestCase):
+    """arts.apply_tutorial: Smyrnos's boost tutorial gives 70 shards, its count's varint one byte longer, nothing else changed."""
+
+    def test_tutorial(self):
+        from randomizer import asf
+        with open(os.path.join(ROMFS, ra.TUTORIAL_SCRIPT + ".zst"), "rb") as fh:
+            d = inspect_romfs.unzstd(fh.read())
+        table = asf.constants(d)
+        self.assertIsNotNone(table)                                             # its tail is one of string entries
+        out, line = ra.apply_tutorial(d)
+        self.assertIn("gives 70", line)
+        self.assertEqual(len(out), len(d) + 1)
+        self.assertEqual(struct.unpack_from("<I", out, 8)[0], len(out) - asf.HEADER_SIZE)
+        n = table.index(ra.TUTORIAL_ITEM)
+        load = bytes([asf.LOAD_CONSTANT]) + asf.encode(2 * n)
+        at = d.find(bytes([asf.PUSH_INT, 40, asf.PUSH_MARK]))
+        self.assertEqual(out[:8] + out[12:at], d[:8] + d[12:at])                # but the body size
+        self.assertEqual(out[at:at + 4], bytes([asf.PUSH_INT, 0x40, 70, asf.PUSH_MARK]))
+        self.assertEqual(out[at + 4:], d[at + 3:])
+        self.assertIn(load, out[at:at + 12])
+        again = asf.constants(out)
+        self.assertEqual([t for _, t in again.entries], [t for _, t in table.entries])
+        self.assertEqual(asf.set_count(out, ra.TUTORIAL_ITEM, 40, 70)[1], 0)    # done once
+
+
 if __name__ == "__main__":
     unittest.main()

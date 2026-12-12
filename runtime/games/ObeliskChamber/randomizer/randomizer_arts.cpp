@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Combat arts ([fefw] randomize_arts): Person.bin, Growth.bin. randomizer/arts.py in Python.
+// Combat arts ([fefw] randomize_arts): Person.bin, Growth.bin, the boost tutorial's script. randomizer/arts.py in Python.
+#include <zstd.h>
+
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -208,6 +210,11 @@ const uint8_t kArtNewRanks[] = {3, 5, 7, 9};   // a new list: D, C, B, A for eac
 constexpr uint8_t kArtLowRankMax = 5;          // a new list's row at C or below wants a low art (shuffle)
 constexpr uint64_t kArtSalt = 0x41525453ull;   // "ARTS"
 constexpr size_t kArtsPerLine = 10;
+// Smyrnos's boost tutorial (Dietrich's route; randomizer/arts.py TUTORIAL_*): its gift of magic echo shards (魔響石) covers the dearest
+// art (owner, 2026-12-12: a unit holding only arts that cost more could not finish it)
+constexpr const char* kTutorialScript = "Script/hub/Hub_000_DIT.bin";
+constexpr const char* kTutorialItem = "\xe9\xad\x94\xe9\x9f\xbf\xe7\x9f\xb3";   // 魔響石
+constexpr uint32_t kTutorialShards[2] = {40, 70};
 const char* const kArtKindNames[] = {"Sword", "Lance", "Axe", "Bow", "Gauntlets"};
 
 std::unordered_map<std::string, int> g_art_kinds;
@@ -775,6 +782,40 @@ void edit_growth_arts(const NxModFile* file, void*) {
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: arts:   %s", l.c_str());
     NXLOG_I(kTag, "randomizer: Growth.bin: arts (fnv1a64 %016" PRIx64 ")", fnv1a64(out));
     if (edited) file->replace(file, out.data(), out.size());
+}
+
+// "/script/hub/hub_000_dit.bin.zst"
+bool match_tutorial_script(const std::string& key) { return key == "/script/hub/hub_000_dit.bin.zst"; }
+
+// randomizer/arts.py apply_tutorial(): Smyrnos's boost tutorial gives kTutorialShards[1] shards
+void edit_tutorial_script(const NxModFile* file, void*) {
+    const std::string path = std::string(kTutorialScript) + ".zst";
+    const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
+    if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
+        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        return;
+    }
+    std::vector<uint8_t> d(static_cast<size_t>(size));
+    const size_t got = ZSTD_decompress(d.data(), d.size(), file->data, static_cast<size_t>(file->size));
+    if (ZSTD_isError(got) || got != size) {
+        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        return;
+    }
+    size_t n = 0;
+    const std::vector<uint8_t> out = asf_set_count(d, kTutorialItem, kTutorialShards[0], kTutorialShards[1], &n);
+    if (!n) {
+        NXLOG_I(kTag, "randomizer: %s: arts: no boost tutorial gift found, left as it is", path.c_str());
+        return;
+    }
+    NXLOG_I(kTag, "randomizer: %s: arts: the boost tutorial gives %u magic echo shards (was %u) (fnv1a64 %016" PRIx64 ")", path.c_str(),
+            kTutorialShards[1], kTutorialShards[0], fnv1a64(out));
+    std::vector<uint8_t> comp(ZSTD_compressBound(out.size()));
+    const size_t csize = ZSTD_compress(comp.data(), comp.size(), out.data(), out.size(), 3);
+    if (ZSTD_isError(csize)) {
+        NXLOG_W(kTag, "randomizer: %s: does not compress again: left as it is", path.c_str());
+        return;
+    }
+    file->replace(file, comp.data(), csize);
 }
 
 // randomize_arts: off, shuffle (within each tier) or full (any art of the row's weapon)

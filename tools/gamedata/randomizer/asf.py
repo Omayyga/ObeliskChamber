@@ -17,6 +17,11 @@ and the tail holds no offsets. Only the body size (0x08) follows. One constant i
 A talk pickup (RegisterTalkImpl, Dng_040's rest point) passes its count as an integer literal pushed right before the item's constant:
 02 <n> 04 <r> 62 <varint 2k> (02 <varint> an integer, 02 78/f8 <f32> a float). counts() finds those of one constant (a one-byte n of
 2 or more); its byte changes in place (owner, 2026-12-11: the Star Spear came x5, the vanilla 5 Sandworm Meat).
+
+The code is AngelScript bytecode (02 pushes a constant dword, 04 a variable's address): a function's length and its jumps count
+instructions, not bytes, so a pushed count may also take more bytes (set_count(): 40 -> 70 is 02 28 -> 02 40 46). Some scripts
+(Hub_000_DIT) have tail entries 0x6f <varint> <string> <string> (a string: an even varint 2n and n bytes, or an odd back-reference);
+constants() reads those when the usual tail does not parse.
 """
 import struct
 
@@ -93,25 +98,39 @@ class Constants:
         return next((n for n, (_, t) in enumerate(self.entries) if t == text), None)
 
 
+def _tail_end_strings(d, i):
+    """The end of a tail of string entries (0x6f <varint> <string> <string>) starting at i, or None."""
+    t, k = varint(d, i)
+    for _ in range(t):
+        if d[k] != TAIL_MARK:
+            return None
+        _, k = varint(d, k + 1)
+        for _ in range(2):
+            v, k = varint(d, k)
+            k += 0 if v % 2 else v // 2
+    return k
+
+
 def constants(d):
     """The constants table of script `d` (decompressed), or None: the first offset from the body on where a count, that many
-    constants and a tail parse and the tail ends at the end of the file."""
+    constants and a tail parse and the tail ends at the end of the file (the usual tail; else a tail of string entries)."""
     d = bytes(d)
     if len(d) < HEADER_SIZE or d[:4] != MAGIC or struct.unpack_from("<I", d, 8)[0] != len(d) - HEADER_SIZE:
         return None
-    for s in range(HEADER_SIZE, len(d) - 1):
-        try:
-            n, i = varint(d, s)
-            if not 0 < n <= MAX_CONSTANTS:
+    for tail_end in (_tail_end, _tail_end_strings):
+        for s in range(HEADER_SIZE, len(d) - 1):
+            try:
+                n, i = varint(d, s)
+                if not 0 < n <= MAX_CONSTANTS:
+                    continue
+                got = _entries(d, i, n)
+                if got is None:
+                    continue
+                entries, e = got
+                if e < len(d) and tail_end(d, e) == len(d):
+                    return Constants(s, entries, e)
+            except IndexError:
                 continue
-            got = _entries(d, i, n)
-            if got is None:
-                continue
-            entries, e = got
-            if e < len(d) and _tail_end(d, e) == len(d):
-                return Constants(s, entries, e)
-        except IndexError:
-            continue
     return None
 
 
@@ -129,6 +148,40 @@ def counts(d, table, n):
             out.append(i - 3)
         i = d.find(load, i + 1)
     return out
+
+
+def set_count(d, text, old, new):
+    """Script `d` (decompressed) with every count `old` pushed right before constant `text` is loaded (02 <old> 04 <varint> 62
+    <varint 2n>) pushed as `new` (its varint may be longer: the body size follows). Returns (bytes, how many changed)."""
+    d = bytes(d)
+    table = constants(d)
+    n = table.index(text) if table is not None else None
+    if n is None:
+        return d, 0
+    load = bytes([LOAD_CONSTANT]) + encode(2 * n)
+    found, i = [], d.find(load, HEADER_SIZE)
+    while 0 <= i < table.start:
+        for p in range(max(HEADER_SIZE, i - 10), i - 3):
+            try:
+                if d[p] != PUSH_INT:
+                    continue
+                c, q = varint(d, p + 1)
+                if d[q] != PUSH_MARK:
+                    continue
+                _, r = varint(d, q + 1)
+            except IndexError:
+                continue
+            if r == i and c == old:
+                found.append((p + 1, q))
+                break
+        i = d.find(load, i + 1)
+    if not found:
+        return d, 0
+    out = bytearray(d)
+    for a, b in reversed(found):
+        out[a:b] = encode(new)
+    struct.pack_into("<I", out, 8, len(out) - HEADER_SIZE)
+    return bytes(out), len(found)
 
 
 def set_constants(d, table, changes):
