@@ -343,7 +343,7 @@ def gifts_main(a, person_data):
         with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
             return fh.read()
     item = read("Item.bin")
-    g = rg.Gifts(ri.ItemPool(item), rc.Weapons(item), rc.Jobs(read("Job.bin")), person_data, item)
+    g = rg.Gifts(ri.ItemPool(item), rc.Weapons(item), rc.Jobs(read("Job.bin")), person_data, item, a.classes)
     if not (a.chests or a.shops or a.boxdrops or a.townitems):
         print(ri.pool_line(g.pool))     # the runtime reads the pool once, for every part that uses it
     for path, entries in rg.script_paths(a.mapchests, a.gifts):

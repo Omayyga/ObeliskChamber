@@ -28,7 +28,11 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
          in TYPES order; none left: the bane goes), so a Ranger never has a Bow bane (owner, 2026-12-01).
   - every record of the character with a class: the class of its tier on the line (Commoner/Noble/God: the Beginner one; a
     dismounted twin: the new class's twin); the boons and banes; each starting rank raised to the new class's least; the
-    auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay.
+    auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay. The route
+    lords' base records (EXAM_LORDS) stay Commoner (owner, 2026-12-13): their route's certification tutorial has them take the
+    Beginner exam into their list's Beginner class, which is now the drawn one, and the exam cannot give a class the unit already
+    holds. Everything else on those records follows the drawn Beginner class (ranks, starting weapons); Commoner can use every weapon.
+    Their standing (身分: which name the class shows, Commoner, Noble or God; STANDINGS) is drawn too (owner: "make it interesting").
   - starting items: each weapon becomes a random weapon the unit can wield (any type its class uses and it has a rank in, a boon type
     twice as likely) at the unit's own level in that type: a weapon of the highest rank band (E, D, C, B, A) its rank reaches (owner,
     2026-11-30: B rank, a B weapon; an E weapon at B left units too weak to beat armour). A special weapon (SIGNATURE_FLAGS: The
@@ -186,6 +190,10 @@ ROOM_MOVES = [
     ("SC00_05", None, (11, 29), (10, 29), ["PID_トロイア", "PID_コウカ"]),        # Troy or Hong Hua beside Eshmel at (12, 29)
 ]
 ESHMEL = "Ism"
+# The route lords: each route's certification tutorial has its lord take the Beginner exam, so their base records stay Commoner
+EXAM_LORDS = ["Kai", "Dit", "Seo", "Led"]
+STANDINGS = ["Commoner", "Noble", "God"]   # Person.bin 身分 1, 2, 3: the name JID_無職 shows
+F_STANDING = "身分"
 # The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 # Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each: Nero, Whill, Tarek, Idi.
 BOSS_IDENTS = ["Har", "Ger", "Hoo", "Jan", "Win", "Yas"]
@@ -775,7 +783,8 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
     """Person.bin with every class-randomized character's records reclassed. Returns (bytes, log lines, {PID: Record})."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(T_PERSON)
-    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS, F_FORCE)}
+    f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS, F_FORCE,
+                                     F_STANDING)}
     rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
     apt_f = [typed_field(t, n, "s8").off for n in TYPES]
     idents = class_idents(kasumi)
@@ -792,7 +801,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
         if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
             base[ident] = rec
     e = gamedata_edit.Editor(bytes(data))
-    arrays, lines, records = [], [], {}
+    arrays, lines, records, lords = [], [], {}, []
     n_recs = n_weapons = n_spells = drawn = bosses = 0
     for ident in keys:
         rs = recs.get(ident)
@@ -813,8 +822,13 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
                 continue
             new = d.reclass(jobs, old)
             n_recs += 1
-            if new != old:
+            exam = old == COMMONER and ident in EXAM_LORDS and rec == base.get(ident)
+            if new != old and not exam:
                 e.set_ptr(rec + f[F_CLASS], new)
+            if exam:
+                standing = 1 + rng_for(seed, "standing|" + ident).next() % len(STANDINGS)
+                e.data[rec + f[F_STANDING]] = standing
+                lords.append("%s %s" % (ident, STANDINGS[standing - 1]))
             for i, o in enumerate(apt_f):
                 if i != SPECIAL:
                     e.data[rec + o] = d.aptitude(i) & 0xFF
@@ -857,6 +871,8 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
     write_arrays(e, b.data_size, arrays)
     out = e.build()
     head = "randomizer: classes: seed %d: %d characters, %d bosses outside the pool" % (seed, drawn, bosses)
+    if lords:
+        lines.append("randomizer: classes: route lords start in their standing until their exam: " + ", ".join(lords))
     return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn, %d attack spells forced "
                                   "(fnv1a64 %016x)" % (n_recs, n_weapons, n_spells, fnv1a64(out))], records
 

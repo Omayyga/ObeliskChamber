@@ -37,7 +37,7 @@ import gamedata_edit
 
 from . import asf
 from .common import SplitMix64, fnv1a64
-from .classes import E_RANK, PERSON_RANKS, SPECIAL, TYPES, WEAPON_KINDS, best_weapon_kind, pick_weapon, typed_field
+from .classes import COMMONER, E_RANK, PERSON_RANKS, SPECIAL, TYPES, WEAPON_KINDS, best_weapon_kind, pick_weapon, typed_field
 from .spells import _array, write_arrays
 
 GIFT_SALT = 0x4749465453                  # "GIFTS"
@@ -87,6 +87,7 @@ SCRIPTS = [
 ]
 
 T_PERSON, F_IDENT, F_CLASS, F_AID, F_REUSE, F_ITEMS = "個人", "識別子", "兵種", "アセットフラグ", "アセット流用", "初期アイテム"
+F_EARLY = "前期デフォルト兵種"
 T_ITEM, F_RANGE = "アイテム", "外射程"
 SIDE_STORY, T_SIDE_STORY, F_SIDE_ITEMS = "SideStory.bin", "外伝", "アイテム"
 REWARD, T_NOTICE, T_RENOWN, F_TARGETS, F_REWARD_ITEMS = "Reward.bin", "通知", "名声", "報酬対象", "報酬アイテム"
@@ -137,13 +138,14 @@ class Receiver:
     __slots__ = ("job", "ranks", "boons", "owned")
 
 
-def receivers(person_data, jobs):
+def receivers(person_data, jobs, classes=False):
     """{identifier: Receiver} from each character's base record (its own model, none borrowed; the first in file order), and
     {PID: identifier} of every record. A record with no rank in any weapon type its class can use gets E in the class's best one
-    (classes.py apply_person's rule)."""
+    (classes.py apply_person's rule). classes: randomize_classes is on, so a Commoner receiver is a route lord waiting for its exam
+    (classes.EXAM_LORDS): it draws as its drawn Beginner class (the first class with a tier in its 前期デフォルト兵種)."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table(T_PERSON)
-    f = {n: t.field(n).off for n in (F_IDENT, F_CLASS, F_AID, F_REUSE, F_ITEMS)}
+    f = {n: t.field(n).off for n in (F_IDENT, F_CLASS, F_AID, F_REUSE, F_ITEMS, F_EARLY)}
     rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
     apt_f = [typed_field(t, n, "s8").off for n in TYPES]
     out, idents = {}, {}
@@ -156,6 +158,8 @@ def receivers(person_data, jobs):
             continue
         r = Receiver()
         r.job = b.string(rec + f[F_CLASS])
+        if classes and r.job == COMMONER:
+            r.job = next((x for x in _array(b, rec + f[F_EARLY]) if x and jobs.tier_of(x)), r.job)
         r.ranks = [b.d[H + rec + o] for o in rank_f]
         r.boons = [i for i, o in enumerate(apt_f) if i != SPECIAL and 0 < b.d[H + rec + o] < 128]
         r.owned = {split_level(x)[0] for x in _array(b, rec + f[F_ITEMS]) if x}
@@ -172,9 +176,9 @@ class Gifts:
     """What every draw reads: the item pool (items.py ItemPool), the classes' weapons and jobs (classes.py), the receivers and each
     weapon's outer range."""
 
-    def __init__(self, pool, weapons, jobs, person_data, item_data):
+    def __init__(self, pool, weapons, jobs, person_data, item_data, classes=False):
         self.pool, self.weapons, self.jobs = pool, weapons, jobs
-        self.receivers, self.idents = receivers(person_data, jobs)
+        self.receivers, self.idents = receivers(person_data, jobs, classes)
         b = gamedata_bin.GameDataBin(bytes(item_data))
         t = b.table(T_ITEM)
         fr = t.field(F_RANGE).off

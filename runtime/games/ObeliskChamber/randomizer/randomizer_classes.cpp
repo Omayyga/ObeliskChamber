@@ -253,6 +253,11 @@ const RoomMove kRoomMoves[] = {
       "PID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\xab"}},                            // PID_コウカ
 };
 constexpr const char* kEshmelIdent = "Ism";
+// The route lords: each route's certification tutorial has its lord take the Beginner exam, so their base records stay Commoner, in a
+// standing drawn from kStandings (Person.bin 身分 1-3: the name JID_無職 shows; randomizer/classes.py EXAM_LORDS, STANDINGS)
+const char* const kExamLords[] = {"Kai", "Dit", "Seo", "Led"};
+const char* const kStandings[] = {"Commoner", "Noble", "God"};
+constexpr const char* kFieldStanding = "\xe8\xba\xab\xe5\x88\x86";   // 身分
 // The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 // Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each (a draw each, by PID): Nero, Whill, Tarek, Idi.
 const char* const kBossIdents[] = {"Har", "Ger", "Hoo", "Jan", "Win", "Yas"};
@@ -857,9 +862,9 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t f_class = 0, f_items = 0, rank[kTypes] = {}, apt[kTypes] = {};
+    uint32_t f_class = 0, f_items = 0, f_early = 0, rank[kTypes] = {}, apt[kTypes] = {};
     if (!b.open(person.data(), person.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class) ||
-        !find_field(b, t, kFieldStartItems, 16, &f_items))
+        !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(b, t, kFieldEarly, 16, &f_early))
         return;
     for (size_t i = 0; i < kTypes; ++i)
         if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank[i]) || !find_typed_field(b, t, kClassTypes[i], "s8", &apt[i])) return;
@@ -872,6 +877,13 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
         if (out->count(ident) || !b.is_ptr(rec + t.f_aid) || b.is_ptr(rec + t.f_reuse)) continue;
         GiftReceiver r;
         r.job = b.string(rec + f_class) ? b.string(rec + f_class) : "";
+        // randomizer/gifts.py receivers(): with the classes, a Commoner is a route lord waiting for its exam: its drawn Beginner class
+        if (g_set.classes && r.job == kCommoner)
+            for (const std::string& x : str_array(b, rec + f_early))
+                if (!x.empty() && g_jobs.tier_of(x) > 0) {
+                    r.job = x;
+                    break;
+                }
         for (size_t i = 0; i < kTypes; ++i) {
             r.ranks[i] = b.u8(rec + rank[i]);
             const uint8_t a = b.u8(rec + apt[i]);
@@ -1076,11 +1088,11 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t f_class, f_early, f_late, f_items, f_focus, f_force, rank_f[kTypes], apt_f[kTypes];
+    uint32_t f_class, f_early, f_late, f_items, f_focus, f_force, f_standing, rank_f[kTypes], apt_f[kTypes];
     if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class) ||
         !find_field(b, t, kFieldEarly, 16, &f_early) || !find_field(b, t, kFieldLate, 16, &f_late) ||
         !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(b, t, kFieldFocus, 2, &f_focus) ||
-        !find_field(b, t, kFieldForceMagic, 16, &f_force)) {
+        !find_field(b, t, kFieldForceMagic, 16, &f_force) || !find_field(b, t, kFieldStanding, 1, &f_standing)) {
         NXLOG_W(kTag, "randomizer: Person.bin: no class fields: classes are not randomized");
         return d;
     }
@@ -1107,6 +1119,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     Grow e(d.data(), d.size());
     std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
     std::vector<std::string> lines;
+    std::string lords;   // the route lords' drawn standings, for the log
     g_class_records.clear();
     size_t n_recs = 0, n_weapons = 0, n_spells = 0, drawn = 0, bosses = 0;
     const std::vector<std::string> forced_spells = forced_attack_spells();
@@ -1135,7 +1148,16 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
             if (!old_c || g_jobs.tier_of(old_c) < 0) continue;
             const std::string old = old_c, now = dr.reclass(g_jobs, old);
             ++n_recs;
-            if (now != old) e.set_ptr(rec + f_class, now);
+            // a route lord's base record stays Commoner for its exam, in a drawn standing (randomizer/classes.py EXAM_LORDS)
+            const bool exam = old == kCommoner && bi != base.end() && rec == bi->second &&
+                              std::any_of(std::begin(kExamLords), std::end(kExamLords), [&](const char* x) { return ident == x; });
+            if (now != old && !exam) e.set_ptr(rec + f_class, now);
+            if (exam) {
+                uint64_t s = seed ^ kClassSalt ^ fnv1a64_str("standing|" + ident);
+                const size_t standing = static_cast<size_t>(splitmix64(s) % std::size(kStandings));
+                e.data()[rec + f_standing] = static_cast<uint8_t>(1 + standing);
+                lords += (lords.empty() ? "" : ", ") + ident + " " + kStandings[standing];
+            }
             for (size_t i = 0; i < kTypes; ++i)
                 if (i != kSpecial) e.data()[rec + apt_f[i]] = static_cast<uint8_t>(dr.aptitude(i));
             const ClassJob& nj = *g_jobs.get(now);
@@ -1201,6 +1223,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     g_class_records_known = true;
     NXLOG_I(kTag, "randomizer: classes: seed %" PRIu64 ": %zu characters, %zu bosses outside the pool", seed, drawn, bosses);
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: classes:   %s", l.c_str());
+    if (!lords.empty()) NXLOG_I(kTag, "randomizer: classes: route lords start in their standing until their exam: %s", lords.c_str());
     NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu attack spells forced (fnv1a64 %016" PRIx64 ")",
             n_recs, n_weapons, n_spells, fnv1a64(out));
     *changed = out != d;

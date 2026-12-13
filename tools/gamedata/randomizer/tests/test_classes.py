@@ -125,6 +125,41 @@ class TestClassesInGame(unittest.TestCase):
         cls.job, cls.item, cls.person = read("Job.bin"), read("Item.bin"), read("Person.bin")
         cls.jobs, cls.weapons = rc.Jobs(cls.job), rc.Weapons(cls.item)
 
+    def test_exam_lords(self):
+        """The route lords' base records stay Commoner in a drawn standing, their early list holding the drawn Beginner class (their
+        exam's) and their weapons wieldable in it; their story records and every other record are reclassed as before; the story
+        gifts draw for them as the Beginner class."""
+        from randomizer import gifts as rg
+        seen = set()
+        for seed in range(1, 30):
+            out, lines, _ = rc.apply_person(self.person, seed, self.jobs, self.weapons)
+            b = gb.GameDataBin(out)
+            t = b.table(rc.T_PERSON)
+            f = {n: t.field(n).off for n in ("兵種", "前期デフォルト兵種", "初期アイテム", "身分", "識別子")}
+            bases = {"PID_カイ": "Kai", "PID_ディートリヒ": "Dit", "PID_セオドラ": "Seo", "PID_レダ": "Led"}
+            receivers, _ = rg.receivers(out, self.jobs, True)
+            for r in t.records():
+                pid = b.key(r)
+                if pid not in bases:
+                    if b.string(r + f["識別子"]) in bases.values():
+                        self.assertNotEqual(b.string(r + f["兵種"]), rc.COMMONER, pid)      # story records: reclassed
+                    continue
+                self.assertEqual(b.string(r + f["兵種"]), rc.COMMONER)
+                standing = b.d[gb.HEADER + r + f["身分"]]
+                self.assertIn(standing, (1, 2, 3))
+                seen.add(standing)
+                early = rs._array(b, r + f["前期デフォルト兵種"])
+                beginner = early[1]
+                self.assertEqual(early[0], rc.COMMONER)
+                self.assertEqual(self.jobs.tier_of(beginner), 1)
+                self.assertEqual(receivers[bases[pid]].job, beginner)
+                for k in rs._array(b, r + f["初期アイテム"]):
+                    w = self.weapons.by_key.get(k)
+                    if w is not None and w.kind < rc.WEAPON_KINDS and not w.signature():
+                        self.assertGreaterEqual(self.jobs.by_key[beginner].apt[w.kind], 0, (pid, k))
+            self.assertEqual(sum("route lords" in x for x in lines), 1)
+        self.assertEqual(seen, {1, 2, 3})
+
     MAX_LEVEL = {1: 0, 2: 2, 3: 3, 4: 9, 5: 9}
 
     def check_level(self, key, stage, what):
@@ -284,6 +319,10 @@ class TestClassesInGame(unittest.TestCase):
                 continue
             d = draws[ident]
             new = x1["兵種"]
+            if ident in rc.EXAM_LORDS and old == rc.COMMONER and recs[key].base:
+                self.assertEqual(new, rc.COMMONER, key)    # a route lord waits for its exam; the rest follows the drawn class
+                self.assertIn(x1["身分"], (1, 2, 3), key)
+                new = d.reclass(self.jobs, old)
             self.assertEqual(new, d.reclass(self.jobs, old), key)
             if ident not in idents:                    # a boss outside the pool keeps its tier (the Elephant Rider stands for a Master)
                 self.assertTrue(self.jobs.tier_of(new) == self.jobs.tier_of(old) or new == rc.ELEPHANT, (key, old, new))
