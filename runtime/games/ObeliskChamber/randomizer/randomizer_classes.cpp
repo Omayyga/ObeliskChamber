@@ -253,6 +253,8 @@ const RoomMove kRoomMoves[] = {
       "PID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\xab"}},                            // PID_コウカ
 };
 constexpr const char* kEshmelIdent = "Ism";
+// The route lords: each route's certification tutorial has its lord take the Beginner exam (randomizer/classes.py EXAM_LORDS)
+const char* const kExamLords[] = {"Kai", "Dit", "Seo", "Led"};
 // The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 // Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each (a draw each, by PID): Nero, Whill, Tarek, Idi.
 const char* const kBossIdents[] = {"Har", "Ger", "Hoo", "Jan", "Win", "Yas"};
@@ -1067,6 +1069,18 @@ bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector
     return true;
 }
 
+// randomizer/classes.py with_exam_classes(): an exam lord's early list with every Beginner class a look may take (Job.bin order) it
+// lacks added at its end, each with its dismounted twin right after it (a twin the list lacks goes right after its class)
+std::vector<std::string> with_exam_classes(std::vector<std::string> out, bool female) {
+    for (const ClassJob& j : g_jobs.list) {
+        if (!(g_jobs.drawable(j.key) && j.tier == 1 && (j.sex != kFemaleSex || female))) continue;
+        if (std::find(out.begin(), out.end(), j.key) == out.end()) out.push_back(j.key);
+        if (!j.twin.empty() && std::find(out.begin(), out.end(), j.twin) == out.end())
+            out.insert(std::find(out.begin(), out.end(), j.key) + 1, j.twin);
+    }
+    return out;
+}
+
 std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed) {
     *changed = false;
     if (!g_jobs_known || !g_weapons_known) {
@@ -1130,6 +1144,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
         for (const std::string& g : glids) ++owners[g], g_plan_draws.emplace(g, dr);
         lines.push_back(class_draw_line(ident, dr));
         const uint16_t focus = dr.focus(g_jobs);
+        auto is_base_rec = [&](uint64_t rec) { return bi != base.end() && rec == bi->second; };
         for (const uint64_t rec : rs->second) {
             const char* old_c = b.string(rec + f_class);
             if (!old_c || g_jobs.tier_of(old_c) < 0) continue;
@@ -1172,6 +1187,9 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                     const std::string m = (k == kCommoner || g_jobs.tier_of(k) < 0) ? k : dr.reclass(g_jobs, k);
                     if (now_list.empty() || now_list.back() != m) now_list.push_back(m);
                 }
+                const bool lord = std::any_of(std::begin(kExamLords), std::end(kExamLords), [&](const char* x) { return ident == x; });
+                if (fld == f_early && lord && is_base_rec(rec))
+                    now_list = with_exam_classes(now_list, b.u8(first + t.f_gender) == kFemaleSex);
                 if (now_list != old_list) arrays.push_back({rec + fld, now_list});
             }
             const std::vector<std::string> items = str_array(b, rec + f_items);

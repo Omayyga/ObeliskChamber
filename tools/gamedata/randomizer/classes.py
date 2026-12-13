@@ -28,7 +28,10 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
          in TYPES order; none left: the bane goes), so a Ranger never has a Bow bane (owner, 2026-12-01).
   - every record of the character with a class: the class of its tier on the line (Commoner/Noble/God: the Beginner one; a
     dismounted twin: the new class's twin); the boons and banes; each starting rank raised to the new class's least; the
-    auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay.
+    auto-levelling's classes mapped the same way and its trained types (the line's types and the boons). Dragons stay. The route
+    lords' base records (EXAM_LORDS) also list every Beginner class in 前期デフォルト兵種 (each with its dismounted twin): their
+    route's certification tutorial offers the Beginner classes of that list, and the lord already holds the drawn one (owner,
+    2026-12-12: "give access to all the beginner classes for the tutorial class change").
   - starting items: each weapon becomes a random weapon the unit can wield (any type its class uses and it has a rank in, a boon type
     twice as likely) at the unit's own level in that type: a weapon of the highest rank band (E, D, C, B, A) its rank reaches (owner,
     2026-11-30: B rank, a B weapon; an E weapon at B left units too weak to beat armour). A special weapon (SIGNATURE_FLAGS: The
@@ -186,6 +189,8 @@ ROOM_MOVES = [
     ("SC00_05", None, (11, 29), (10, 29), ["PID_トロイア", "PID_コウカ"]),        # Troy or Hong Hua beside Eshmel at (12, 29)
 ]
 ESHMEL = "Ism"
+# The route lords: each route's certification tutorial has its lord take the Beginner exam
+EXAM_LORDS = ["Kai", "Dit", "Seo", "Led"]
 # The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 # Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each: Nero, Whill, Tarek, Idi.
 BOSS_IDENTS = ["Har", "Ger", "Hoo", "Jan", "Win", "Yas"]
@@ -685,6 +690,20 @@ def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False, only=None, 
     return pool[rng.next() % len(pool)]
 
 
+def with_exam_classes(classes, jobs, female):
+    """An EXAM_LORDS early list with every Beginner class a look may take (Job.bin order) that it lacks added at its end, each with its
+    dismounted twin right after it (a twin the list lacks goes right after its class)."""
+    out = list(classes)
+    for j in jobs.list:
+        if not (jobs.drawable(j.key) and j.tier == 1 and (j.sex != FEMALE or female)):
+            continue
+        if j.key not in out:
+            out.append(j.key)
+        if j.twin and j.twin not in out:
+            out.insert(out.index(j.key) + 1, j.twin)
+    return out
+
+
 def class_idents(kasumi):
     """The characters whose classes change: the pool, Eshmel, Kumos's slot while the second Eshmel is in."""
     return list(POOL) + [ESHMEL] + ([KASUMI_SLOT] if kasumi else [])
@@ -840,6 +859,8 @@ def apply_person(data, seed, jobs, weapons, kasumi=False):
                     m = k if k == COMMONER or jobs.tier_of(k) is None else d.reclass(jobs, k)
                     if not new_list or new_list[-1] != m:
                         new_list.append(m)
+                if fld == F_EARLY and ident in EXAM_LORDS and rec == base.get(ident):
+                    new_list = with_exam_classes(new_list, jobs, female)
                 if new_list != old_list:
                     arrays.append((rec + f[fld], new_list))
             items = _array(b, rec + f[F_ITEMS])
