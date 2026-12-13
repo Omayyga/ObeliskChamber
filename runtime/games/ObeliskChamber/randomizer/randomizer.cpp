@@ -39,7 +39,7 @@
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
 //   randomizer_quotes.cpp    level-up, death, retreat and hub speakers, the second Eshmel's lines: Msg/<language>/Levelup.msbt,
 //                            Die.msbt and the hub files
-//   randomizer_voices.cpp    the second Eshmel's voice clips: Sound/V_EN.bin, V_JP.bin
+//   randomizer_voices.cpp    the second Eshmel's voice clips and events: Sound/V_EN.bin, V_JP.bin, Data/Voice/data_sound_V_System_*.elf
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -541,6 +541,9 @@ void randomizer_install() {
         // her own voice code's clips: Eshmel's of her sex (Sound/V_EN.bin, V_JP.bin)
         if (!services::modapi::add_runtime_edit("randomizer", &match_voices, &edit_voices, nullptr))
             NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice clips");
+        // and her voice events: Eshmel's of her sex, under her code (Sound/Data/Voice/data_sound_V_System_*.elf.zst)
+        if (!services::modapi::add_runtime_edit("randomizer", &match_voice_events, &edit_voice_events, nullptr))
+            NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice events");
     }
     if (!services::modapi::add_runtime_edit("randomizer", &match_quotes, &edit_quotes, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");

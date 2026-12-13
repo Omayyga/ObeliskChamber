@@ -65,6 +65,10 @@ int main(int argc, char** argv) {
             if (e.is_regular_file()) files[fs::relative(e.path(), romfs).generic_string()] = e.path();
     for (const char* file : {"Sound/V_EN.bin", "Sound/V_JP.bin"})   // the voice lists (Sound/ has the clips too: only these two)
         if (fs::exists(romfs / file)) files[file] = romfs / file;
+    if (fs::exists(romfs / "Sound/Data/Voice"))   // the voice events (the second Eshmel's)
+        for (const auto& e : fs::directory_iterator(romfs / "Sound/Data/Voice"))
+            if (e.is_regular_file() && e.path().filename().string().rfind("data_sound_V_System_", 0) == 0)
+                files[fs::relative(e.path(), romfs).generic_string()] = e.path();
     for (const auto& [src, dst] : nxrt::services::modapi::copies()) {
         std::string s = src.substr(src[0] == '/'), d = dst.substr(dst[0] == '/');
         for (const auto& [rel, path] : files)

@@ -339,6 +339,80 @@ def voice_list(names):
     return bytes(out) + bytes(4)
 
 
+def voice_elf(events, voices, extra=b""):
+    """A V_System voice-event file (randomizer/voices.py add_events() describes the layout): events [(name, [clip names])], voices
+    [(event name, clip name)], each entry with a pointer to "" at +0x58 as the game's have; `extra` is appended to .rodata.str1.1
+    unreferenced. Laid out as add_events() lays a file out (sections in order, each at its alignment)."""
+    from randomizer import voices as rv
+    ro = bytearray(b"\0")
+    where = {b"": 0}
+
+    def sref(text):
+        if text not in where:
+            where[text] = len(ro)
+            ro.extend(text + b"\0")
+        return where[text]
+    data = bytearray(16)                                     # s_voiceDataList
+    seq_at = len(data)
+    data += bytes(rv.SEQ_SIZE * len(events))
+    seq_list = len(data)
+    data += bytes(16)
+    voice_at = len(data)
+    data += bytes(rv.VOICE_SIZE * len(voices))
+    rel = []                                                 # (offset, symbol: 1 .data / 2 .rodata, addend)
+
+    def entry(at, key_fields, keys, name_field, name):
+        for f, k in zip(key_fields, keys):
+            struct.pack_into("<Q", data, at + f, k)
+        rel.append((at + name_field, 2, sref(name)))
+        rel.append((at + 0x58, 2, 0))
+    for i, (ev, clips) in enumerate(events):
+        at = seq_at + i * rv.SEQ_SIZE
+        entry(at, rv.SEQ_KEYS, [rv.sound_key(ev)] * 3, rv.SEQ_NAME, ev)
+        arr = len(data)
+        data += bytes(rv.VOICE_SIZE * len(clips))
+        for j, c in enumerate(clips):
+            entry(arr + j * rv.VOICE_SIZE, (0, 0x20), [rv.sound_key(c)] * 2, rv.VOICE_NAME, c)
+        rel.append((at + rv.SEQ_CLIPS, 1, arr))
+        struct.pack_into("<Q", data, at + rv.SEQ_COUNT, len(clips))
+    for i, (ev, c) in enumerate(voices):
+        entry(voice_at + i * rv.VOICE_SIZE, (0, 0x20), [rv.sound_key(ev), rv.sound_key(c)], rv.VOICE_NAME, c)
+    rel += [(0, 1, voice_at), (seq_list, 1, seq_at)]
+    struct.pack_into("<Q", data, 8, len(voices))
+    struct.pack_into("<Q", data, seq_list + 8, len(events))
+    ro += extra
+    rel.sort()
+    strtab = bytearray(b"\0")
+
+    def name(text):
+        strtab.extend(text + b"\0")
+        return len(strtab) - len(text) - 1
+    sec_names = [name(n) for n in (b".strtab", b".text", b".data", b".rela.data", b".rodata.str1.1", b".symtab")]
+    syms = [(0, 0, 0, 0, 0), (0, 3, 3, 0, 0), (0, 3, 5, 0, 0),
+            (name(rv.VOICE_LIST.encode()), 0x11, 3, 0, 16), (name(rv.SEQ_LIST.encode()), 0x11, 3, seq_list, 16)]
+    symtab = b"".join(struct.pack("<IBBHQQ", n, info, 0, shn, v, sz) for n, info, shn, v, sz in syms)
+    rela = b"".join(struct.pack("<QQq", o, (s << 32) | rv.R_ABS64, a) for o, s, a in rel)
+    # sections: 1 .strtab, 2 .text, 3 .data, 4 .rela.data, 5 .rodata.str1.1, 6 .symtab; file order .text .data .rodata .symtab .rela .strtab
+    bodies = {1: bytes(strtab), 2: b"", 3: bytes(data), 4: rela, 5: bytes(ro), 6: symtab}
+    kinds = {1: (3, 1, 0, 0, 0), 2: (1, 4, 0, 0, 0), 3: (1, 8, 0, 0, 0), 4: (4, 8, 6, 3, 24), 5: (1, 1, 0, 0, 1), 6: (2, 8, 1, 3, 24)}
+    out = bytearray(rv.ELF_HEAD)
+    offs = {}
+    for i in (2, 3, 5, 6, 4, 1):
+        a = kinds[i][1]
+        out += bytes((len(out) + a - 1) // a * a - len(out))
+        offs[i] = len(out)
+        out += bodies[i]
+    out += bytes((len(out) + 7) // 8 * 8 - len(out))
+    shoff = len(out)
+    out += bytes(rv.SHDR)
+    for i in range(1, 7):
+        typ, align, link, info, ent = kinds[i]
+        out += struct.pack("<IIQQQQIIQQ", sec_names[i - 1], typ, 0, 0, offs[i], len(bodies[i]), link, info, align, ent)
+    out[:16] = b"\x7fELF\x02\x01\x01" + bytes(9)
+    struct.pack_into("<HHIQQQIHHHHHH", out, 16, 1, 183, 1, 0, 0, shoff, 0, rv.ELF_HEAD, 0, 0, rv.SHDR, 7, 1)
+    return bytes(out)
+
+
 KON = ("PID_コン・ムー", "MPID_KonMoe", "Kon", 1, None, None, "AID_コン・ムー")
 
 

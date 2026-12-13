@@ -616,5 +616,11 @@ void edit_quotes(const NxModFile* file, void*);
 // randomizer_voices.cpp
 bool match_voices(const std::string& key);
 void edit_voices(const NxModFile* file, void*);
+// her voice events (Sound/Data/Voice/data_sound_V_System_*.elf.zst): randomizer/voices.py add_events()
+uint64_t sound_key(const std::string& name);
+std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string& src, const std::string& dst, int* events_n,
+                                int* voices_n);
+bool match_voice_events(const std::string& key);
+void edit_voice_events(const NxModFile* file, void*);
 
 }  // namespace nxrt::games::ObeliskChamber::randomizer

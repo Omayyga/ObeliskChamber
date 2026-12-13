@@ -35,12 +35,14 @@ bool voice_and_number(const std::string& rest) {
         if (!digit(rest[k])) return false;
     return true;
 }
-// The hub's lines (randomizer/quotes.py HUB_FILES): picked by the look too, by its voice code (Classchange: MID_SV_ClassChange_Nuz0_00)
-// or its profile's facility key (Profile.bin 施設会話用識別子: MID_GiftReaction_Gratitude_NORMAL_Jas_m01_001), with the same speaker
-// field. Every line of these files naming a speaker is such a line, so every one is rewritten, whatever its label. Left out (owner,
-// 2026-12-13: no problem seen there): Scout, the LG_* monthly hub talk, Audience, SubQuest, Gmap_CaptureAnimal.
-const char* const kHubFiles[] = {"classchange", "giftreaction", "meal",      "thermae",      "serve",        "arena_train",
-                                 "bird",        "stage_act",    "stage_watch", "gmap_explore", "gmap_wait", "likesdislikes"};
+// The hub's lines picked by the look (randomizer/quotes.py HUB_FILES), with the same speaker field: Classchange by the voice code
+// (MID_SV_ClassChange_Nuz0_00); GiftReaction, Gmap_Explore and LikesDislikes by the facility key (Profile.bin 施設会話用識別子) that the game
+// reaches through the unit's look (builder 0x98b150). Every line of these files naming a speaker is such a line, so every one is
+// rewritten, whatever its label. The facilities (Arena_Train, Meal, Serve, Thermae, Bird, Stage_Act, Stage_Watch) build their labels
+// from the unit's own profile (0x14c5c80), which the swap leaves the slot's: their lines already name the slot and stay as they are
+// (owner's test, 2026-12-13); Gmap_Wait is not traced and stays too. Left out (owner, 2026-12-13: no problem seen there): Scout, the
+// LG_* monthly hub talk, Audience, SubQuest, Gmap_CaptureAnimal.
+const char* const kHubFiles[] = {"classchange", "giftreaction", "gmap_explore", "likesdislikes"};
 
 bool is_quote_label(const std::string& label) {
     for (const char* pre : kQuotePrefixes)

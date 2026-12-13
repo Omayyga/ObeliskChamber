@@ -156,6 +156,13 @@ class TestCopyLines(unittest.TestCase):
         self.assertEqual(rq._build(*rq._sections(data)), data)
 
 
+class TestHubFiles(unittest.TestCase):
+    def test_hub_files(self):
+        # the facilities pick their lines by the slot's own profile: their speakers are right as they are (owner's test, 2026-12-13)
+        for name in ("Arena_Train", "Meal", "Serve", "Thermae", "Bird", "Stage_Act", "Stage_Watch", "Gmap_Wait"):
+            self.assertNotIn(name, rq.HUB_FILES)
+
+
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
 class TestQuotesInGame(unittest.TestCase):
     def test_files(self):

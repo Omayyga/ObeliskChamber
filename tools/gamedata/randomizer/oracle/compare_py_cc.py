@@ -29,7 +29,7 @@ def pairs(run):
                     ("msg", lambda n: "Msg/%s/%s.msbt.zst" % tuple(n[:-5].split("_", 1))),
                     ("rigs", lambda n: "UI/Face/%s/%s.skel.zst" % (n[:-5], n[:-5])),
                     ("kasumi", lambda n: "UI/Face/%s/%s%s" % (n.split(".")[0], n, "" if n.endswith(".spdb") else ".zst")),
-                    ("gifts", lambda n: "GameData/" + n), ("voices", lambda n: "Sound/" + n), ("scripts/bmap", lambda n: "Script/bmap/%s.zst" % n),
+                    ("gifts", lambda n: "GameData/" + n), ("voices", lambda n: ("Sound/Data/Voice/%s.zst" % n) if n.endswith(".elf") else "Sound/" + n), ("scripts/bmap", lambda n: "Script/bmap/%s.zst" % n),
                     ("scripts/hub", lambda n: "Script/hub/%s.zst" % n)):
         d = os.path.join(py, sub)
         for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:

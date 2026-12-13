@@ -16,7 +16,7 @@ from .diadems import apply_diadems, apply_growth_diadems, apply_skill_diadems, d
 from .assets import apply_assets, assets_line, foot_line
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
-from .voices import VOICE_FILES, add_voice, voices_line
+from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
 def diadems_main(a, person_data, look):
@@ -391,7 +391,8 @@ def main(argv=None):
     ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "
                                     "and the second Eshmel's lines (and with --duels its SubQuest.msbt) here, as <language>_<name>.msbt, "
                                     "uncompressed")
-    ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips here")
+    ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips and the "
+                                       "voice events (Sound/Data/Voice/data_sound_V_System_*.elf, uncompressed) with hers here")
     ap.add_argument("--o-rigs", help="write the portrait rigs with their eye slots renamed (EYE_RIGS) here, as <n>.skel, uncompressed")
     ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
                                        "900.skel, 900.spdb and the same for 901, uncompressed")
@@ -539,6 +540,20 @@ def main(argv=None):
             os.makedirs(a.o_voices, exist_ok=True)
             with open(os.path.join(a.o_voices, name + ".bin"), "wb") as fh:
                 fh.write(edited_voices)
+    voice_dir = os.path.join(a.romfs, "Sound", "Data", "Voice")
+    for name in sorted(os.listdir(voice_dir)) if look and os.path.isdir(voice_dir) else []:
+        if not (name.startswith(VOICE_DATA) and name.endswith(".elf.zst")):
+            continue
+        import inspect_romfs
+        with open(os.path.join(voice_dir, name), "rb") as fh:
+            edited_events, n_events = add_events(inspect_romfs.unzstd(fh.read()), look.eshmel_voice(), look.voice())
+        if n_events == (0, 0):
+            continue
+        print(events_line(name, look.eshmel_voice(), look.voice(), n_events))
+        if a.o_voices:
+            os.makedirs(a.o_voices, exist_ok=True)
+            with open(os.path.join(a.o_voices, name[:-4]), "wb") as fh:
+                fh.write(edited_events)
     if look and os.path.exists(assets):
         import inspect_romfs
         colours = kasumi_colours(vanilla_assets, look)

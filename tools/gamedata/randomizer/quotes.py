@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt; the hub's lines (HUB_FILES); the second Eshmel's own
-lines (copy_lines). The runtime: runtime/games/ObeliskChamber/randomizer/randomizer_quotes.cpp."""
+"""Level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt; the hub's lines picked by the look (HUB_FILES); the
+second Eshmel's own lines (copy_lines). The runtime: runtime/games/ObeliskChamber/randomizer/randomizer_quotes.cpp."""
 import struct
 
 # Level-up, death and retreat quotes (Msg/<language>/Levelup.msbt MID_LevelUp_[Min_|Max_]<voice>_NN and MID_Skill_LevelUp_[Max_]<voice>_NN,
@@ -10,13 +10,16 @@ import struct
 # deaths (MID_DIE_SCXX_00_Kai_001, MID_EV_DIE_SC00_05_Kai), whose speaker is a role, as in cutscenes.
 SPEAKER_FIELD = 12          # byte offset of the speaker's string offset in an ATR1 record
 QUOTE_FILES = ["Levelup", "Die"]
-# The hub's lines (class change, gifts, meals, thermae, temple service, training, bird, stage, world map explore and wait, likes): each
-# picked by the look too, by its voice code (Classchange: MID_SV_ClassChange_Nuz0_00) or its profile's facility key (Profile.bin
-# 施設会話用識別子: MID_GiftReaction_Gratitude_NORMAL_Jas_m01_001), with the same speaker field. Every line of these files naming a speaker
-# is such a line (pair lines, MID_SV_Meal_Anh_Sci_m01_01, name one of the two), so every one is rewritten, whatever its label. Left out
-# (owner, 2026-12-13: no problem seen there): Scout, the LG_* monthly hub talk, Audience, SubQuest, Gmap_CaptureAnimal.
-HUB_FILES = ["Classchange", "GiftReaction", "Meal", "Thermae", "Serve", "Arena_Train", "Bird", "Stage_Act", "Stage_Watch", "Gmap_Explore",
-             "Gmap_Wait", "LikesDislikes"]
+# The hub's lines picked by the look, with the same speaker field: Classchange by the voice code (MID_SV_ClassChange_Nuz0_00);
+# GiftReaction, Gmap_Explore and LikesDislikes by the facility key (Profile.bin 施設会話用識別子) that the game reaches through the unit's
+# look (one builder, 0x98b150 in the executable: MID_GiftReaction_Gratitude_NORMAL_Jas_m01_001, MID_Gmap_Explore_GOOD_Kai0_001). Every
+# line of these files naming a speaker is such a line (pair lines name one of the two), so every one is rewritten, whatever its label.
+# The facilities (Arena_Train, Meal, Serve, Thermae, Bird, Stage_Act, Stage_Watch) build their labels from the unit's own profile
+# (0x14c5c80), which the swap leaves the slot's: their lines are the slot's own and already name it, so they stay as they are (owner's
+# test, 2026-12-13: renamed, they showed the wrong portrait and crashed). Gmap_Wait (labels from GmapEvent.bin 待機会話, by facility key)
+# is not traced, and stays as it is too. Left out (owner, 2026-12-13: no problem seen there): Scout, the LG_* monthly hub talk,
+# Audience, SubQuest, Gmap_CaptureAnimal.
+HUB_FILES = ["Classchange", "GiftReaction", "Gmap_Explore", "LikesDislikes"]
 QUOTE_PREFIXES = ("MID_LevelUp_", "MID_LevelUp_Min_", "MID_LevelUp_Max_", "MID_Skill_LevelUp_", "MID_Skill_LevelUp_Max_", "MID_DIE_",
                   "MID_RETREAT_")
 
@@ -265,3 +268,4 @@ def copy_lines(data, src_voice, dst_voice, speaker):
             entries += bytes([len(name)]) + name + struct.pack("<I", index)
     new = {b"LBL1": bytes(table + entries), b"ATR1": bytes(area), b"TSY1": new_tsy, b"TXT2": new_txt, b"AOCM": new_aocm}
     return _build(head, [(m, new.get(m, body), rest) for m, body, rest in secs]), k
+
