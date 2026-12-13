@@ -37,7 +37,9 @@
 //                            Dungeon.bin ([fefw] randomize_chests, randomize_shops, randomize_boxdrops)
 //   randomizer_assets.cpp    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
-//   randomizer_quotes.cpp    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
+//   randomizer_quotes.cpp    level-up, death, retreat and hub speakers, the second Eshmel's lines: Msg/<language>/Levelup.msbt,
+//                            Die.msbt and the hub files
+//   randomizer_voices.cpp    the second Eshmel's voice clips: Sound/V_EN.bin, V_JP.bin
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -58,6 +60,7 @@ std::string g_kasumi_colours[3];
 bool g_kasumi_coloured = false;
 std::unordered_map<std::string, std::string> g_swaps;
 std::unordered_map<std::string, std::string> g_speakers;
+std::string g_kasumi_speaker;
 bool g_mapped = false;
 std::vector<uint8_t> g_person_final;
 
@@ -291,10 +294,12 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
     const Mapping mapping = make_mapping(cs, g_set.seed, g_set.force, g_set.eshmel ? &kasumi : nullptr);
     g_swaps.clear();
     g_speakers.clear();
+    g_kasumi_speaker.clear();
     for (const auto& [o, rep] : mapping) {
         if (o->ident != rep->ident && !o->aid.empty() && !rep->aid.empty()) g_swaps[o->aid] = rep->aid;
         if (o->ident != rep->ident && o->key.rfind("PID_", 0) == 0 && rep->key.rfind("PID_", 0) == 0)
             g_speakers[rep->key.substr(4)] = o->key.substr(4);
+        if (rep->kasumi && g_kasumi_speaker.empty() && o->key.rfind("PID_", 0) == 0) g_kasumi_speaker = o->key.substr(4);
     }
     g_mapped = true;
     NXLOG_I(kTag, "randomizer: seed %" PRIu64 ": %zu pairs", g_set.seed, mapping.size());
@@ -533,6 +538,9 @@ void randomizer_install() {
         ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_rig, &edit_kasumi_rig, nullptr) && ok;
         ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_late, &edit_kasumi_rig, nullptr, true) && ok;
         if (!ok) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's portrait rig");
+        // her own voice code's clips: Eshmel's of her sex (Sound/V_EN.bin, V_JP.bin)
+        if (!services::modapi::add_runtime_edit("randomizer", &match_voices, &edit_voices, nullptr))
+            NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice clips");
     }
     if (!services::modapi::add_runtime_edit("randomizer", &match_quotes, &edit_quotes, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");

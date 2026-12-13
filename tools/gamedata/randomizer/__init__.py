@@ -16,7 +16,8 @@ starting point for Fortuna. tools/gamedata/randomize_units.py runs its command l
     asf.py       the compiled scripts: their constants table
     assets.py    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
     rigs.py      the portrait rigs: red eyes, the second Eshmel's rigs and their texture
-    quotes.py    level-up, death and retreat speakers: Msg/<language>/Levelup.msbt and Die.msbt
+    quotes.py    level-up, death, retreat and hub speakers, the second Eshmel's lines: Msg/<language>/Levelup.msbt, Die.msbt, the hub files
+    voices.py    the second Eshmel's voice clips: Sound/V_EN.bin, V_JP.bin
     cli.py       the command line
     tests/       the tests (python -I tools/gamedata/test_randomize_units.py runs them all)
     oracle/      the runtime's edits built on Linux and compared with this, byte for byte

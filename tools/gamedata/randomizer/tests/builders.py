@@ -282,6 +282,63 @@ def msbt(speakers, rec=20, tail=b"TAILDATA", labels=None):
     return bytes(head) + body
 
 
+def msbt_lines(lines, slots=3):
+    """An MSBT file laid out as Levelup.msbt is: LBL1 (`slots` hash slots, labels by quotes.label_slot), ATO1 (fields at 0, 4, 8, 12, 16
+    (1 byte) and 17: a 21-byte record), ATR1 (fields 0, 4, 8 point to "", 12 to the speaker or "", 16 the line's index, 17 to "z<index>"),
+    TSY1 (the index, 4 bytes), TXT2 (UTF-8 texts) and AOCM (the index + 0x10). lines: [(label, speaker or None, text)]."""
+    from randomizer.quotes import label_slot
+    rec = 21
+    buckets = [[] for _ in range(slots)]
+    for i, (label, _, _) in enumerate(lines):
+        buckets[label_slot(label.encode(), slots)].append((label.encode(), i))
+    table, entries = struct.pack("<I", slots), b""
+    for b in buckets:
+        table += struct.pack("<II", len(b), 4 + 8 * slots + len(entries))
+        for name, i in b:
+            entries += bytes([len(name)]) + name + struct.pack("<I", i)
+    ato = struct.pack("<6I", 0, 4, 8, 12, 16, 17) + struct.pack("<I", 0xFFFFFFFF)
+    base = 8 + rec * len(lines)
+    area, at = bytearray(b"\0"), {}               # "" first
+
+    def string(text):
+        if text not in at:
+            at[text] = base + len(area)
+            area.extend(text.encode() + b"\0")
+        return at[text]
+    at[""] = base
+    recs = bytearray()
+    for i, (_, sp, _) in enumerate(lines):
+        recs += struct.pack("<IIII", base, base, base, string(sp or "")) + bytes([i]) + struct.pack("<I", string("z%d" % i))
+    atr = struct.pack("<II", len(lines), rec) + bytes(recs) + bytes(area)
+    texts = [t.encode() + b"\0" for _, _, t in lines]
+    offs, o = [], 4 + 4 * len(lines)
+    for t in texts:
+        offs.append(o)
+        o += len(t)
+    txt = struct.pack("<I", len(lines)) + struct.pack("<%dI" % len(lines), *offs) + b"".join(texts)
+    tsy = b"".join(struct.pack("<I", i) for i in range(len(lines)))
+    aocm = struct.pack("<H", len(lines)) + bytes(0x10 + i for i in range(len(lines)))
+
+    def section(magic, data):
+        out = magic + struct.pack("<I", len(data)) + bytes(8) + data
+        return out + b"\xab" * (-len(out) % 16)
+    body = (section(b"LBL1", table + entries) + section(b"ATO1", ato) + section(b"ATR1", atr) + section(b"TSY1", tsy)
+            + section(b"TXT2", txt) + section(b"AOCM", aocm))
+    head = bytearray(b"MsgStdBn\xff\xfe" + bytes(22))
+    struct.pack_into("<H", head, 0xE, 6)
+    struct.pack_into("<I", head, 0x12, 0x20 + len(body))
+    return bytes(head) + body
+
+
+def voice_list(names):
+    """A voice list (Sound/V_EN.bin): (name, kind) records as given, each with the path stream/<name>.opus."""
+    out = bytearray([1])
+    for name, kind in names:
+        out += bytes(~c & 0xFF for c in name.encode()) + b"\0" + bytes(~c & 0xFF for c in ("stream/%s.opus" % name).encode()) + b"\0"
+        out += bytes([kind, 0])
+    return bytes(out) + bytes(4)
+
+
 KON = ("PID_コン・ムー", "MPID_KonMoe", "Kon", 1, None, None, "AID_コン・ムー")
 
 

@@ -64,6 +64,8 @@ KASUMI_SLOT = "Kon"                     # Kumos: a slot only while the second Es
 KASUMI_SLOT_FORM = "コン・ムー"            # his asset key: he has no Underworld form, and gets one (as UNDERWORLD_FORMS) while he is in.
                                         # His own look is never handed out, but randomize_force may put it on someone (Lin=Kon).
 ESHMEL_AID = "AID_イシュマール"
+ESHMEL_VOICE = "Ism0"                   # + M / F: Eshmel's voice code (AssetTable.bin ボイス), its lines and clips (Levelup.msbt, V_EN.bin...)
+KASUMI_VOICE = "Ksm0"                   # + M / F: the second Eshmel's own, copies of Eshmel's of her sex (quotes.copy_lines, voices.py)
 ESHMEL_HOOD = "AID_イシュマールフード"     # a story variable (Variable.bin) in vanilla: the hooded look
 ESHMEL_STORY = ("AID_イシュマール浮遊", "!イシュマール支援")   # story-only alternatives left out: the floating form, no shadow in Parts 1-2
 SEXES, HEADS, BODIES, SKINS, HAIRS = ("男", "女"), "ABCD", "ABCDE", 12, 16      # the creator's lists, in data order
@@ -140,7 +142,12 @@ class KasumiLook:
         return "イシュマール" + self.sex + self.head + ("フード" if self.hood else "")
 
     def voice(self):
-        return "Ism0" + ("M" if self.sex == "男" else "F")
+        """Her own voice code: Eshmel's lines and clips copied (quotes.copy_lines, voices.add_voice), naming her slot as the speaker."""
+        return KASUMI_VOICE + ("M" if self.sex == "男" else "F")
+
+    def eshmel_voice(self):
+        """Eshmel's voice code of her sex, the one her lines and clips are copies of."""
+        return ESHMEL_VOICE + ("M" if self.sex == "男" else "F")
 
     def mpid(self):
         """Its name ID: Kasumi for the hooded easter egg, Eshmel otherwise."""
@@ -359,6 +366,11 @@ def speaker_renames(mapping):
         if o.ident != r.ident and o.key.startswith("PID_") and r.key.startswith("PID_"):
             out[r.key[4:]] = o.key[4:]
     return out
+
+
+def kasumi_speaker(mapping):
+    """The speaker of the second Eshmel's lines: the base PID (without PID_) of the slot that wears her, or None."""
+    return next((o.key[4:] for o, r in mapping if r.look is not None and o.key.startswith("PID_")), None)
 
 
 def mapping_lines(seed, mapping):

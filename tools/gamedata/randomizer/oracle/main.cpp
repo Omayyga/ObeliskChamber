@@ -63,6 +63,8 @@ int main(int argc, char** argv) {
     for (const char* dir : {"GameData", "UI/Face", "Msg", "Script"})
         for (const auto& e : fs::recursive_directory_iterator(romfs / dir))
             if (e.is_regular_file()) files[fs::relative(e.path(), romfs).generic_string()] = e.path();
+    for (const char* file : {"Sound/V_EN.bin", "Sound/V_JP.bin"})   // the voice lists (Sound/ has the clips too: only these two)
+        if (fs::exists(romfs / file)) files[file] = romfs / file;
     for (const auto& [src, dst] : nxrt::services::modapi::copies()) {
         std::string s = src.substr(src[0] == '/'), d = dst.substr(dst[0] == '/');
         for (const auto& [rel, path] : files)

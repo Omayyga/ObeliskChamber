@@ -103,6 +103,10 @@ constexpr const char* kKasumiFace = "900";
 constexpr const char* kKasumiFaceUw = "901";
 
 const char* const kRigFiles[] = {"atlas.zst", "bntx.zst", "skel.zst", "spdb"};
+// Eshmel's voice code (+ M / F: AssetTable.bin ボイス, its lines in Levelup.msbt..., its clips in Sound/V_EN.bin...) and the second
+// Eshmel's own, copies of Eshmel's of her sex (randomizer_quotes.cpp copy_lines, randomizer_voices.cpp)
+constexpr const char* kEshmelVoice = "Ism0";
+constexpr const char* kKasumiVoice = "Ksm0";
 
 struct KasumiLook {
     std::string sex;         // 男 or 女
@@ -118,7 +122,9 @@ struct KasumiLook {
     uint8_t gender() const { return sex == kMale ? 1 : 2; }
     std::string portrait() const { return std::string(kEshmel) + sex + head + (hood ? kHoodWord : ""); }   // the entry its own copies
     const char* mpid() const { return hood ? kKasumiMpid : kEshmelMpid; }   // Kasumi for the easter egg, Eshmel otherwise
-    std::string voice() const { return std::string("Ism0") + (sex == kMale ? "M" : "F"); }
+    // her own voice code (Ksm0M / Ksm0F): Eshmel's lines and clips of her sex (eshmel_voice) copied, naming her slot as the speaker
+    std::string voice() const { return std::string(kKasumiVoice) + (sex == kMale ? "M" : "F"); }
+    std::string eshmel_voice() const { return std::string(kEshmelVoice) + (sex == kMale ? "M" : "F"); }
     std::string rig() const { return sex == kMale ? "015" : "016"; }
     // the skin of the rig its portrait shows: the Eshmel entry's face is <rig>_<head>HoodOff, or HoodOn with the hood
     std::string face_skin() const { return std::string(1, head) + (hood ? "HoodOn" : "HoodOff"); }
@@ -170,6 +176,8 @@ extern bool g_kasumi_coloured;
 extern std::unordered_map<std::string, std::string> g_swaps;
 // Level-up speakers (randomizer/units.py speaker_renames): a replacement's lines name the slot that wears its look (クラプカ -> ライラー)
 extern std::unordered_map<std::string, std::string> g_speakers;
+// The speaker of the second Eshmel's lines (randomizer/units.py kasumi_speaker): the base PID of the slot that wears her; empty: none
+extern std::string g_kasumi_speaker;
 extern bool g_mapped;
 // Person.bin as edit_person left it (every part's edit), for the story gifts' receivers (randomizer_gifts.cpp); empty when not read
 extern std::vector<uint8_t> g_person_final;
@@ -605,5 +613,8 @@ void edit_kasumi_rig(const NxModFile* file, void*);
 // randomizer_quotes.cpp
 bool match_quotes(const std::string& key);
 void edit_quotes(const NxModFile* file, void*);
+// randomizer_voices.cpp
+bool match_voices(const std::string& key);
+void edit_voices(const NxModFile* file, void*);
 
 }  // namespace nxrt::games::ObeliskChamber::randomizer

@@ -16,7 +16,7 @@ while IFS='|' read -r seed force eshmel units diadems spells uses classes stats 
   echo "$seed|$force|$eshmel|$units|$diadems|$spells|$uses|$classes|$stats|$growths|$personal|$fit|$chests|$shops|$boxdrops|$gifts|$mapchests|$townitems|$arts|$duels" > "$o/setting"
   args=(--seed "$seed" --eshmel "$eshmel" -o "$o/py/Person.bin" --o-growth "$o/py/Growth.bin" --o-item "$o/py/Item.bin" --o-dispos "$o/py/dispos" --o-skill "$o/py/Skill.bin")
   [ -n "$force" ] && args+=(--force "$force")
-  [ "$units" = off ] && args+=(--no-units) || args+=(--o-assets "$o/py/AssetTable.bin" --o-msg "$o/py/msg" --o-rigs "$o/py/rigs" --o-kasumi "$o/py/kasumi" --show SC00_05 -v)
+  [ "$units" = off ] && args+=(--no-units) || args+=(--o-assets "$o/py/AssetTable.bin" --o-msg "$o/py/msg" --o-rigs "$o/py/rigs" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --show SC00_05 -v)
   [ "$diadems" = on ] && args+=(--diadems)
   [ "$spells" != off ] && args+=(--spells "$spells")
   [ "$uses" = on ] && args+=(--spell-uses)

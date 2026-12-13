@@ -10,12 +10,13 @@ import os
 import sys
 
 from .common import fnv1a64
-from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, kasumi_character, kasumi_line, make_mapping,
+from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, kasumi_character, kasumi_line, kasumi_speaker, make_mapping,
                     mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
 from .diadems import apply_diadems, apply_growth_diadems, apply_skill_diadems, diadem_idents, diadem_lines, draw_diadems
 from .assets import apply_assets, assets_line, foot_line
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
-from .quotes import QUOTE_FILES, rewrite_speakers
+from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
+from .voices import VOICE_FILES, add_voice, voices_line
 
 
 def diadems_main(a, person_data, look):
@@ -387,8 +388,10 @@ def main(argv=None):
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
-    ap.add_argument("--o-msg", help="write each language's Levelup.msbt and Die.msbt with the speakers rewritten (and with --duels its "
-                                    "SubQuest.msbt) here, as <language>_<name>.msbt, uncompressed")
+    ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "
+                                    "and the second Eshmel's lines (and with --duels its SubQuest.msbt) here, as <language>_<name>.msbt, "
+                                    "uncompressed")
+    ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips here")
     ap.add_argument("--o-rigs", help="write the portrait rigs with their eye slots renamed (EYE_RIGS) here, as <n>.skel, uncompressed")
     ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
                                        "900.skel, 900.spdb and the same for 901, uncompressed")
@@ -504,21 +507,38 @@ def main(argv=None):
             with open(a.o_assets, "wb") as fh:
                 fh.write(edited_assets)
     renames = speaker_renames(mapping)
+    speaker = kasumi_speaker(mapping) if look else None     # the second Eshmel's lines (her voice code's) name the slot that wears her
     msg_dir = os.path.join(a.romfs, "Msg")
     for lang in sorted(os.listdir(msg_dir)) if os.path.isdir(msg_dir) else []:
-        for name in QUOTE_FILES:
+        for name in QUOTE_FILES + HUB_FILES:
             path = os.path.join(msg_dir, lang, name + ".msbt.zst")
             if not os.path.exists(path):
                 continue
             import inspect_romfs
             with open(path, "rb") as fh:
                 msbt = inspect_romfs.unzstd(fh.read())
-            edited_msbt, n_lines = rewrite_speakers(msbt, renames)
+            edited_msbt, n_lines = rewrite_speakers(msbt, renames, name in HUB_FILES)
             print("randomizer: Msg/%s/%s.msbt.zst: %d quote lines name the unit that wears their look" % (lang, name, n_lines))
+            if speaker is not None:
+                edited_msbt, n_lines = copy_lines(edited_msbt, look.eshmel_voice(), look.voice(), speaker)
+                if n_lines:
+                    print("randomizer: Msg/%s/%s.msbt.zst: %d lines of %s copied as %s, said by %s"
+                          % (lang, name, n_lines, look.eshmel_voice(), look.voice(), speaker))
             if a.o_msg:
                 os.makedirs(a.o_msg, exist_ok=True)
                 with open(os.path.join(a.o_msg, "%s_%s.msbt" % (lang, name)), "wb") as fh:
                     fh.write(edited_msbt)
+    for name in VOICE_FILES if look else []:
+        path = os.path.join(a.romfs, "Sound", name + ".bin")
+        if not os.path.exists(path):
+            continue
+        with open(path, "rb") as fh:
+            edited_voices, n_clips = add_voice(fh.read(), look.eshmel_voice(), look.voice())
+        print(voices_line(name, look.eshmel_voice(), look.voice(), n_clips))
+        if a.o_voices:
+            os.makedirs(a.o_voices, exist_ok=True)
+            with open(os.path.join(a.o_voices, name + ".bin"), "wb") as fh:
+                fh.write(edited_voices)
     if look and os.path.exists(assets):
         import inspect_romfs
         colours = kasumi_colours(vanilla_assets, look)

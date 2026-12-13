@@ -80,6 +80,9 @@ class TestKasumi(unittest.TestCase):
         self.assertEqual(ru.mapping_lines(1, [(m[0][0], k)])[1], "randomizer:   Lin(Lindo) -> Ksm(Eshmel)")
         egg = ru.kasumi_character(self.EGG)
         self.assertEqual(ru.mapping_lines(1, [(m[0][0], egg)])[1], "randomizer:   Lin(Lindo) -> Ksm(Kasumi)")
+        # her lines name the slot that wears her
+        self.assertEqual(ru.kasumi_speaker(m), "リンド")
+        self.assertIsNone(ru.kasumi_speaker(ru.make_mapping(p, 1, pool)[0]))
 
     def test_person(self):
         data = person(ROWS)
@@ -117,7 +120,7 @@ class TestKasumi(unittest.TestCase):
 
     def test_assets(self):
         data = asset_table(self.ENTRIES, self.FACES)
-        for look, face in ((self.EGG, ("Ism0F", "BHoodOn")), (ru.KasumiLook("男", "C", "A", 1, 1), ("Ism0M", "CHoodOff"))):
+        for look, face in ((self.EGG, ("Ksm0F", "BHoodOn")), (ru.KasumiLook("男", "C", "A", 1, 1), ("Ksm0M", "CHoodOff"))):
             out, changes = ra.apply_assets(data, [], [], {"AID_リンド": "AID_カスミ"}, [], kasumi=look)
             b, entries, faces = self.read(out)
             # its own portraits: copies of the Eshmel one its draw names, in its own rig, with its sex's voice
@@ -144,7 +147,7 @@ class TestKasumi(unittest.TestCase):
         lord = asset_table(self.ENTRIES + [("e9", [["AID_カイ"]], "カイ", []), ("e10", [["AID_カイ", "SID_冥界兵"]], "カイ冥闘士", ["SID_冥界兵"])],
                            self.FACES + [("FID_カイ", "Kai0", "017", 0), ("FID_カイ冥闘士", "Kai9", "017", 1)])
         _, _, faces = self.read(ra.apply_assets(lord, [], [], {"AID_カイ": "AID_カスミ"}, ["カイ冥闘士"], kasumi=self.EGG)[0])
-        self.assertEqual(faces["FID_カイ冥闘士"], ("Ism0F", "901_BHoodOn", 1))
+        self.assertEqual(faces["FID_カイ冥闘士"], ("Ksm0F", "901_BHoodOn", 1))
         self.assertEqual(faces["FID_カイ冥闘士本人"], ("Kai9", "017", 1))
         self.assertEqual(ra.apply_assets(data, [], [], None, []), (data, []))                  # off: nothing
 
@@ -237,8 +240,9 @@ class TestKasumi(unittest.TestCase):
         self.assertEqual(rr.kasumi_rig_file("spdb", spdb, "016", dst="901")[0], b"\x0d\x00\x00\x00901/901.atlas\x0c\x00\x00\x00901/901.skel")
 
     def test_look_helpers(self):
-        self.assertEqual((self.EGG.portrait(), self.EGG.voice(), self.EGG.rig()), ("イシュマール女Bフード", "Ism0F", "016"))
-        self.assertEqual((self.LOOK.portrait(), self.LOOK.voice(), self.LOOK.rig()), ("イシュマール男C", "Ism0M", "015"))
+        self.assertEqual((self.EGG.portrait(), self.EGG.voice(), self.EGG.rig()), ("イシュマール女Bフード", "Ksm0F", "016"))
+        self.assertEqual((self.LOOK.portrait(), self.LOOK.voice(), self.LOOK.rig()), ("イシュマール男C", "Ksm0M", "015"))
+        self.assertEqual((self.EGG.eshmel_voice(), self.LOOK.eshmel_voice()), ("Ism0F", "Ism0M"))
         self.assertEqual((self.EGG.face_skin(), self.LOOK.face_skin()), ("BHoodOn", "CHoodOff"))
 
 
