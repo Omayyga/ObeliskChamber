@@ -7,7 +7,7 @@ record (DUELS: PID_DB_0N_ツワモノ), both the NPC in the dungeon (HubDispos �
 Dietrich's slot alone against it). It fights with its hidden art's enemy copy (強制戦技 SID_秘伝・X[敵]) and teaches the player version
 (Subquest 習得スキル SID_秘伝・X): a level-0 row of Dietrich's list (LID_ディートリヒ and its enemy copy) that a usage flag holds back
 (Skill.bin 必要フラグ 使用許可_秘伝・…, which the game turns on with the reward: it follows the art, not the duel). Only its first line
-(SubQuest.msbt MID_LGV_SQID_DIT_ChallengeN_m01_001) names it, in three attribute fields (NAME_FIELDS).
+(SubQuest.msbt MID_LGV_SQID_DIT_ChallengeN_m01_001) names it, as a generic NPC (a display name, no speaker: no portrait).
 
 What changes (owner, docs/randomizer/HANDOFF.md "### Duels: PLAN"):
   - each duel teaches an art drawn for it, nine different (draw_arts): with randomize_arts on, any art of the arts step's catalogue
@@ -19,7 +19,8 @@ What changes (owner, docs/randomizer/HANDOFF.md "### Duels: PLAN"):
     version: a catalogue art itself, a hidden art its [敵]).
   - the duelist wears a pool character drawn for it, nine different (draw_looks), never the look in Dietrich's slot; the second
     Eshmel may be one. With randomize_units off, the characters that have no living look or no name then (NO_UNITS_OUT) are left out.
-    Person.bin: 名前, アセットフラグ and 性別 of the record; its talk line names the drawn character (apply_msbt).
+    Person.bin: 名前, アセットフラグ and 性別 of the record; its talk line names its record as the speaker, so it shows the drawn
+    character's portrait and name (apply_msbt).
   - its class: one of the duelist's vanilla tier that wields the art's weapon (aptitude >= 0; a class locked to women only for a
     woman's look), drawn at random; its ranks: the class's least, and RANK in the art's weapon and in the class's movement type.
   - its weapon (Person.bin 初期アイテム and the map's placement): a plain weapon of the art's type that its ranks can wield (as the
@@ -66,9 +67,12 @@ INFANTRY = 8
 KEEP_FIELDS = [("必要フラグ", 0), ("伝授素材", 0), ("素材数", 1)]     # (name, which of the fields so named)
 UPGRADE_FIELD = "強化スキル"
 SKILL_FIELDS_AT = 0x20                   # a Skill.bin record's fields start here (before: its key and its place)
-# SubQuest.msbt: the attribute fields (byte offsets in an ATR1 record) that name the duelist: its display name (MPID_ suffix) and
-# twice its name ID
-NAME_FIELDS = [(16, False), (61, True), (65, True)]
+# SubQuest.msbt: the attribute fields (byte offsets in an ATR1 record; each the offset of a string, "" for none). A named character's
+# line names its speaker's record (PID_<speaker>), whose look gives the portrait; a generic NPC's, like the duelist's, a display name
+# (MPID_ suffix) and a voice type instead, and shows none (owner, 2026-12-13: "portraits aren't appearing"). The duelist's line then
+# names its own record (which wears the drawn look) and drops those two; its name ID fields (twice) name the drawn character.
+SPEAKER_FIELD, DISPLAY_FIELD, VOICE_TYPE_FIELD = 12, 16, 20
+NAME_ID_FIELDS = (61, 65)
 NAME_PREFIX = "CombatMania"
 MSG_FILE = "SubQuest"
 DUEL_SALT = 0x4455454C53                 # "DUELS"
@@ -358,10 +362,10 @@ def dispos_line(rel, out):
 
 # ---- Msg/<language>/SubQuest.msbt ----------------------------------------------------------------------------------------------------
 def apply_msbt(data, duels):
-    """SubQuest.msbt (uncompressed) whose duelists' lines name the drawn characters: every NAME_FIELDS field that names duelist N
-    (CombatMania0N, MPID_CombatMania0N) names duel N's look (its name ID, or the ID without MPID_). A new name is a string the attribute
-    area already has (its first), else one appended; ATR1 grows, the sections after it move. Returns (bytes, lines changed); the data
-    as it is and 0 when the file is not laid out as expected."""
+    """SubQuest.msbt (uncompressed) whose duelists' lines (DISPLAY_FIELD naming CombatMania0N) name duelist N's record as the speaker,
+    with no display name or voice type, and its name ID fields (MPID_CombatMania0N) naming duel N's look. A string is one the
+    attribute area already has (its first), else one appended; ATR1 grows, the sections after it move. Returns (bytes, lines changed);
+    the data as it is and 0 when the file is not laid out as expected."""
     if len(data) < 0x20 or data[:8] != b"MsgStdBn" or data[8:10] != b"\xff\xfe" or data[0xC] != 0:
         return data, 0
     nsec = struct.unpack_from("<H", data, 0xE)[0]
@@ -381,7 +385,7 @@ def apply_msbt(data, duels):
         return data, 0
     count, rec = struct.unpack_from("<II", area, 0)
     recs_end = 8 + count * rec
-    if rec < max(o for o, _ in NAME_FIELDS) + 4 or recs_end > len(area):
+    if rec < max(NAME_ID_FIELDS) + 4 or recs_end > len(area):
         return data, 0
     starts, i = {}, recs_end
     while i < len(area):
@@ -390,29 +394,33 @@ def apply_msbt(data, duels):
             return data, 0
         starts.setdefault(bytes(area[i:end]), i)
         i = end + 1
-    names = {}
-    for i, d in enumerate(duels):
-        old = "%s%02d" % (NAME_PREFIX, i + 1)
-        names[(old, False)] = d.look.mpid[len("MPID_"):]
-        names[("MPID_" + old, True)] = d.look.mpid
+    def text(f):
+        v = struct.unpack_from("<I", area, f)[0]
+        if not recs_end <= v < len(area) or (v > recs_end and area[v - 1] != 0):
+            return None
+        return bytes(area[v:area.index(b"\0", v)]).decode("utf-8", "surrogateescape")
+
+    def put(f, new):
+        raw = new.encode("utf-8")
+        if raw not in starts:
+            starts[raw] = len(area)
+            area.extend(raw + b"\0")
+        struct.pack_into("<I", area, f, starts[raw])
+
+    which = {"%s%02d" % (NAME_PREFIX, i + 1): i for i in range(len(duels))}
     changed = 0
     for k in range(count):
-        hit = False
-        for o, full in NAME_FIELDS:
-            f = 8 + k * rec + o
-            v = struct.unpack_from("<I", area, f)[0]
-            if not recs_end <= v < len(area) or (v > recs_end and area[v - 1] != 0):
-                continue
-            new = names.get((bytes(area[v:area.index(b"\0", v)]).decode("utf-8", "surrogateescape"), full))
-            if new is None:
-                continue
-            raw = new.encode("utf-8")
-            if raw not in starts:
-                starts[raw] = len(area)
-                area += raw + b"\0"
-            struct.pack_into("<I", area, f, starts[raw])
-            hit = True
-        changed += hit
+        base = 8 + k * rec
+        i = which.get(text(base + DISPLAY_FIELD))
+        if i is None:
+            continue
+        put(base + SPEAKER_FIELD, DUELS[i][0][len("PID_"):])
+        put(base + DISPLAY_FIELD, "")
+        put(base + VOICE_TYPE_FIELD, "")
+        for o in NAME_ID_FIELDS:
+            if text(base + o) == "MPID_%s%02d" % (NAME_PREFIX, i + 1):
+                put(base + o, duels[i].look.mpid)
+        changed += 1
     if not changed:
         return data, 0
     out = bytearray(data[:at])

@@ -15,18 +15,21 @@ from randomizer.tests.builders import ROMFS  # noqa: E402
 H = gb.HEADER
 
 
-def duel_msbt(names, rec=74):
-    """An MSBT file like SubQuest.msbt: ATR1 with a record a line whose NAME_FIELDS hold the offsets of `names` (a line's three
-    strings, or None for a line naming nobody) in the area after the records; LBL1 and TXT2 filler."""
+FIELDS = [rd.SPEAKER_FIELD, rd.DISPLAY_FIELD, rd.VOICE_TYPE_FIELD] + list(rd.NAME_ID_FIELDS)
+
+
+def duel_msbt(lines, rec=74):
+    """An MSBT file like SubQuest.msbt: ATR1 with a record a line whose FIELDS hold the offsets of its strings (`lines`: a line's five,
+    "" for none) in the area after the records; LBL1 and TXT2 filler."""
     area, recs = bytearray(), bytearray()
-    base = 8 + rec * len(names)
-    for line in names:
+    base = 8 + rec * len(lines)
+    for line in lines:
         r = bytearray(rec)
-        for (o, _), s in zip(rd.NAME_FIELDS, line or ()):
+        for o, s in zip(FIELDS, line):
             struct.pack_into("<I", r, o, base + len(area))
             area += s.encode() + b"\0"
         recs += r
-    atr = struct.pack("<II", len(names), rec) + recs + area
+    atr = struct.pack("<II", len(lines), rec) + recs + area
 
     def section(magic, data):
         out = magic + struct.pack("<I", len(data)) + bytes(8) + data
@@ -38,8 +41,8 @@ def duel_msbt(names, rec=74):
     return bytes(head) + body
 
 
-def msbt_names(data):
-    """Each line's NAME_FIELDS strings."""
+def msbt_fields(data):
+    """Each line's FIELDS strings."""
     p = 0x20
     while data[p:p + 4] != b"ATR1":
         p = (p + 16 + struct.unpack_from("<I", data, p + 4)[0] + 15) & ~15
@@ -47,8 +50,8 @@ def msbt_names(data):
     count, rec = struct.unpack_from("<II", area, 0)
     out = []
     for k in range(count):
-        vs = [struct.unpack_from("<I", area, 8 + k * rec + o)[0] for o, _ in rd.NAME_FIELDS]
-        out.append([area[v:area.index(b"\0", v)].decode() if v else None for v in vs])
+        vs = [struct.unpack_from("<I", area, 8 + k * rec + o)[0] for o in FIELDS]
+        out.append([area[v:area.index(b"\0", v)].decode() for v in vs])
     return out
 
 
@@ -112,12 +115,13 @@ class TestDuels(unittest.TestCase):
             d = rd.Duel()
             d.look = look
             duels.append(d)
-        data = duel_msbt([None, ["CombatMania01", "MPID_CombatMania01", "MPID_CombatMania01"], ["Other", "MPID_X", "MPID_X"],
-                          ["CombatMania09", "MPID_CombatMania09", "MPID_CombatMania09"]])
+        dit = ["ディートリヒ", "", "", "", ""]
+        data = duel_msbt([dit, ["", "CombatMania01", "中年・男・粘着", "MPID_CombatMania01", "MPID_CombatMania01"],
+                          ["", "Other", "x", "MPID_X", "MPID_X"], ["", "CombatMania09", "y", "MPID_CombatMania09", "MPID_CombatMania09"]])
         out, n = rd.apply_msbt(data, duels)
         self.assertEqual(n, 2)
-        self.assertEqual(msbt_names(out), [[None] * 3, ["Name0", "MPID_Name0", "MPID_Name0"], ["Other", "MPID_X", "MPID_X"],
-                                           ["Name8", "MPID_Name8", "MPID_Name8"]])
+        self.assertEqual(msbt_fields(out), [dit, ["DB_01_ツワモノ", "", "", "MPID_Name0", "MPID_Name0"], ["", "Other", "x", "MPID_X", "MPID_X"],
+                                            ["DB_09_ツワモノ", "", "", "MPID_Name8", "MPID_Name8"]])
         self.assertTrue(out.endswith(data[-32:]))                              # the sections after ATR1 move, unchanged
         self.assertEqual(struct.unpack_from("<I", out, 0x12)[0], len(out))
         self.assertEqual(rd.apply_msbt(b"not an msbt" * 4, duels), (b"not an msbt" * 4, 0))
@@ -265,8 +269,11 @@ class TestDuelsInGame(unittest.TestCase):
         data = inspect_romfs.unzstd(self.read("Msg", "USen", "SubQuest.msbt.zst"))
         out, n = rd.apply_msbt(data, duels)
         self.assertEqual(n, len(rd.DUELS))
-        named = {tuple(x) for x in msbt_names(out) if x[0] and x[0].startswith(rd.NAME_PREFIX)}
-        self.assertEqual(named, set())
+        fields = msbt_fields(out)
+        self.assertFalse(any(x[1].startswith(rd.NAME_PREFIX) for x in fields))
+        for i, d in enumerate(duels):
+            line = next(x for x in fields if x[0] == rd.DUELS[i][0][4:])           # its record speaks
+            self.assertEqual(line[1:], ["", "", d.look.mpid, d.look.mpid])
 
     def test_arts_left_out(self):
         """randomize_arts with the duels: no row and no forced art teaches a duel art; excluded arts still name their list's art."""

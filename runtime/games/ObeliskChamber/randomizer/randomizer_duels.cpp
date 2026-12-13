@@ -54,7 +54,11 @@ constexpr const char* kDuelFieldClass = "\xe5\x85\xb5\xe7\xa8\xae";   // 兵種
 constexpr const char* kDuelFieldItems = "\xe5\x88\x9d\xe6\x9c\x9f\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // 初期アイテム
 constexpr uint32_t kSkillFieldsAt = 0x20;
 // SubQuest.msbt: the ATR1 fields that name the duelist (byte offset; the name ID itself, or its MPID_ suffix)
-const std::pair<size_t, bool> kNameFields[] = {{16, false}, {61, true}, {65, true}};
+// (each the offset of a string, "" for none: randomizer/duels.py SPEAKER_FIELD...). A named character's line names its speaker's record,
+// whose look gives the portrait; the duelist's, a generic NPC's, a display name and a voice type: it is made a named line, its speaker
+// its own record (wearing the drawn look), its name ID fields naming the drawn character
+constexpr size_t kSpeakerField = 12, kDisplayField = 16, kVoiceTypeField = 20;
+const size_t kNameIdFields[] = {61, 65};
 constexpr const char* kNamePrefix = "CombatMania";
 constexpr uint64_t kDuelSalt = 0x4455454C53ull;   // "DUELS"
 
@@ -409,9 +413,9 @@ void edit_duel_map(const NxModFile* file, void*) {
 }
 
 // ---- Msg/<language>/SubQuest.msbt ----------------------------------------------------------------------------------------------------
-// randomizer/duels.py apply_msbt(): every kNameFields field naming duelist N (CombatMania0N, MPID_CombatMania0N) names duel N's look; a
-// new name is a string the attribute area has (its first), else one appended; ATR1 grows. Empty when nothing changes or the file is not
-// laid out as expected.
+// randomizer/duels.py apply_msbt(): each duelist's line (kDisplayField naming CombatMania0N) names duelist N's record as its speaker, with
+// no display name or voice type, and its name ID fields (MPID_CombatMania0N) duel N's look; a string is one the attribute area has (its
+// first), else one appended; ATR1 grows. Empty when nothing changes or the file is not laid out as expected.
 std::vector<uint8_t> rename_duelists(const std::vector<uint8_t>& d, int* changed) {
     *changed = 0;
     auto rd32 = [&](size_t at) {
@@ -443,36 +447,43 @@ std::vector<uint8_t> rename_duelists(const std::vector<uint8_t>& d, int* changed
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), static_cast<size_t>(z - area.begin()) - i), i);
         i = static_cast<size_t>(z - area.begin()) + 1;
     }
-    std::map<std::pair<std::string, bool>, std::string> names;
-    for (size_t i = 0; i < g_duels.size(); ++i) {
-        char old[32];
-        std::snprintf(old, sizeof(old), "%s%02zu", kNamePrefix, i + 1);
-        const std::string& mpid = g_duels[i].look.mpid;
-        names[{old, false}] = mpid.rfind("MPID_", 0) == 0 ? mpid.substr(5) : mpid;
-        names[{std::string("MPID_") + old, true}] = mpid;
-    }
-    for (uint32_t k = 0; k < count; ++k) {
-        bool hit = false;
-        for (const auto& [o, full] : kNameFields) {
-            const size_t f = 8 + size_t(k) * rec + o;
-            uint32_t v = 0;
-            std::memcpy(&v, area.data() + f, 4);
-            if (!(recs_end <= v && v < area.size()) || (v > recs_end && area[v - 1] != 0)) continue;
-            const auto z = std::find(area.begin() + v, area.end(), 0);
-            const std::string old(reinterpret_cast<const char*>(area.data() + v), static_cast<size_t>(z - area.begin()) - v);
-            const auto it = names.find({old, full});
-            if (it == names.end()) continue;
-            auto s = starts.find(it->second);
-            if (s == starts.end()) {
-                s = starts.emplace(it->second, area.size()).first;
-                area.insert(area.end(), it->second.begin(), it->second.end());
-                area.push_back(0);
-            }
-            const uint32_t nv = static_cast<uint32_t>(s->second);
-            std::memcpy(area.data() + f, &nv, 4);
-            hit = true;
+    auto text = [&](size_t f, std::string* out) {
+        uint32_t v = 0;
+        std::memcpy(&v, area.data() + f, 4);
+        if (!(recs_end <= v && v < area.size()) || (v > recs_end && area[v - 1] != 0)) return false;
+        const auto z = std::find(area.begin() + v, area.end(), 0);
+        out->assign(reinterpret_cast<const char*>(area.data() + v), static_cast<size_t>(z - area.begin()) - v);
+        return true;
+    };
+    auto put = [&](size_t f, const std::string& now) {
+        auto s = starts.find(now);
+        if (s == starts.end()) {
+            s = starts.emplace(now, area.size()).first;
+            area.insert(area.end(), now.begin(), now.end());
+            area.push_back(0);
         }
-        *changed += hit;
+        const uint32_t nv = static_cast<uint32_t>(s->second);
+        std::memcpy(area.data() + f, &nv, 4);
+    };
+    for (uint32_t k = 0; k < count; ++k) {
+        const size_t base = 8 + size_t(k) * rec;
+        std::string shown;
+        if (!text(base + kDisplayField, &shown)) continue;
+        size_t i = 0;
+        char name[32] = {};
+        for (; i < g_duels.size(); ++i) {
+            std::snprintf(name, sizeof(name), "%s%02zu", kNamePrefix, i + 1);
+            if (shown == name) break;
+        }
+        if (i == g_duels.size()) continue;
+        put(base + kSpeakerField, std::string(kDuels[g_duels[i].index].pid).substr(4));
+        put(base + kDisplayField, "");
+        put(base + kVoiceTypeField, "");
+        for (const size_t o : kNameIdFields) {
+            std::string now;
+            if (text(base + o, &now) && now == std::string("MPID_") + name) put(base + o, g_duels[i].look.mpid);
+        }
+        ++*changed;
     }
     if (!*changed) return {};
     std::vector<uint8_t> out(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(at + 16));
