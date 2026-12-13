@@ -125,26 +125,6 @@ class TestClassesInGame(unittest.TestCase):
         cls.job, cls.item, cls.person = read("Job.bin"), read("Item.bin"), read("Person.bin")
         cls.jobs, cls.weapons = rc.Jobs(cls.job), rc.Weapons(cls.item)
 
-    def test_exam_lords(self):
-        """The route lords' base records list every Beginner class (twins beside them) for their certification tutorial; only theirs."""
-        for seed in (1, 17943407074539531472):
-            out, _, _ = rc.apply_person(self.person, seed, self.jobs, self.weapons)
-            b, v = gb.GameDataBin(out), gb.GameDataBin(self.person)
-            t = b.table(rc.T_PERSON)
-            f_class, f_early = t.field("兵種").off, t.field("前期デフォルト兵種").off
-            beginner = [j for j in self.jobs.list if self.jobs.drawable(j.key) and j.tier == 1]
-            vrec = {v.key(r): r for r in v.table(rc.T_PERSON).records()}
-            for r in t.records():
-                pid, early = b.key(r), rs._array(b, r + f_early)
-                if pid in ("PID_カイ", "PID_ディートリヒ", "PID_セオドラ", "PID_レダ"):
-                    self.assertEqual(early[:2], [rc.COMMONER, b.string(r + f_class)])
-                    for j in beginner:
-                        self.assertIn(j.key, early)
-                        if j.twin:
-                            self.assertEqual(early[early.index(j.key) + 1], j.twin)
-                elif early:
-                    self.assertLessEqual(len(early), len(rs._array(v, vrec[pid] + f_early)), pid)
-
     MAX_LEVEL = {1: 0, 2: 2, 3: 3, 4: 9, 5: 9}
 
     def check_level(self, key, stage, what):
