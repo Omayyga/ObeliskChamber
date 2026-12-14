@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 import gamedata_bin as gb  # noqa: E402
 from randomizer import units as ru, assets as ra  # noqa: E402
-from randomizer.tests.builders import ROWS, person  # noqa: E402
+from randomizer.tests.builders import ROMFS, ROWS, person  # noqa: E402
 
 
 class TestMapping(unittest.TestCase):
@@ -206,6 +206,23 @@ class TestApply(unittest.TestCase):
         self.assertEqual(self.rec(out, "PID_竜化_ダグザ冥将"), self.rec(data, "PID_竜化_ダグザ冥将"))
         self.assertEqual(ru.generals(data, mapping), {"PID_冥将_カイ": "AID_カイ"})
 
+    def test_hub_copies(self):
+        # PID_拠点_止まり木フォトナ: no 識別子, nothing borrowed, a model of its own, オリジナル = a character's base: follows that
+        # character's replacement (name, model, sex); one whose character is not replaced, and one with no model (borrows), stay
+        rows = ROWS + [("PID_拠点_止まり木カイ", "MPID_Kai", None, 1, None, None, "AID_止まり木カイ", "PID_カイ"),
+                       ("PID_拠点_対戦前リンド", "MPID_Lindo", None, 1, None, None, "AID_リンド", "PID_リンド"),
+                       ("PID_拠点_借りカイ", "MPID_Kai", None, 1, None, "PID_カイ", None, "PID_カイ")]
+        data = person(rows)
+        p = ru.Person(data)
+        mapping = [(p.by_ident["Kai"], p.by_ident["Tro"]), (p.by_ident["Tro"], p.by_ident["Kai"])]
+        out, changed, _ = ru.apply(data, mapping)
+        rec = self.rec(out, "PID_拠点_止まり木カイ")
+        self.assertEqual((rec["名前"], rec["アセットフラグ"], rec["性別"], rec["オリジナル"]), ("MPID_Troja", "AID_トロイア", 2, "PID_カイ"))
+        self.assertEqual(dict(changed)["PID_拠点_止まり木カイ"], ["name", "model"])
+        self.assertEqual(self.rec(out, "PID_拠点_対戦前リンド"), self.rec(data, "PID_拠点_対戦前リンド"))
+        self.assertIsNone(self.rec(out, "PID_拠点_借りカイ").get("アセットフラグ"))
+        self.assertEqual(self.rec(out, "PID_拠点_借りカイ")["アセット流用"], "PID_カイ")
+
     def test_self_and_empty(self):
         out, changed, _ = ru.apply(self.data, [self.pair("Kai", "Kai")])
         self.assertEqual((out, changed), (self.data, []))
@@ -219,6 +236,39 @@ class TestApply(unittest.TestCase):
         out, changed, skipped = ru.apply(self.data, m)
         self.assertRegex(ru.summary_line(changed, skipped, out), r"^randomizer: Person.bin: 2 records changed, 0 dragon forms left as "
                                                                  r"they are \(fnv1a64 [0-9a-f]{16}\)$")
+
+
+
+@unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
+class TestHubCopiesInGame(unittest.TestCase):
+    """The two hub copies (units.original_records): the perch Fortuna of Part 3 Dagsion and the pre-match Alexandra."""
+    COPIES = {"PID_拠点_止まり木フォトナ": "Fot", "PID_拠点_対戦前アレキサンドラ": "Ale"}
+
+    @staticmethod
+    def records(data):
+        b = gb.GameDataBin(data)
+        t = b.table("個人")
+        return {b.key(r): b.record(t, r) for r in t.records()}
+
+    def test_person(self):
+        with open(os.path.join(ROMFS, "GameData", "Person.bin"), "rb") as fh:
+            data = fh.read()
+        p = ru.Person(data)
+        self.assertEqual({p.b.key(rec): o.ident for rec, o, _ in ru.original_records(p, {c.ident: (c, c) for c in p.chars})},
+                         self.COPIES)                                                    # exactly these two in the game's files
+        mapping = [(p.by_ident["Fot"], p.by_ident["Yan"]), (p.by_ident["Ale"], p.by_ident["Cat"])]
+        out, changed, _ = ru.apply(data, mapping)
+        before, after = self.records(data), self.records(out)
+        self.assertEqual({k for k in after if after[k] != before[k] and not after[k].get("識別子")}, set(self.COPIES))   # no other
+        for key, (aid, gender) in {"PID_拠点_止まり木フォトナ": ("AID_ヨーカイ", 1), "PID_拠点_対戦前アレキサンドラ": ("AID_カターニャ", 2)}.items():
+            name = after["PID_" + {"Fot": "ヨーカイ", "Ale": "カターニャ"}[self.COPIES[key]]]["名前"]
+            self.assertEqual((after[key]["名前"], after[key]["アセットフラグ"], after[key]["性別"]), (name, aid, gender))
+            self.assertEqual(dict(changed)[key], ["name", "model"])
+        # the second Eshmel as the replacement: her new name and model strings
+        k = ru.kasumi_character(ru.draw_kasumi(1, hood=True))
+        out, _, _ = ru.apply(data, [(p.by_ident["Fot"], k)])
+        rec = self.records(out)["PID_拠点_止まり木フォトナ"]
+        self.assertEqual((rec["名前"], rec["アセットフラグ"], rec["性別"]), (k.mpid, k.aid, k.gender))
 
 
 if __name__ == "__main__":

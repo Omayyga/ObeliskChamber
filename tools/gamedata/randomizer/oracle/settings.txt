@@ -77,3 +77,5 @@
 6676896312784197342|Dit=Ksm|on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|full|on
 17943407074539531472|Dit=Esm|on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on
 16802579915346099121||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|shuffle|on
+5|Fot=Ksm,Ale=Fot|on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off
+2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on

@@ -13,6 +13,8 @@
 // Each is a pointer swapped for one already in the file, so the file keeps its size and layout. Records with no model at all are dragon
 // forms (their class is the model) and are left alone. The 識別子 stays (the game tells the routes apart by it). One story record has no
 // 識別子 but borrows a pool character's base (Hannibal's Trial, PID_SC12_08_ハンニバル): it takes the replacement's 名前 and 性別 too.
+// Two hub records have no 識別子 and a model of their own but name a pool character's base as their オリジナル (the perch Fortuna, the
+// pre-match Alexandra): they take the replacement's 名前, アセットフラグ and 性別.
 //
 // GameData/AssetTable.bin is edited too, and grows: living and Underworld forms (edit_assets()), so that every pool character looks
 // living in a living slot and Underworld in an Underworld one, as the vanilla lords do in Prologue Ch. 2, cutscenes included (the
@@ -382,6 +384,28 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
         else put(rec + t.f_aid, r->aid_ptr);
         out[kHeader + rec + t.f_gender] = r->gender;
         g_generals[key] = own->aid;
+        ++changed;
+    }
+    // Hub copies of a character (randomizer/units.py original_records): no identifier, nothing borrowed, a model of their own, and
+    // オリジナル = the character's base PID: the perch Fortuna of Part 3 Dagsion (PID_拠点_止まり木フォトナ, AID_止まり木フォトナ) and
+    // Alexandra before her match (PID_拠点_対戦前アレキサンドラ). Placed by those PIDs, they kept the vanilla model; they follow the
+    // character's replacement (name, model, sex) as its own records do.
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const uint64_t rec = t.first + uint64_t(t.rec_size) * i;
+        const char* ident = b.string(rec + t.f_ident);
+        const char* orig = b.string(rec + t.f_orig);
+        if ((ident && *ident) || b.is_ptr(rec + t.f_reuse) || !b.is_ptr(rec + t.f_aid) || !orig) continue;
+        const Character* r = nullptr;
+        for (const auto& [o, rep] : mapping)
+            if (o->ident != rep->ident && o->key == orig) r = rep;
+        if (!r) continue;
+        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
+            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
+            else put(rec + t.f_name, r->name_ptr);
+        }
+        if (r->kasumi) new_strings.push_back({rec + t.f_aid, r->aid});
+        else put(rec + t.f_aid, r->aid_ptr);
+        out[kHeader + rec + t.f_gender] = r->gender;
         ++changed;
     }
     if (!new_strings.empty()) out = with_strings(out, new_strings);

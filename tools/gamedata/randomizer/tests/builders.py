@@ -46,14 +46,14 @@ class Builder:
 
 
 PERSON_FIELDS = [("名前", "string", 8, 0x20), ("識別子", "string", 8, 0x28), ("性別", "u8", 1, 0x30), ("兵種", "data", 16, 0x38),
-                 ("アセット流用", "data", 16, 0x48), ("アセットフラグ", "string", 8, 0x58)]
+                 ("アセット流用", "data", 16, 0x48), ("アセットフラグ", "string", 8, 0x58), ("オリジナル", "data", 16, 0x60)]
 
 
-REC = 0x60
+REC = 0x70
 
 
 def person(rows):
-    """rows: (pid, mpid, ident, gender, job, reuse, aid). Returns Person.bin bytes."""
+    """rows: (pid, mpid, ident, gender, job, reuse, aid[, original]). Returns Person.bin bytes."""
     b = Builder()
     d = b.data
     for name, typ, size, off in PERSON_FIELDS:
@@ -63,7 +63,9 @@ def person(rows):
         b.strptr(at + 8, typ)
         struct.pack_into("<II", d, at + 24, size, off)
     first = len(d)
-    for i, (pid, mpid, ident, gender, job, reuse, aid) in enumerate(rows):
+    for i, row in enumerate(rows):
+        pid, mpid, ident, gender, job, reuse, aid = row[:7]
+        orig = row[7] if len(row) > 7 else None
         at = len(d)
         d += bytes(REC)
         b.strptr(at + 8, pid)
@@ -74,6 +76,7 @@ def person(rows):
         b.strptr(at + 0x38, job)
         b.strptr(at + 0x48, reuse)
         b.strptr(at + 0x58, aid)
+        b.strptr(at + 0x60, orig)
         b.labels.append((at, pid))
     desc = len(d)
     d += bytes(0x40)

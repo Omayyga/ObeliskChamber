@@ -55,7 +55,7 @@ bool find_person(const Bin& b, PersonTable* t, std::string* why) {
     }
     if (find_field(b, *t, kFieldName, 8, &t->f_name) && find_field(b, *t, kFieldIdent, 8, &t->f_ident) &&
         find_field(b, *t, kFieldGender, 1, &t->f_gender) && find_field(b, *t, kFieldReuse, 16, &t->f_reuse) &&
-        find_field(b, *t, kFieldAid, 8, &t->f_aid))
+        find_field(b, *t, kFieldAid, 8, &t->f_aid) && find_field(b, *t, kFieldOriginal, 16, &t->f_orig))
         return true;
     *why = "its schema lacks a field the randomizer needs";
     return false;

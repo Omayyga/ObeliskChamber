@@ -18,7 +18,8 @@ to change: for every record of an identifier being replaced, the record is made 
 
 A story record never borrows the replacement's base: when the replacement is itself replaced, that base looks like someone else.
 One story record has no 識別子 but borrows a pool character's base (Hannibal's Trial, PID_SC12_08_ハンニバル): it takes the
-replacement's 名前 and 性別 too, and nothing else (owner, 2026-12-05).
+replacement's 名前 and 性別 too, and nothing else (owner, 2026-12-05). Two hub records have no 識別子 and a model of their own, but
+name a pool character's base as their オリジナル (original_records): they take the replacement's 名前, アセットフラグ and 性別.
 
 Every edit replaces a pointer with another that is already in the file, so the file keeps its size and layout. The PID, class, stats,
 items, skills, affiliation and 識別子 (which the game uses to tell the routes apart) stay the slot's own. Records with no model of their
@@ -76,12 +77,17 @@ KASUMI_RIGS = {"男": "015", "女": "016"}
 KASUMI_SALT = 0x4B4153554D49            # "KASUMI": the look's generator is the seed's, apart from the shuffle's
 # The most shuffles make_mapping() tries for a draw where nobody keeps their own look.
 SHUFFLE_TRIES = 1000
-F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID = "名前", "識別子", "性別", "アセット流用", "アセットフラグ"
+F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID, F_ORIG = "名前", "識別子", "性別", "アセット流用", "アセットフラグ", "オリジナル"
 # The Underworld generals' speaker records (PID_冥将_カイ, ...): placed on no map, but named as the speaker of the Underworld generals'
 # map talk and death quotes (Msg 3_ISM_Battle, Die, 1_KAI_Battle: "冥将_カイ"). They have no identifier; their model (AID_カイ) says whose
 # they are, so they follow that character's replacement (name, model, sex) as its own records do. The dragon ones (PID_竜化_ダグザ冥将,
 # PID_ダグザ竜_冥将) are not these. Their portraits: assets.py apply_assets step 8.
 GENERAL_PREFIX = "PID_冥将_"
+# Hub copies of a character (original_records): no identifier, nothing borrowed, a model of their own, and オリジナル = the character's
+# base PID. In the vanilla files: the perch Fortuna of Part 3 Dagsion (PID_拠点_止まり木フォトナ, AID_止まり木フォトナ: Fortuna without
+# her head accessory; HubDispos/Hub_000 キャラISM_A1_3部) and Alexandra before her match (PID_拠点_対戦前アレキサンドラ, AID_アレキサンドラ;
+# Hub_000, Part 1 Ch. 6/7). Placed by those PIDs, so they kept the vanilla model (owner, 2026-12-14): they follow the character's
+# replacement (name, model, sex) as its own records do.
 
 
 class Character:
@@ -102,7 +108,7 @@ class Person:
     def __init__(self, data):
         self.b = gamedata_bin.GameDataBin(bytes(data))
         self.t = self.b.table("個人")
-        self.f = {n: self.t.field(n).off for n in (F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID)}
+        self.f = {n: self.t.field(n).off for n in (F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID, F_ORIG)}
         self.chars = []          # file order of the base records
         self.by_ident = {}
         for rec in self.t.records():
@@ -361,6 +367,17 @@ def apply(data, mapping):
         what.append("model")
         out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
         changed.append((b.key(rec), what))
+    # The hub copies (original_records) follow the replacement of the character they copy.
+    for rec, o, r in original_records(p, swap):
+        what = []
+        kasumi = r.look is not None
+        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
+            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
+            what.append("name")
+        put_ptr(rec + f[F_AID], r.aid if kasumi else r.aid_ptr)
+        what.append("model")
+        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
+        changed.append((b.key(rec), what))
     if new_strings:
         e = gamedata_edit.Editor(bytes(out))
         for off, text in new_strings:
@@ -379,6 +396,19 @@ def general_records(p, swap):
         if not key.startswith(GENERAL_PREFIX) or b.string(rec + f[F_IDENT]) or b.ptr(rec + f[F_REUSE]) is not None:
             continue
         pair = by_aid.get(b.string(rec + f[F_AID]))
+        if pair is not None:
+            yield rec, pair[0], pair[1]
+
+
+def original_records(p, swap):
+    """(record, original, replacement) for each hub copy (no identifier, nothing borrowed, a model of its own; the comment after
+    GENERAL_PREFIX names them) whose オリジナル is a replaced character's base record, in file order."""
+    b, f = p.b, p.f
+    by_key = {o.key: (o, r) for o, r in swap.values()}
+    for rec in p.t.records():
+        if b.string(rec + f[F_IDENT]) or b.ptr(rec + f[F_REUSE]) is not None or b.ptr(rec + f[F_AID]) is None:
+            continue
+        pair = by_key.get(b.string(rec + f[F_ORIG]))
         if pair is not None:
             yield rec, pair[0], pair[1]
 
