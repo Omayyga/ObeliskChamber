@@ -13,7 +13,7 @@ from .common import fnv1a64
 from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, kasumi_character, kasumi_line, kasumi_speaker, make_mapping,
                     mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
 from .diadems import apply_diadems, apply_growth_diadems, apply_skill_diadems, diadem_idents, diadem_lines, draw_diadems
-from .assets import apply_assets, assets_line, foot_line
+from .assets import apply_assets, assets_line, foot_line, part3_line
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
@@ -502,6 +502,7 @@ def main(argv=None):
         with open(assets, "rb") as fh:
             vanilla_assets = fh.read()
         edited_assets, changes = apply_assets(vanilla_assets, swaps=asset_swaps(mapping), kasumi=look)
+        print(part3_line(changes))
         print(foot_line(changes))
         print(assets_line(changes, edited_assets))
         if a.o_assets:

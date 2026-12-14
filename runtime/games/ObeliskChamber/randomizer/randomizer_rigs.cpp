@@ -22,15 +22,18 @@ const char* const kTintSlots[] = {"_Skin", "_Lip", "_Hair"};                    
 // Red eyes (randomizer/rigs.py EYE_RIGS, EYE_SLOTS). The Underworld portrait effect (UI/Face/Hell.sprop) recolours the eye slots named in
 // a list in the executable: 00_eye, 00_eye_w, 00_eye_hi, each also with _l / _r, any case. These pool characters' portrait rigs name
 // theirs without the 00_ (Cara, Hurtando, Maxim, Fianna, Scirocco, Halvin, Alexandra, Cleobulus, Isheth, Hong Hua, Centlion), and
-// Gladius's (119) names the whites 00_EyeWhite, so the slots are renamed (edit_eye_rig): a prefix, or the name the list has.
-const char* const kEyeRigs[] = {"007", "027", "028", "037", "047", "054", "099", "100", "103", "107", "112", "119"};
+// Gladius's (119) names the whites 00_EyeWhite, so the slots are renamed (edit_eye_rig): a prefix, or the name the list has. Of the Part
+// 3 portraits (UI/Face/<n>Later5y, shown tinted in Part 3's Underworld slots), Sarang's (052Later5y) numbers its eye slots 04_ and Cai's
+// (017Later5y) spells out its highlight.
+const char* const kEyeRigs[] = {"007", "027", "028", "037", "047", "054", "099", "100", "103", "107", "112", "119", "017Later5y", "052Later5y"};
 struct EyeSlot {
     const char* lower;   // the slot's name, lower case
     const char* to;      // a prefix (ends in _) or the new name
 };
 const EyeSlot kEyeSlots[] = {{"eye", "00_"},      {"eye_w", "00_"},   {"eye_hi", "00_"},   {"eye_l", "00_"},   {"eye_r", "00_"},
                              {"eye_w_l", "00_"},  {"eye_w_r", "00_"}, {"eye_hi_l", "00_"}, {"eye_hi_r", "00_"}, {"eye_highlight", "00_Eye_Hi"},
-                             {"00_eyewhite", "00_Eye_W"}};
+                             {"00_eyewhite", "00_Eye_W"}, {"00_eye_highlight", "00_Eye_Hi"}, {"04_eye", "00_Eye"},
+                             {"04_eye_w", "00_Eye_W"},    {"04_eye_hi", "00_Eye_Hi"}};
 std::vector<uint8_t> g_kasumi_uw_atlas, g_kasumi_uw_skel;   // UI/Face/901's atlas and skeleton as copied (decompressed), for its texture
 
 // ---- red eyes: the portrait rigs -------------------------------------------------------------------------------------------------------
@@ -133,10 +136,13 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
     return out;
 }
 
-// "/ui/face/099/099.skel.zst" for a folder of kEyeRigs: that folder
+// "/ui/face/099/099.skel.zst" (lower case) for a folder of kEyeRigs: that folder
 const char* eye_rig(const std::string& key) {
-    for (const char* n : kEyeRigs)
-        if (key == std::string("/ui/face/") + n + "/" + n + ".skel.zst") return n;
+    for (const char* n : kEyeRigs) {
+        std::string l = n;
+        for (char& c : l) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        if (key == "/ui/face/" + l + "/" + l + ".skel.zst") return n;
+    }
     return nullptr;
 }
 bool match_eye_rig(const std::string& key) { return eye_rig(key) != nullptr; }

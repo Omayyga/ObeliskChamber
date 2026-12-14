@@ -120,6 +120,11 @@ const char* const kCutsceneFaces[] = {
 };
 constexpr const char* kOwnCopy = "\xe6\x9c\xac\xe4\xba\xba";        // 本人
 constexpr const char* kFlagSuffix = "\xe5\x86\xa5\xe5\xb0\x86";     // 冥将 (a chapter flag: AID_リンド冥将)
+// Part 3 (randomizer/assets.py PART3): the keyword the game adds to every condition while the story is in Part 3 (the Prologue is part
+// 0). 47 characters have a look entry "AID_x & 3部" with a Part 3 portrait; in an Underworld slot in Part 3 the Underworld look entry,
+// later, showed the Part 1 one. Each whose Part 3 face is not already its Underworld one gets a tinted copy and a look entry "AID_x &
+// SID_冥界兵 & 3部" -> it after the Underworld one (step 7).
+constexpr const char* kPart3 = "3\xe9\x83\xa8";                     // 3部
 // On foot only (randomizer/assets.py FOOT_SETS, which says why): these pool characters' own animation sets hold standing motions with no
 // condition on the class, so on a horse their idle beat the rider's. Each alternative of an entry adding one of them that names the
 // character and has no class term (SID_歩兵, a JID_, デモ, 拠点) gets "SID_歩兵 & !重装移動", as the lords' have. In Python's order.
@@ -154,6 +159,10 @@ constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";      
 //      of FID_U), every look entry showing U shows U本人, and FID_U takes the content of FID_V (all but its key; no voice when V has none).
 //   4. each condition "AID_x & F" (F a chapter flag, AID_…冥将) of an entry that also has "AID_x & SID_冥界兵", x replaced by r: F
 //      becomes SID_冥界兵 there, and, once per F, a new look entry "AID_r & F" -> r's Underworld look (U本人 for a U of step 3).
+//   7. after 4, Part 3 (kPart3): for each AID_x with a look entry "AID_x & 3部" naming L3 (the last such) and an Underworld look U whose
+//      portrait's face differs from FID_L3's: a new portrait entry FID_L3冥闘士 (a copy of FID_L3, 特殊 1) and a new look entry "AID_x &
+//      SID_冥界兵 & 3部" -> L3冥闘士 with the keyword. Each vanilla look entry "AID_x & SID_冥界兵" with a look but no keyword (Sarang's)
+//      gets the keyword (the template's list).
 //   6. after 4, on foot only (kFootSets): each look entry adding one of a pool character's own on-foot animation sets gets "SID_歩兵 &
 //      !重装移動" in each alternative naming the character with no class term; in place for an entry with only a condition and
 //      animations, else in a new animation-only entry, followed by the later entries with body animations that may hold for that look.
@@ -420,10 +429,54 @@ void edit_assets(const NxModFile* file, void*) {
             new_looks.push_back({{swaps.at(alt[0]), alt[1]}, rn == renamed.end() ? v : rn->second, true});
         }
     }
+    // 7. Part 3
+    const std::string part3_term = kPart3;
+    std::vector<std::pair<std::string, std::string>> part3;   // AID_x -> the look of its last "AID_x & 3部" entry, in the order of their first
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const std::string look = str(entries[i] + f_look);
+        if (look.empty()) continue;
+        for (const Strings& alt : conds[i]) {
+            if (alt.size() != 2 || alt[0].rfind("AID_", 0) != 0 || alt[1] != part3_term) continue;
+            auto it = std::find_if(part3.begin(), part3.end(), [&](const auto& p) { return p.first == alt[0]; });
+            if (it == part3.end()) part3.push_back({alt[0], look});
+            else it->second = look;
+        }
+    }
+    size_t part3_same = 0, part3_models = 0;
+    for (const auto& [aid, l3] : part3) {
+        const std::string u = underworld_look(aid);
+        const auto src = fids.find("FID_" + l3);
+        NewFace uw;
+        if (src == fids.end() || u.empty() || !face_source(u, &uw)) continue;
+        if (str(src->second + f_face) == (uw.face.empty() ? str(uw.src + f_face) : uw.face)) {
+            ++changes, ++part3_same;   // its Part 3 face is already its Underworld one
+            continue;
+        }
+        if (fids.count("FID_" + l3 + suffix)) {
+            ++changes;   // skipped
+            continue;
+        }
+        new_faces.push_back({src->second, "FID_" + l3 + suffix, 1, std::string(), std::string()});
+        new_looks.push_back({{aid, underworld, part3_term}, l3 + suffix, true});
+    }
+    for (size_t i = 0; tpl >= 0 && i < entries.size(); ++i) {
+        const uint64_t rec = entries[i];
+        if (str(rec + f_look).empty() || !strings(rec + f_kw).empty()) continue;
+        bool uw = false;
+        for (const Strings& alt : conds[i]) uw = uw || (alt.size() == 2 && alt[0].rfind("AID_", 0) == 0 && alt[1] == underworld);
+        if (!uw) continue;
+        e.set_u32(rec + f_kw, (e.u32(rec + f_kw) & 0xFFFF0000u) | 1u);
+        e.copy_ptr(rec + f_kw + 8, entries[static_cast<size_t>(tpl)] + f_kw + 8);
+        ++changes, ++part3_models;
+    }
     if (!new_looks.empty() && tpl < 0) {
         ++changes;   // no template look entry: no Underworld forms added
         new_looks.clear();
     }
+    size_t part3_added = 0;
+    for (const NewLook& l : new_looks) part3_added += l.terms.size() == 3 && l.terms[2] == part3_term;
+    NXLOG_I(kTag, "randomizer: AssetTable.bin: Part 3: %zu Underworld portraits added, %zu already their Part 3 face, %zu undead models",
+            part3_added, part3_same, part3_models);
     // 6. on foot only (kFootSets; randomizer/assets.py apply_assets step 6): in place when the entry has nothing but a condition and
     // animations; else the sets move to a new animation-only entry (a copy of the first vanilla one), and from the first moved entry on
     // every later entry with body animations (AB_) that may hold for that look follows again, with only those, for that look only
@@ -649,7 +702,7 @@ void edit_assets(const NxModFile* file, void*) {
         for (size_t k = 0; k < l.terms.size(); ++k) e.set_ptr(lists + 16 + 8 * k, l.terms[k]);
         lists += 16 + 8 * l.terms.size();
         ++changes;
-        if (!(l.terms.size() == 2 && l.terms[1] == underworld)) {
+        if (!(l.terms.size() == 2 && l.terms[1] == underworld) && !(l.terms.size() == 3 && l.terms[2] == part3_term)) {
             std::string cond;
             for (const std::string& t : l.terms) cond += (cond.empty() ? "" : " & ") + t;
             NXLOG_I(kTag, "randomizer: AssetTable.bin: %s -> %s", cond.c_str(), l.look.c_str());

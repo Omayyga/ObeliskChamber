@@ -34,6 +34,14 @@ OWN_COPY = "本人"
 # whoever plays it: each such condition is made to need SID_冥界兵 instead, and a new look entry "AID_<replacement> & AID_x冥将" gives
 # the replacement's Underworld look.
 FLAG_SUFFIX = "冥将"
+# Part 3. The game adds the keyword 3部 to every condition while the story is in Part 3 (Timeline_Part3_Ism.bin sets the part; the
+# Prologue is part 0), and 47 characters have a look entry "AID_x & 3部" with a 容姿 of its own (x３部: their Part 3 portrait, most in
+# UI/Face/<n>Later5y) and their Part 3 model. The Underworld look entries come after it, so in an Underworld slot in Part 3 the portrait
+# was the Part 1 one (the vanilla lords' Underworld entries set their whole Part 1 look). Each gets a tinted copy of its Part 3 portrait
+# and a look entry "AID_x & SID_冥界兵 & 3部" -> it after the Underworld one: Underworld Army units (enemies) in Part 3 only. Characters
+# whose Underworld portrait already is their Part 3 face (Fabio, Hong Hua: the same face; Gilkirus: his Underworld look is his
+# confused Part 2/3 one) are left as they are.
+PART3 = "3部"
 # On foot only. A unit's animations are layered: every look entry whose condition holds adds its アニメ sets, later entries over earlier
 # ones, motion by motion (GameData/AnimSet.bin says which motions a set defines: AB_104FA_W0 "マリア女素手" its own IdleStart/Loop and
 # IdleD); the class and mount entries come first, the characters' after. These pool characters' own sets hold standing (on-foot) motions
@@ -82,6 +90,11 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
        the Underworld one in <KASUMI_FACE_UW>, without clipping) and its sex's voice; look entries "AID_カスミ" -> カスミ and "AID_カスミ & SID_冥界兵" -> カスミ冥闘士 (steps 3 and 4 then treat it as
        anyone's; an overwrite takes the face too); and in every look entry, beside Eshmel's alternatives, kasumi_alternatives(): the
        entry's condition list is rebuilt at the end of the data, its own alternatives first.
+
+    7. After 4, Part 3 (PART3, which says why): for each AID_x with a look entry "AID_x & 3部" naming a look L3 (the last such) and an
+       Underworld look U (after 1 and 2) whose portrait's face differs from FID_L3's: a new portrait entry FID_L3冥闘士, a copy of
+       FID_L3 with 特殊 1, and a new look entry "AID_x & SID_冥界兵 & 3部" -> L3冥闘士 with the keyword. And each vanilla look entry
+       "AID_x & SID_冥界兵" with a look but no keyword (Sarang's) gets the keyword SID_冥界兵 (the template's list), as every other has.
 
     6. After 4, on foot only (FOOT_SETS, which says why): each look entry adding one of a character's own on-foot animation sets gets
        FOOT_GUARD in each alternative that names the character and has no class term; in place when the entry has nothing but a
@@ -231,6 +244,33 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
                 changes.append("%s: skipped" % alt[1])
                 continue
             new_looks.append(([swaps[alt[0]], alt[1]], renamed.get(v, v), True))
+    # 7. Part 3
+    part3 = {}          # AID_x -> the look of its last "AID_x & 3部" entry, in the order of their first
+    for r in entries:
+        look = b.string(r + f_look)
+        for alt in conds[r]:
+            if look and len(alt) == 2 and alt[0].startswith("AID_") and alt[1] == PART3:
+                part3[alt[0]] = look
+    for aid, l3 in part3.items():
+        u = underworld_look(aid)
+        src = fids.get("FID_" + l3)
+        uw = face_source(u) if u else None
+        if src is None or uw is None:
+            continue
+        if b.string(src + f_face) == (uw[3] or b.string(uw[0] + f_face)):
+            changes.append("%s: Part 3 face already Underworld" % aid)
+            continue
+        if "FID_" + l3 + "冥闘士" in fids:
+            changes.append("%s: skipped" % l3)
+            continue
+        new_faces.append((src, "FID_" + l3 + "冥闘士", 1, None, None))
+        new_looks.append(([aid, UNDERWORLD, PART3], l3 + "冥闘士", True))
+    for r in entries if template is not None else ():
+        if b.string(r + f_look) and not strings(r + f_kw) and any(
+                len(alt) == 2 and alt[0].startswith("AID_") and alt[1] == UNDERWORLD for alt in conds[r]):
+            e.u32(r + f_kw, (e.u32(r + f_kw) & 0xFFFF0000) | 1)
+            e.copy_ptr(r + f_kw + 8, template + f_kw + 8)
+            changes.append("%s: undead model" % b.string(r + f_look))
     if new_looks and template is None:
         changes.append("no template look entry: no Underworld forms added")
         new_looks = []
@@ -449,6 +489,15 @@ def foot_line(changes):
     again = sum(int(c.split(": ")[1].split()[0]) for c in changes if c.endswith(" later look entries again after its own"))
     return "randomizer: AssetTable.bin: on foot only: %d look entries guarded, %d moved to new ones, %d re-added after them" % (
         guarded, moved, again)
+
+
+def part3_line(changes):
+    """The log line for step 7 of apply_assets (Part 3)."""
+    added = sum(1 for c in changes if " & %s & %s -> " % (UNDERWORLD, PART3) in c)
+    same = sum(1 for c in changes if c.endswith(": Part 3 face already Underworld"))
+    models = sum(1 for c in changes if c.endswith(": undead model"))
+    return "randomizer: AssetTable.bin: Part 3: %d Underworld portraits added, %d already their Part 3 face, %d undead models" % (
+        added, same, models)
 
 
 def assets_line(changes, edited):

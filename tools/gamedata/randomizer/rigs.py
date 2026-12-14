@@ -16,10 +16,13 @@ from .units import ESHMEL_AID
 # has the iris right but names the whites 00_EyeWhite. None of them is Underworld in the game. rename_eye_slots() gives those slots the
 # names the list has; slots are found by position everywhere else in the file (animations, skins, draw order), so nothing else changes.
 # (A rig without a highlight slot is fine: so are several the game shows Underworld, Dagda's and Hyoushi's.)
-EYE_RIGS = ["007", "027", "028", "037", "047", "054", "099", "100", "103", "107", "112", "119"]
+# The Part 3 portraits (UI/Face/<n>Later5y, shown tinted in Part 3's Underworld slots: assets.py step 7) name theirs right but two:
+# Sarang's (052Later5y) are 04_Eye, 04_Eye_W, 04_Eye_Hi, and Cai's (017Later5y) highlight is 00_Eye_Highlight.
+EYE_RIGS = ["007", "027", "028", "037", "047", "054", "099", "100", "103", "107", "112", "119", "017Later5y", "052Later5y"]
 EYE_SLOTS = {"eye": "00_", "eye_w": "00_", "eye_hi": "00_", "eye_l": "00_", "eye_r": "00_", "eye_w_l": "00_", "eye_w_r": "00_",
              "eye_hi_l": "00_", "eye_hi_r": "00_", "eye_highlight": "00_Eye_Hi",
-             "00_eyewhite": "00_Eye_W"}    # a prefix (ends in _), or the new name
+             "00_eyewhite": "00_Eye_W", "00_eye_highlight": "00_Eye_Hi",
+             "04_eye": "00_Eye", "04_eye_w": "00_Eye_W", "04_eye_hi": "00_Eye_Hi"}    # a prefix (ends in _), or the new name
 # Its portraits. The game tints a portrait's slots named ..._Skin, ..._Lip, ..._Hair (0x194f770 in main) only for faces in Eshmel's rigs
 # (a face name containing 015 or 016), with the colours of the save's avatar: Kasumi's came out white. So she has a rig of her own, a copy
 # of 015 (male) or 016 (female) in UI/Face/<KASUMI_FACE> (a name the game never tints), with her colours written into those slots (the

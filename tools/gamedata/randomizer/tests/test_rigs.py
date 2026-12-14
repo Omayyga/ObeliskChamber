@@ -30,6 +30,14 @@ class TestEyeSlots(unittest.TestCase):
         self.assertEqual(renames, [("00_EyeWhite", "00_Eye_W")])
         self.assertEqual(out, skeleton(["00_Eye", "00_Eye_W", "Body"]))
 
+    def test_part3(self):
+        # Sarang's Part 3 rig (052Later5y) numbers its eye slots 04_; Cai's (017Later5y) spells out its highlight
+        out, renames = rr.rename_eye_slots(skeleton(["04_Eye_W", "04_Eye", "04_Eye_Hi", "04_Eye_Shadow", "00_Eyeline"]))
+        self.assertEqual(renames, [("04_Eye_W", "00_Eye_W"), ("04_Eye", "00_Eye"), ("04_Eye_Hi", "00_Eye_Hi")])
+        self.assertEqual(out, skeleton(["00_Eye_W", "00_Eye", "00_Eye_Hi", "04_Eye_Shadow", "00_Eyeline"]))
+        out, renames = rr.rename_eye_slots(skeleton(["00_Eye_W", "00_Eye", "00_Eye_Highlight", "00_Eye_Shadow"]))
+        self.assertEqual(renames, [("00_Eye_Highlight", "00_Eye_Hi")])
+
     def test_left_alone(self):
         for data in (skeleton(["00_Eye", "00_Eye_W", "Body"]),  # already has the names the effect looks for
                      skeleton(["Eye", "00_eye_w", "Eye_W"]),   # a new name is taken

@@ -155,6 +155,93 @@ class TestCutscenes(unittest.TestCase):
         self.assertEqual(ru.asset_swaps([(kai, tro), (tro, kai), (lin, lin)]), {"AID_カイ": "AID_トロイア", "AID_トロイア": "AID_カイ"})
 
 
+class TestPart3(unittest.TestCase):
+    """Step 7 of apply_assets: Part 3 Underworld portraits, and the keyword on a vanilla Underworld look entry without one."""
+    read = TestUnderworldForms.read
+    ENTRIES = [
+        ("e0", [["AID_ブレザ"]], None, []),
+        ("e1", [["AID_ブレザ", "SID_冥界兵"], ["PID_冥将_ブレザ"]], "ブレザ冥闘士", ["SID_冥界兵"]),   # the template
+        ("e2", [["AID_ノクチュラ"]], "ノクチュラ", []),                                         # Noctula: an Underworld form from step 2
+        ("e3", [["AID_ノクチュラ", "3部"]], "ノクチュラ３部", []),
+        ("e4", [["AID_カイ"]], "カイ", []),                                                   # Cai: a vanilla Underworld look
+        ("e5", [["AID_カイ", "3部"]], "カイ３部", []),
+        ("e6", [["AID_カイ", "SID_冥界兵"], ["AID_カイ", "AID_カイ冥将"]], "カイ冥闘士", ["SID_冥界兵"]),
+        ("e7", [["AID_サラン"]], "サラン", []),
+        ("e8", [["AID_サラン", "3部"]], "サラン３部", []),
+        ("e9", [["AID_サラン", "SID_冥界兵"]], "サラン冥闘士", []),                               # Sarang: no keyword in vanilla
+        ("e10", [["AID_ファビオ"]], "ファビオ", []),
+        ("e11", [["AID_ファビオ", "3部"]], "ファビオ３部", []),                                   # Fabio: the same face in Part 3
+        ("e12", [["AID_ファビオ", "SID_冥界兵"]], "ファビオ冥闘士", ["SID_冥界兵"]),
+        ("e13", [["AID_ゴライアス", "3部"]], "ゴライアス３部", []),                                # no Underworld look: left alone
+        ("e14", [["AID_カイ", "3部", "デモ"]], "カイ３部", []),                                   # not exactly "AID_x & 3部"
+    ]
+    FACES = [("FID_ブレザ冥闘士", "Bre0", "168", 1), ("FID_ノクチュラ", "Noc0", "090", 0), ("FID_ノクチュラ３部", "Noc0", "090Later5y", 0),
+             ("FID_カイ", "Kai0", "017", 0), ("FID_カイ３部", "Kai0", "017Later5y", 0), ("FID_カイ冥闘士", "Kai9", "017", 1),
+             ("FID_サラン", "Sar0", "052", 0), ("FID_サラン３部", "Sar0", "052Later5y", 0), ("FID_サラン冥闘士", "Sar0", "052", 1),
+             ("FID_ファビオ", "Fab0", "032", 0), ("FID_ファビオ３部", "Fab0", "032", 0), ("FID_ファビオ冥闘士", "Fab0", "032", 1),
+             ("FID_ゴライアス３部", "Gol0", "029Later5y", 0)]
+
+    def test_part3(self):
+        out, changes = ra.apply_assets(asset_table(self.ENTRIES, self.FACES), [], ["ノクチュラ"], cutscene_faces=[])
+        _, entries, faces = self.read(out)
+        self.assertEqual(faces["FID_ノクチュラ３部冥闘士"], ("Noc0", "090Later5y", 1))
+        self.assertEqual(faces["FID_カイ３部冥闘士"], ("Kai0", "017Later5y", 1))
+        self.assertEqual(faces["FID_サラン３部冥闘士"], ("Sar0", "052Later5y", 1))
+        self.assertNotIn("FID_ファビオ３部冥闘士", faces)
+        self.assertNotIn("FID_ゴライアス３部冥闘士", faces)
+        added = entries[len(self.ENTRIES):]
+        kw = ["SID_冥界兵"]
+        self.assertEqual(added, [([["AID_ノクチュラ", "SID_冥界兵"]], "ノクチュラ冥闘士", kw),
+                                 ([["AID_ノクチュラ", "SID_冥界兵", "3部"]], "ノクチュラ３部冥闘士", kw),
+                                 ([["AID_カイ", "SID_冥界兵", "3部"]], "カイ３部冥闘士", kw),
+                                 ([["AID_サラン", "SID_冥界兵", "3部"]], "サラン３部冥闘士", kw)])
+        self.assertEqual(entries[9], (self.ENTRIES[9][1], "サラン冥闘士", kw))       # Sarang's Underworld look: the undead model too
+        self.assertEqual(entries[6], (self.ENTRIES[6][1], "カイ冥闘士", kw))         # the others as they were
+        self.assertEqual(entries[12], (self.ENTRIES[12][1], "ファビオ冥闘士", kw))
+        self.assertIn("AID_ファビオ: Part 3 face already Underworld", changes)
+        self.assertIn("サラン冥闘士: undead model", changes)
+
+
+@unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
+class TestPart3InGame(unittest.TestCase):
+    """The game's own AssetTable.bin: each of the 44 characters with a Part 3 face of their own gets a tinted copy, shown by a look
+    entry after every one of its Underworld entries; every vanilla "AID_x & SID_冥界兵" entry with a look has the keyword."""
+
+    def test_part3(self):
+        with open(os.path.join(ROMFS, "GameData", "AssetTable.bin"), "rb") as fh:
+            vanilla = fh.read()
+        out, changes = ra.apply_assets(vanilla)
+        b = gb.GameDataBin(out)
+        t, f = b.table("アセットテーブル"), b.table("容姿情報")
+        f_cond, f_look, f_kw = (t.field(n).off for n in ("条件", "容姿", "キーワード"))
+        f_face, f_special = f.field("フェイス").off, f.field("特殊").off
+
+        def strs(at):
+            n, arr = b.u32(at) & 0xFFFF, b.ptr(at + 8)
+            return [] if arr is None else [b.string(arr + 8 * i) for i in range(n)]
+        entries = []
+        for r in t.records():
+            word, arr = b.u32(r + f_cond), b.ptr(r + f_cond + 8)
+            alts = [] if arr is None else [strs(arr + (word >> 16) * i) for i in range(word & 0xFFFF)]
+            entries.append((alts, b.string(r + f_look), strs(r + f_kw)))
+        faces = {b.key(r): (None, b.string(r + f_face), b.d[gb.HEADER + r + f_special]) for r in f.records()}
+        new = [k for k in faces if k.endswith("３部冥闘士")]
+        self.assertEqual(len(new), 44)
+        for k in new:
+            self.assertEqual(faces[k][1], faces[k[:-len("冥闘士")]][1])
+            self.assertEqual(faces[k][2], 1)
+        self.assertEqual(sorted(c for c in changes if c.endswith("Part 3 face already Underworld")),
+                         ["AID_ギルキルス: Part 3 face already Underworld", "AID_コウカ: Part 3 face already Underworld",
+                          "AID_ファビオ: Part 3 face already Underworld"])
+        for i, (alts, look, kws) in enumerate(entries):
+            if len(alts) == 1 and len(alts[0]) == 3 and alts[0][1:] == ["SID_冥界兵", "3部"]:
+                last = max(j for j, (a, _, _) in enumerate(entries) if [alts[0][0], "SID_冥界兵"] in a)
+                self.assertGreater(i, last, look)
+                self.assertEqual(kws, ["SID_冥界兵"])
+            if look and any(len(a) == 2 and a[0].startswith("AID_") and a[1] == "SID_冥界兵" for a in alts):
+                self.assertEqual(kws, ["SID_冥界兵"], look)
+
+
 class TestFootSets(unittest.TestCase):
     ENTRIES = [
         ([["SID_歩兵", "AID_ゴライアス", "!重装移動"]], ["AB_720MA_W#"], None),          # 0: the template (condition and animations only)
