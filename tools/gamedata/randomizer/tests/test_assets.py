@@ -185,8 +185,8 @@ class TestPart3(unittest.TestCase):
         out, changes = ra.apply_assets(asset_table(self.ENTRIES, self.FACES), [], ["ノクチュラ"], cutscene_faces=[])
         _, entries, faces = self.read(out)
         self.assertEqual(faces["FID_ノクチュラ３部冥闘士"], ("Noc0", "090Later5y", 1))
-        self.assertEqual(faces["FID_カイ３部冥闘士"], ("Kai0", "017Later5y", 1))
-        self.assertEqual(faces["FID_サラン３部冥闘士"], ("Sar0", "052Later5y", 1))
+        self.assertEqual(faces["FID_カイ３部冥闘士"], ("Kai9", "017Later5y", 1))      # Cai's Underworld voice (Kai9), not Kai0
+        self.assertEqual(faces["FID_サラン３部冥闘士"], ("Sar0", "052Later5y", 1))      # her Underworld one is Sar0 here
         self.assertNotIn("FID_ファビオ３部冥闘士", faces)
         self.assertNotIn("FID_ゴライアス３部冥闘士", faces)
         added = entries[len(self.ENTRIES):]
@@ -203,6 +203,24 @@ class TestPart3(unittest.TestCase):
                          ["look entry 6: not in Part 3", "look entry 9: not in Part 3"])
         self.assertIn("AID_ファビオ: Part 3 face already Underworld", changes)
         self.assertIn("サラン冥闘士: undead model", changes)
+
+
+    def test_generals(self):
+        # step 8: Cai's speaker record PID_冥将_カイ wears Noctula (Cai's slot replaced by her); Sarang's general is not replaced
+        entries = list(self.ENTRIES)
+        entries[6] = ("e6", [["AID_カイ", "SID_冥界兵"], ["AID_カイ", "AID_カイ冥将"], ["PID_冥将_カイ"]], "カイ冥闘士", ["SID_冥界兵"])
+        entries[9] = ("e9", [["AID_サラン", "SID_冥界兵"], ["PID_冥将_サラン"]], "サラン冥闘士", [])
+        out, changes = ra.apply_assets(asset_table(entries, self.FACES), [], ["ノクチュラ"], swaps={"AID_カイ": "AID_ノクチュラ"},
+                                       cutscene_faces=[], generals={"PID_冥将_カイ": "AID_カイ"})
+        _, got, _ = self.read(out)
+        kw = ["SID_冥界兵"]
+        self.assertEqual(got[6][0], [["AID_カイ", "SID_冥界兵", "!3部"], ["AID_カイ", "SID_冥界兵", "!3部"],   # step 4: the flag
+                                     ["PID_冥将_カイ", "!3部", "AID_カイ"]])     # only while the record still wears Cai
+        self.assertEqual(got[9][0], [["AID_サラン", "SID_冥界兵", "!3部"], ["PID_冥将_サラン", "!3部"]])
+        added = got[len(entries):]
+        self.assertEqual(added[-2:], [([["PID_冥将_カイ"]], "ノクチュラ冥闘士", kw), ([["PID_冥将_カイ", "3部"]], "ノクチュラ３部冥闘士", kw)])
+        self.assertEqual(ra.generals_line(changes),
+                         "randomizer: AssetTable.bin: Underworld generals: 1 speaker alternatives need their own look, 2 look entries added")
 
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")

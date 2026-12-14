@@ -189,6 +189,23 @@ class TestApply(unittest.TestCase):
         self.assertEqual(self.rec(out, "PID_SC12_08_リンド"), self.rec(data, "PID_SC12_08_リンド"))
         self.assertNotIn("PID_SC12_08_リンド", dict(changed))
 
+    def test_underworld_generals(self):
+        # PID_冥将_カイ: no 識別子, nothing borrowed, Cai's model: a speaker record that follows Cai's replacement (name, model, sex);
+        # the dragon one (PID_竜化_...) and a general of a character not replaced stay as they are
+        rows = ROWS + [("PID_冥将_カイ", "MPID_Kai", None, 1, None, None, "AID_カイ"),
+                       ("PID_冥将_リンド", "MPID_Lindo", None, 1, None, None, "AID_リンド"),
+                       ("PID_竜化_ダグザ冥将", "MPID_Dagda", None, 1, None, None, "AID_ダグザ")]
+        data = person(rows)
+        p = ru.Person(data)
+        mapping = [(p.by_ident["Kai"], p.by_ident["Tro"]), (p.by_ident["Dag"], p.by_ident["Kai"])]
+        out, changed, _ = ru.apply(data, mapping)
+        rec = self.rec(out, "PID_冥将_カイ")
+        self.assertEqual((rec["名前"], rec["アセットフラグ"], rec["性別"], rec.get("識別子")), ("MPID_Troja", "AID_トロイア", 2, None))
+        self.assertEqual(dict(changed)["PID_冥将_カイ"], ["name", "model"])
+        self.assertEqual(self.rec(out, "PID_冥将_リンド"), self.rec(data, "PID_冥将_リンド"))
+        self.assertEqual(self.rec(out, "PID_竜化_ダグザ冥将"), self.rec(data, "PID_竜化_ダグザ冥将"))
+        self.assertEqual(ru.generals(data, mapping), {"PID_冥将_カイ": "AID_カイ"})
+
     def test_self_and_empty(self):
         out, changed, _ = ru.apply(self.data, [self.pair("Kai", "Kai")])
         self.assertEqual((out, changed), (self.data, []))

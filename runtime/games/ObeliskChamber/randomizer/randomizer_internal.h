@@ -69,6 +69,7 @@ constexpr const char* kKasumiMpid = "MPID_Kasumi";   // the hooded easter egg's 
 constexpr const char* kEshmelMpid = "MPID_Eshmel";   // a random draw's: each language's vanilla MPID_Ishmal text (ObeliskChamber_msg.cpp)
 constexpr const char* kKasumiAid = "AID_\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x9f";                              // AID_カスミ
 constexpr const char* kKasumiSlot = "Kon";
+constexpr const char* kGeneralPrefix = "PID_\xe5\x86\xa5\xe5\xb0\x86_";   // PID_冥将_: the Underworld generals' speaker records
 // Kumos's asset key (コン・ムー): he has no Underworld form, and gets one (as kUnderworldForms) while he is in. His own look is never
 // handed out, but randomize_force may put it on someone (Lin=Kon).
 constexpr const char* kKasumiSlotForm = "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc";
@@ -178,6 +179,9 @@ extern std::unordered_map<std::string, std::string> g_swaps;
 extern std::unordered_map<std::string, std::string> g_speakers;
 // The speaker of the second Eshmel's lines (randomizer/units.py kasumi_speaker): the base PID of the slot that wears her; empty: none
 extern std::string g_kasumi_speaker;
+// The Underworld generals' speaker records that follow a replacement (randomizer/units.py generals): PID_冥将_カイ -> AID_カイ, the
+// original character's asset key, for edit_assets step 8
+extern std::unordered_map<std::string, std::string> g_generals;
 extern bool g_mapped;
 // Person.bin as edit_person left it (every part's edit), for the story gifts' receivers (randomizer_gifts.cpp); empty when not read
 extern std::vector<uint8_t> g_person_final;

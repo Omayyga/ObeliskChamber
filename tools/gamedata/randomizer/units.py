@@ -77,6 +77,11 @@ KASUMI_SALT = 0x4B4153554D49            # "KASUMI": the look's generator is the 
 # The most shuffles make_mapping() tries for a draw where nobody keeps their own look.
 SHUFFLE_TRIES = 1000
 F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID = "名前", "識別子", "性別", "アセット流用", "アセットフラグ"
+# The Underworld generals' speaker records (PID_冥将_カイ, ...): placed on no map, but named as the speaker of the Underworld generals'
+# map talk and death quotes (Msg 3_ISM_Battle, Die, 1_KAI_Battle: "冥将_カイ"). They have no identifier; their model (AID_カイ) says whose
+# they are, so they follow that character's replacement (name, model, sex) as its own records do. The dragon ones (PID_竜化_ダグザ冥将,
+# PID_ダグザ竜_冥将) are not these. Their portraits: assets.py apply_assets step 8.
+GENERAL_PREFIX = "PID_冥将_"
 
 
 class Character:
@@ -345,12 +350,45 @@ def apply(data, mapping):
             what.append("name")
         out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
         changed.append((b.key(rec), what))
+    # The Underworld generals' speaker records (GENERAL_PREFIX) follow the replacement of the character whose model they wear.
+    for rec, o, r in general_records(p, swap):
+        what = []
+        kasumi = r.look is not None
+        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
+            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
+            what.append("name")
+        put_ptr(rec + f[F_AID], r.aid if kasumi else r.aid_ptr)
+        what.append("model")
+        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
+        changed.append((b.key(rec), what))
     if new_strings:
         e = gamedata_edit.Editor(bytes(out))
         for off, text in new_strings:
             e.set_ptr(off, text)
         return e.build(), changed, skipped
     return bytes(out), changed, skipped
+
+
+def general_records(p, swap):
+    """(record, original, replacement) for each Underworld general's speaker record (GENERAL_PREFIX: no identifier, nothing borrowed)
+    whose model is a replaced character's, in file order. `swap`: {identifier: (original, replacement)} of the replaced ones."""
+    b, f = p.b, p.f
+    by_aid = {o.aid: (o, r) for o, r in swap.values() if o.aid}
+    for rec in p.t.records():
+        key = b.key(rec) or ""
+        if not key.startswith(GENERAL_PREFIX) or b.string(rec + f[F_IDENT]) or b.ptr(rec + f[F_REUSE]) is not None:
+            continue
+        pair = by_aid.get(b.string(rec + f[F_AID]))
+        if pair is not None:
+            yield rec, pair[0], pair[1]
+
+
+def generals(data, mapping):
+    """{speaker record key: the original character's asset key} for apply_assets() step 8: PID_冥将_カイ -> AID_カイ when Cai's slot is
+    replaced."""
+    p = Person(data)
+    swap = {o.ident: (o, r) for o, r in mapping if o.ident != r.ident}
+    return {p.b.key(rec): o.aid for rec, o, _ in general_records(p, swap)}
 
 
 def asset_swaps(mapping):

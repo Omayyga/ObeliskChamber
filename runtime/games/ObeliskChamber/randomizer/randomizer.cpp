@@ -61,6 +61,7 @@ bool g_kasumi_coloured = false;
 std::unordered_map<std::string, std::string> g_swaps;
 std::unordered_map<std::string, std::string> g_speakers;
 std::string g_kasumi_speaker;
+std::unordered_map<std::string, std::string> g_generals;
 bool g_mapped = false;
 std::vector<uint8_t> g_person_final;
 
@@ -295,6 +296,7 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
     g_swaps.clear();
     g_speakers.clear();
     g_kasumi_speaker.clear();
+    g_generals.clear();
     for (const auto& [o, rep] : mapping) {
         if (o->ident != rep->ident && !o->aid.empty() && !rep->aid.empty()) g_swaps[o->aid] = rep->aid;
         if (o->ident != rep->ident && o->key.rfind("PID_", 0) == 0 && rep->key.rfind("PID_", 0) == 0)
@@ -357,6 +359,29 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
             else put(rec + t.f_name, r->name_ptr);
         }
         out[kHeader + rec + t.f_gender] = r->gender;
+        ++changed;
+    }
+    // The Underworld generals' speaker records (randomizer/units.py GENERAL_PREFIX, general_records): PID_冥将_カイ, no identifier and
+    // nothing borrowed, placed on no map but the speaker of the Underworld generals' map talk and death quotes; their model says whose
+    // they are, and they follow that character's replacement (name, model, sex). Not the dragon ones (PID_竜化_ダグザ冥将).
+    for (uint32_t i = 0; i < t.count; ++i) {
+        const uint64_t rec = t.first + uint64_t(t.rec_size) * i;
+        const char* key = b.string(rec + 8);
+        const char* ident = b.string(rec + t.f_ident);
+        const char* aid = b.string(rec + t.f_aid);
+        if (!key || std::string(key).rfind(kGeneralPrefix, 0) != 0 || (ident && *ident) || b.is_ptr(rec + t.f_reuse) || !aid) continue;
+        const Character *own = nullptr, *r = nullptr;
+        for (const auto& [o, rep] : mapping)
+            if (o->ident != rep->ident && !o->aid.empty() && o->aid == aid) own = o, r = rep;
+        if (!r) continue;
+        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
+            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
+            else put(rec + t.f_name, r->name_ptr);
+        }
+        if (r->kasumi) new_strings.push_back({rec + t.f_aid, r->aid});
+        else put(rec + t.f_aid, r->aid_ptr);
+        out[kHeader + rec + t.f_gender] = r->gender;
+        g_generals[key] = own->aid;
         ++changed;
     }
     if (!new_strings.empty()) out = with_strings(out, new_strings);

@@ -124,7 +124,10 @@ constexpr const char* kFlagSuffix = "\xe5\x86\xa5\xe5\xb0\x86";     // 冥将 (a
 // 0). 47 characters have a look entry "AID_x & 3部" with a Part 3 portrait; in an Underworld slot in Part 3 the Underworld look entry,
 // later, showed the Part 1 one. Each whose Part 3 face is not already its Underworld one gets a tinted copy and a look entry "AID_x &
 // SID_冥界兵 & 3部" -> it after the Underworld one (step 7). The vanilla Underworld look entry of such a character (Cai, Dietrich and
-// twelve more: it sets the whole Part 1 look) gets "!3部" in every alternative, and its body animation sets go to the new entry.
+// twelve more: it sets the whole Part 1 look) gets "!3部" in every alternative, and its body animation sets go to the new entry. The copy
+// speaks with the Underworld voice set (xxx9) where the character has one. The Underworld generals' speaker records (PID_冥将_x, which
+// edit_person made wear x's replacement r): every alternative exactly "PID_冥将_x" also needs AID_x, and new look entries "PID_冥将_x" ->
+// r's Underworld look and "PID_冥将_x & 3部" -> r's Part 3 one (step 8).
 constexpr const char* kPart3 = "3\xe9\x83\xa8";                     // 3部
 // On foot only (randomizer/assets.py FOOT_SETS, which says why): these pool characters' own animation sets hold standing motions with no
 // condition on the class, so on a horse their idle beat the rider's. Each alternative of an entry adding one of them that names the
@@ -164,7 +167,11 @@ constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";      
 //      portrait's face differs from FID_L3's: a new portrait entry FID_L3冥闘士 (a copy of FID_L3, 特殊 1) and a new look entry "AID_x &
 //      SID_冥界兵 & 3部" -> L3冥闘士 with the keyword; each vanilla look entry with an alternative "AID_x & SID_冥界兵" gets "!3部" in
 //      every alternative (its condition list rebuilt at the end of the data) and the new entry takes its body animation sets (AB_).
-//      Each vanilla look entry "AID_x & SID_冥界兵" with a look but no keyword (Sarang's) gets the keyword (the template's list).
+//      The copy's voice is U's portrait's when that ends in 9. Each vanilla look entry "AID_x & SID_冥界兵" with a look but no keyword
+//      (Sarang's) gets the keyword (the template's list).
+//   8. after 7, with g_generals ({PID_冥将_x: AID_x}): each alternative exactly "PID_冥将_x" also needs AID_x, and new look entries
+//      "PID_冥将_x" -> r's Underworld look (U本人 for a U of step 3) and, when step 7 gave r one, "PID_冥将_x & 3部" -> r's Part 3
+//      Underworld look, with the keyword (r = the replacement's asset key).
 //   6. after 4, on foot only (kFootSets): each look entry adding one of a pool character's own on-foot animation sets gets "SID_歩兵 &
 //      !重装移動" in each alternative naming the character with no class term; in place for an entry with only a condition and
 //      animations, else in a new animation-only entry, followed by the later entries with body animations that may hold for that look.
@@ -438,7 +445,7 @@ void edit_assets(const NxModFile* file, void*) {
         uint64_t rec;
         std::vector<Strings> alts;
     };
-    std::vector<GuardAlts> part3_guard;       // condition lists rebuilt with !3部 in every alternative
+    std::vector<size_t> rebuild;              // look entries whose condition list (conds_now) is rebuilt at the end of the data (7 and 8)
     std::map<size_t, Strings> part3_anims;   // index of a new look entry -> the body animation sets of the entries it guards
     size_t part3_guarded = 0;
     const std::string part3_term = kPart3;
@@ -467,12 +474,14 @@ void edit_assets(const NxModFile* file, void*) {
             ++changes;   // skipped
             continue;
         }
-        new_faces.push_back({src->second, "FID_" + l3 + suffix, 1, std::string(), std::string()});
+        const std::string uw_voice = uw.voice.empty() ? str(uw.src + f_voice) : uw.voice;
+        new_faces.push_back({src->second, "FID_" + l3 + suffix, 1, !uw_voice.empty() && uw_voice.back() == '9' ? uw_voice : std::string(),
+                             std::string()});
         new_looks.push_back({{aid, underworld, part3_term}, l3 + suffix, true});
         for (size_t i = 0; i < entries.size(); ++i) {
             if (!has_alt(i, {aid, underworld})) continue;
             for (Strings& alt : conds_now[i]) alt.push_back("!" + part3_term);
-            part3_guard.push_back({entries[i], conds_now[i]});
+            if (std::find(rebuild.begin(), rebuild.end(), i) == rebuild.end()) rebuild.push_back(i);
             if (have_anim)
                 for (const std::string& a : strings(entries[i] + f_anim))
                     if (a.rfind("AB_", 0) == 0) part3_anims[new_looks.size() - 1].push_back(a);
@@ -489,12 +498,46 @@ void edit_assets(const NxModFile* file, void*) {
         e.copy_ptr(rec + f_kw + 8, entries[static_cast<size_t>(tpl)] + f_kw + 8);
         ++changes, ++part3_models;
     }
+    // 8. the Underworld generals' speaker records
+    const std::unordered_map<std::string, std::string> generals = g_mapped ? g_generals : std::unordered_map<std::string, std::string>();
+    std::vector<std::string> general_done;
+    size_t general_needs = 0;
+    for (size_t i = 0; i < entries.size(); ++i) {
+        for (size_t k = 0; k < conds[i].size(); ++k) {
+            const Strings& alt = conds[i][k];
+            if (alt.size() != 1) continue;
+            const auto g = generals.find(alt[0]);
+            if (g == generals.end() || !swaps.count(g->second)) continue;
+            const std::string pid = alt[0], aid = g->second;
+            conds_now[i][k].push_back(aid);
+            if (std::find(rebuild.begin(), rebuild.end(), i) == rebuild.end()) rebuild.push_back(i);
+            ++changes, ++general_needs;
+            if (std::find(general_done.begin(), general_done.end(), pid) != general_done.end()) continue;
+            general_done.push_back(pid);
+            const std::string rep = swaps.at(aid), u = underworld_look(rep);
+            if (u.empty()) {
+                ++changes;   // skipped
+                continue;
+            }
+            const auto rn = renamed.find(u);
+            std::string p3;   // r's Part 3 Underworld look from step 7, if any
+            for (const NewLook& l : new_looks)
+                if (p3.empty() && l.terms == Strings{rep, underworld, part3_term}) p3 = l.look;
+            new_looks.push_back({{pid}, rn == renamed.end() ? u : rn->second, true});
+            if (!p3.empty()) new_looks.push_back({{pid, part3_term}, p3, true});
+        }
+    }
     if (!new_looks.empty() && tpl < 0) {
         ++changes;   // no template look entry: no Underworld forms added
         new_looks.clear();
-        part3_guard.clear();
+        rebuild.clear();
         part3_anims.clear();
     }
+    const std::string general_prefix = kGeneralPrefix;
+    size_t general_added = 0;
+    for (const NewLook& l : new_looks) general_added += l.terms[0].rfind(general_prefix, 0) == 0;
+    NXLOG_I(kTag, "randomizer: AssetTable.bin: Underworld generals: %zu speaker alternatives need their own look, %zu look entries added",
+            general_needs, general_added);
     size_t part3_added = 0;
     for (const NewLook& l : new_looks) part3_added += l.terms.size() == 3 && l.terms[2] == part3_term;
     NXLOG_I(kTag,
@@ -640,7 +683,7 @@ void edit_assets(const NxModFile* file, void*) {
         for (const Strings& a : alts) n += 8 * a.size();
         return n;
     };
-    for (const GuardAlts& g : part3_guard) aux_size += list_size(g.alts);
+    for (size_t i : rebuild) aux_size += list_size(conds_now[i]);
     for (const GuardAlts& g : guard_alts) aux_size += list_size(g.alts);
     for (const AnimLook& l : anim_looks) aux_size += list_size(l.alts) + 8 * l.sets.size();
     std::vector<uint8_t> face_raw, look_raw, aux_raw(aux_size, 0);
@@ -728,7 +771,8 @@ void edit_assets(const NxModFile* file, void*) {
             lists += 8 * sets->second.size();
         }
         ++changes;
-        if (!(l.terms.size() == 2 && l.terms[1] == underworld) && !(l.terms.size() == 3 && l.terms[2] == part3_term)) {
+        if (!(l.terms.size() == 2 && l.terms[1] == underworld) && !(l.terms.size() == 3 && l.terms[2] == part3_term) &&
+            l.terms[0].rfind(general_prefix, 0) != 0) {
             std::string cond;
             for (const std::string& t : l.terms) cond += (cond.empty() ? "" : " & ") + t;
             NXLOG_I(kTag, "randomizer: AssetTable.bin: %s -> %s", cond.c_str(), l.look.c_str());
@@ -768,10 +812,10 @@ void edit_assets(const NxModFile* file, void*) {
         }
         return strs;
     };
-    for (const GuardAlts& g : part3_guard) {
-        e.set_u32(now(g.rec) + f_cond, uint32_t(g.alts.size()) | 16u << 16);
-        e.set_ptr(now(g.rec) + f_cond + 8, lists);
-        lists = cond_list(lists, g.alts);
+    for (size_t i : rebuild) {
+        e.set_u32(now(entries[i]) + f_cond, uint32_t(conds_now[i].size()) | 16u << 16);
+        e.set_ptr(now(entries[i]) + f_cond + 8, lists);
+        lists = cond_list(lists, conds_now[i]);
     }
     for (const GuardAlts& g : guard_alts) {
         e.set_u32(now(g.rec) + f_cond, uint32_t(g.alts.size()) | 16u << 16);
