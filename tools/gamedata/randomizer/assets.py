@@ -40,7 +40,10 @@ FLAG_SUFFIX = "冥将"
 # was the Part 1 one (the vanilla lords' Underworld entries set their whole Part 1 look). Each gets a tinted copy of its Part 3 portrait
 # and a look entry "AID_x & SID_冥界兵 & 3部" -> it after the Underworld one: Underworld Army units (enemies) in Part 3 only. Characters
 # whose Underworld portrait already is their Part 3 face (Fabio, Hong Hua: the same face; Gilkirus: his Underworld look is his
-# confused Part 2/3 one) are left as they are.
+# confused Part 2/3 one) are left as they are. The characters Underworld in vanilla (Cai, Dietrich, Theodora, Leda and ten more) have an
+# Underworld look entry that sets their whole Part 1 look (personal outfit, head, hair, sizes...): it gets "!3部" in every alternative,
+# so in Part 3 they wear their Part 3 model and class outfit as every other Part 3 Underworld unit does; the body animation sets it
+# adds (Leda's and Talimun's Underworld Blaze Arts motions) go to the new Part 3 entry instead.
 PART3 = "3部"
 # On foot only. A unit's animations are layered: every look entry whose condition holds adds its アニメ sets, later entries over earlier
 # ones, motion by motion (GameData/AnimSet.bin says which motions a set defines: AB_104FA_W0 "マリア女素手" its own IdleStart/Loop and
@@ -93,7 +96,9 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
 
     7. After 4, Part 3 (PART3, which says why): for each AID_x with a look entry "AID_x & 3部" naming a look L3 (the last such) and an
        Underworld look U (after 1 and 2) whose portrait's face differs from FID_L3's: a new portrait entry FID_L3冥闘士, a copy of
-       FID_L3 with 特殊 1, and a new look entry "AID_x & SID_冥界兵 & 3部" -> L3冥闘士 with the keyword. And each vanilla look entry
+       FID_L3 with 特殊 1, and a new look entry "AID_x & SID_冥界兵 & 3部" -> L3冥闘士 with the keyword; each vanilla look entry with an
+       alternative "AID_x & SID_冥界兵" gets "!3部" in every alternative (its condition list rebuilt at the end of the data) and the new
+       entry takes the body animation sets (AB_) it adds. And each vanilla look entry
        "AID_x & SID_冥界兵" with a look but no keyword (Sarang's) gets the keyword SID_冥界兵 (the template's list), as every other has.
 
     6. After 4, on foot only (FOOT_SETS, which says why): each look entry adding one of a character's own on-foot animation sets gets
@@ -245,6 +250,9 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
                 continue
             new_looks.append(([swaps[alt[0]], alt[1]], renamed.get(v, v), True))
     # 7. Part 3
+    f_anim = next((f.off for f in assets.fields if f.name == "アニメ" and f.size == 16), None)
+    part3_guard = []    # (look entry, [alternatives]): its condition list, rebuilt with !3部 in every alternative
+    part3_anims = {}    # index of a new look entry -> the body animation sets of the entries it guards
     part3 = {}          # AID_x -> the look of its last "AID_x & 3部" entry, in the order of their first
     for r in entries:
         look = b.string(r + f_look)
@@ -265,6 +273,14 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
             continue
         new_faces.append((src, "FID_" + l3 + "冥闘士", 1, None, None))
         new_looks.append(([aid, UNDERWORLD, PART3], l3 + "冥闘士", True))
+        for i, r in enumerate(entries):
+            if [aid, UNDERWORLD] not in conds[r]:
+                continue
+            conds_now[r] = [alt + ["!" + PART3] for alt in conds_now[r]]
+            part3_guard.append((r, conds_now[r]))
+            if f_anim is not None:
+                part3_anims.setdefault(len(new_looks) - 1, []).extend(a for a in strings(r + f_anim) if a.startswith("AB_"))
+            changes.append("look entry %d: not in Part 3" % i)
     for r in entries if template is not None else ():
         if b.string(r + f_look) and not strings(r + f_kw) and any(
                 len(alt) == 2 and alt[0].startswith("AID_") and alt[1] == UNDERWORLD for alt in conds[r]):
@@ -273,9 +289,8 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
             changes.append("%s: undead model" % b.string(r + f_look))
     if new_looks and template is None:
         changes.append("no template look entry: no Underworld forms added")
-        new_looks = []
+        new_looks, part3_guard, part3_anims = [], [], {}
     # 6. on foot only (FOOT_SETS)
-    f_anim = next((f.off for f in assets.fields if f.name == "アニメ" and f.size == 16), None)
     only_cond_anim = {f_cond + 8, None if f_anim is None else f_anim + 8}
 
     def pointers(rec):
@@ -352,9 +367,9 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
     # the second Eshmel's alternatives make: all the alternatives' headers (the entry's own copied, then the new), then the new strings;
     # then step 6's: each rebuilt condition list (the headers, then the strings), then each new animation entry's condition list and its
     # animation list
-    aux_size = sum(16 + 8 * len(terms) for terms, _, _ in new_looks)
+    aux_size = sum(16 + 8 * len(terms) for terms, _, _ in new_looks) + 8 * sum(len(v) for v in part3_anims.values())
     aux_size += sum(16 * ((b.u32(r + f_cond) & 0xFFFF) + len(alts)) + 8 * sum(len(a) for a in alts) for _, r, alts in kasumi_alts)
-    aux_size += sum(16 * len(alts) + 8 * sum(len(a) for a in alts) for _, alts in guard_alts)
+    aux_size += sum(16 * len(alts) + 8 * sum(len(a) for a in alts) for _, alts in part3_guard + guard_alts)
     aux_size += sum(16 * len(alts) + 8 * sum(len(a) for a in alts) + 8 * len(sets) for alts, sets in anim_looks)
     aux_raw = bytes(aux_size)
     # in place, at the offsets of the file as it is: the record counts of the two tables
@@ -429,6 +444,13 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
             e.set_ptr(lists + 16 + 8 * k, t)
         changes.append("%s -> %s" % (" & ".join(terms), look))
         lists += 16 + 8 * len(terms)
+        sets = part3_anims.get(i, [])
+        if sets:
+            e.u32(rec + f_anim, len(sets) | 8 << 16)
+            e.set_ptr(rec + f_anim + 8, lists)
+            for m, a in enumerate(sets):
+                e.set_ptr(lists + 8 * m, a)
+            lists += 8 * len(sets)
     # the second Eshmel's alternatives: the entry's condition list moves to the end of the data, its own alternatives first (their
     # headers copied: their strings stay where they are), then the new ones
     for i, r, alts in kasumi_alts:
@@ -463,7 +485,7 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
             strs += 8 * len(alt)
         return strs
 
-    for r, alts in guard_alts:
+    for r, alts in part3_guard + guard_alts:
         e.u32(now(r) + f_cond, len(alts) | 16 << 16)
         e.set_ptr(now(r) + f_cond + 8, lists)
         lists = cond_list(lists, alts)
@@ -496,8 +518,9 @@ def part3_line(changes):
     added = sum(1 for c in changes if " & %s & %s -> " % (UNDERWORLD, PART3) in c)
     same = sum(1 for c in changes if c.endswith(": Part 3 face already Underworld"))
     models = sum(1 for c in changes if c.endswith(": undead model"))
-    return "randomizer: AssetTable.bin: Part 3: %d Underworld portraits added, %d already their Part 3 face, %d undead models" % (
-        added, same, models)
+    guarded = sum(1 for c in changes if c.endswith(": not in Part 3"))
+    return ("randomizer: AssetTable.bin: Part 3: %d Underworld portraits added, %d already their Part 3 face, %d undead models, "
+            "%d Part 1 Underworld looks not in Part 3" % (added, same, models, guarded))
 
 
 def assets_line(changes, edited):

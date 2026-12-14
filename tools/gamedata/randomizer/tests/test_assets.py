@@ -195,9 +195,12 @@ class TestPart3(unittest.TestCase):
                                  ([["AID_ノクチュラ", "SID_冥界兵", "3部"]], "ノクチュラ３部冥闘士", kw),
                                  ([["AID_カイ", "SID_冥界兵", "3部"]], "カイ３部冥闘士", kw),
                                  ([["AID_サラン", "SID_冥界兵", "3部"]], "サラン３部冥闘士", kw)])
-        self.assertEqual(entries[9], (self.ENTRIES[9][1], "サラン冥闘士", kw))       # Sarang's Underworld look: the undead model too
-        self.assertEqual(entries[6], (self.ENTRIES[6][1], "カイ冥闘士", kw))         # the others as they were
+        # the Underworld looks of the characters given a Part 3 one: not in Part 3 (Sarang's: the undead model too); Fabio's as it was
+        self.assertEqual(entries[9], ([["AID_サラン", "SID_冥界兵", "!3部"]], "サラン冥闘士", kw))
+        self.assertEqual(entries[6], ([["AID_カイ", "SID_冥界兵", "!3部"], ["AID_カイ", "AID_カイ冥将", "!3部"]], "カイ冥闘士", kw))
         self.assertEqual(entries[12], (self.ENTRIES[12][1], "ファビオ冥闘士", kw))
+        self.assertEqual(sorted(c for c in changes if c.endswith("not in Part 3")),
+                         ["look entry 6: not in Part 3", "look entry 9: not in Part 3"])
         self.assertIn("AID_ファビオ: Part 3 face already Underworld", changes)
         self.assertIn("サラン冥闘士: undead model", changes)
 
@@ -215,6 +218,7 @@ class TestPart3InGame(unittest.TestCase):
         t, f = b.table("アセットテーブル"), b.table("容姿情報")
         f_cond, f_look, f_kw = (t.field(n).off for n in ("条件", "容姿", "キーワード"))
         f_face, f_special = f.field("フェイス").off, f.field("特殊").off
+        f_anim = t.field("アニメ").off
 
         def strs(at):
             n, arr = b.u32(at) & 0xFFFF, b.ptr(at + 8)
@@ -224,6 +228,7 @@ class TestPart3InGame(unittest.TestCase):
             word, arr = b.u32(r + f_cond), b.ptr(r + f_cond + 8)
             alts = [] if arr is None else [strs(arr + (word >> 16) * i) for i in range(word & 0xFFFF)]
             entries.append((alts, b.string(r + f_look), strs(r + f_kw)))
+        anims = {b.string(r + f_look): strs(r + f_anim) for r in t.records()}
         faces = {b.key(r): (None, b.string(r + f_face), b.d[gb.HEADER + r + f_special]) for r in f.records()}
         new = [k for k in faces if k.endswith("３部冥闘士")]
         self.assertEqual(len(new), 44)
@@ -235,11 +240,19 @@ class TestPart3InGame(unittest.TestCase):
                           "AID_ファビオ: Part 3 face already Underworld"])
         for i, (alts, look, kws) in enumerate(entries):
             if len(alts) == 1 and len(alts[0]) == 3 and alts[0][1:] == ["SID_冥界兵", "3部"]:
-                last = max(j for j, (a, _, _) in enumerate(entries) if [alts[0][0], "SID_冥界兵"] in a)
+                last = max(j for j, (a, _, _) in enumerate(entries) if j != i and any(x[:2] == [alts[0][0], "SID_冥界兵"] for x in a))
                 self.assertGreater(i, last, look)
                 self.assertEqual(kws, ["SID_冥界兵"])
             if look and any(len(a) == 2 and a[0].startswith("AID_") and a[1] == "SID_冥界兵" for a in alts):
                 self.assertEqual(kws, ["SID_冥界兵"], look)
+        # the vanilla-undead characters' Underworld looks are not for Part 3: 14 of them (not Fabio's, not Gilkirus's)
+        guarded = sorted(look for alts, look, _ in entries if alts and look and all(a[-1] == "!3部" for a in alts) and look.endswith("冥闘士"))
+        self.assertEqual(len(guarded), 14)
+        self.assertNotIn("ファビオ冥闘士", guarded)
+        self.assertNotIn("ギルキルス冥闘士", guarded)
+        self.assertEqual(anims["レダ３部冥闘士"], ["AB_023bFA_W0"])           # their Underworld Blaze Arts motions follow
+        self.assertEqual(anims["タリムーン３部冥闘士"], ["AB_020bMA_W0"])
+        self.assertEqual(anims["カイ３部冥闘士"], [])
 
 
 class TestFootSets(unittest.TestCase):
