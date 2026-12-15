@@ -596,6 +596,8 @@ void randomizer_install() {
         ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_rig, &edit_kasumi_rig, nullptr) && ok;
         ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_late, &edit_kasumi_rig, nullptr, true) && ok;
         if (!ok) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's portrait rig");
+        // the hooded draw's glowing head in a class: a copy of her plain head (randomizer_assets.cpp kasumi_eye_*)
+        if (g_kasumi.hood) add_kasumi_eyes();
         // her own voice code's clips: Eshmel's of her sex (Sound/V_EN.bin, V_JP.bin)
         if (!services::modapi::add_runtime_edit("randomizer", &match_voices, &edit_voices, nullptr))
             NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice clips");

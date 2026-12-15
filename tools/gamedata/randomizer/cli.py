@@ -14,7 +14,8 @@ from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, generals, kas
                     make_mapping, mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
 from .diadems import (apply_diadems, apply_growth_diadems, apply_item_diadems, apply_skill_diadems, apply_skill_treasure, diadem_idents,
                       diadem_lines, diadem_name, draw_diadems, draw_treasure)
-from .assets import apply_assets, apply_outfits, assets_line, foot_line, generals_line, outfit_line, part3_line
+from .assets import (apply_assets, apply_outfits, assets_line, foot_line, generals_line, kasumi_eye_line, kasumi_eye_material,
+                     kasumi_eye_model, kasumi_eye_paths, outfit_line, part3_line)
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
@@ -418,6 +419,8 @@ def main(argv=None):
                                     "uncompressed")
     ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips and the "
                                        "voice events (Sound/Data/Voice/data_sound_V_System_*.elf, uncompressed) with hers here")
+    ap.add_argument("--o-models", help="with the hooded second Eshmel: write her glowing head's files (Character/HD/KsmF01) here, as "
+                                       "HD_KsmF01.bfres and HD_KsmF01.matb, uncompressed")
     ap.add_argument("--o-rigs", help="write the portrait rigs with their eye slots renamed (EYE_RIGS) here, as <n>.skel, uncompressed")
     ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
                                        "900.skel, 900.spdb and the same for 901, uncompressed")
@@ -538,6 +541,19 @@ def main(argv=None):
         if a.o_assets:
             with open(a.o_assets, "wb") as fh:
                 fh.write(edited_assets)
+    if look is not None and look.hood:     # her glowing head in a class (assets.py OUTFIT_EYES): copies the runtime makes
+        import inspect_romfs
+        for dst, src in kasumi_eye_paths().items():
+            if not os.path.exists(os.path.join(a.romfs, src)):
+                continue
+            with open(os.path.join(a.romfs, src), "rb") as fh:
+                d = inspect_romfs.unzstd(fh.read())
+            out, n = (kasumi_eye_model if dst.endswith(".bfres.zst") else kasumi_eye_material)(d)
+            print(kasumi_eye_line(dst, n, out))
+            if a.o_models:
+                os.makedirs(a.o_models, exist_ok=True)
+                with open(os.path.join(a.o_models, os.path.basename(dst)[:-len(".zst")]), "wb") as fh:
+                    fh.write(out)
     renames = speaker_renames(mapping)
     speaker = kasumi_speaker(mapping) if look else None     # the second Eshmel's lines (her voice code's) name the slot that wears her
     msg_dir = os.path.join(a.romfs, "Msg")

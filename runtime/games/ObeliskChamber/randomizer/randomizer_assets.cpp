@@ -3,6 +3,8 @@
 // mapping). randomizer/assets.py apply_assets() and apply_outfits() in Python.
 #include "randomizer_internal.h"
 
+#include <zstd.h>
+
 namespace nxrt::games::ObeliskChamber::randomizer {
 
 // AssetTable.bin (randomizer/assets.py LIVING_LOOKS, UNDERWORLD_FORMS). The engine gives Underworld Army units the keyword SID_冥界兵, and a
@@ -197,9 +199,23 @@ const char* const kOutfitFields[] = {"\xe4\xbd\x93\xe3\x83\xa2\xe3\x83\x87\xe3\x
 constexpr uint32_t kOutfitFieldSizes[] = {8, 8, 8, 16};
 constexpr const char* kFieldAccessories = "\xe3\x82\xa2\xe3\x82\xaf\xe3\x82\xbb\xe3\x82\xb5\xe3\x83\xaa";   // アクセサリ
 constexpr const char* kOutfitNull = "null";
-// The hooded second Eshmel keeps the hood's glowing eyes in a class (randomizer/assets.py OUTFIT_EYES): the hooded head of Eshmel's hood
-// entry for her hairstyle and its expressions, in a new entry after it: 頭モデル, 表情アニメ
+// The hooded second Eshmel keeps the hood's glowing eyes in a class, without the hooded head's darker face (randomizer/assets.py
+// OUTFIT_EYES, which says why): a new entry after Eshmel's hood entry for her hairstyle (head HD_<kKasumiEyeSource>f) gives her the head
+// HD_<kKasumiEyeCopy> and the entry's expressions (頭モデル, 表情アニメ). That head is a copy of her plain one (add_runtime_copy): the name
+// inside the model renamed, the same length, and the eye material's kKasumiEyeValues (the hooded head's: the glow and its tint).
 const char* const kOutfitEyes[] = {"\xe9\xa0\xad\xe3\x83\xa2\xe3\x83\x87\xe3\x83\xab", "\xe8\xa1\xa8\xe6\x83\x85\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1"};
+constexpr const char* kKasumiEyeSource = "IsmF01";
+constexpr const char* kKasumiEyeCopy = "KsmF01";
+constexpr const char* kKasumiEyeMaterial = "Mat_Eye";
+struct EyeValue {
+    const char* name;
+    std::vector<uint32_t> bits;
+};
+const EyeValue kKasumiEyeValues[] = {
+    {"BaseColorMultiplier0", {0x3efb65d9, 0x3e2f8d67, 0x3d73c385}},              // 0.491, 0.171, 0.060
+    {"EyeGradationBottomColor", {0x3f42a993, 0x3f3bc6a8, 0x3ee50481, 0x3f800000}},  // 0.760, 0.734, 0.447, 1
+    {"BlackEyeEmissionIntensity", {0x40c00000}},                                     // 6.0 (the plain head: 1.0)
+};
 
 // ---- class outfits: AssetTable.bin, after the steps below ---------------------------------------------------------------------------
 namespace {
@@ -342,7 +358,8 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
         }
         if (now_alts == conds[i]) continue;
         gated.push_back({entries[i], now_alts}), ++*hood_n;
-        if (!have_eyes || !b.is_ptr(entries[i] + f_eye[0])) continue;
+        const char* hood_head = have_eyes ? b.string(entries[i] + f_eye[0]) : nullptr;
+        if (!hood_head || std::string(hood_head) != std::string("HD_") + kKasumiEyeSource + "f") continue;
         std::vector<Strings> e_alts;
         for (const Strings& alt : conds[i]) {
             if (std::find(alt.begin(), alt.end(), kKasumiAid) == alt.end() || std::any_of(alt.begin(), alt.end(), is_gate)) continue;
@@ -413,10 +430,9 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
             e.set_u32(rec + f_cond, uint32_t(e_alts.size()) | 16u << 16);
             e.set_ptr(rec + f_cond + 8, lists);
             lists = cond_list(lists, e_alts);
-            for (uint32_t off : f_eye) {
-                std::memcpy(e.data().data() + rec + off, d.data() + kHeader + pos + off, 8);
-                if (b.is_ptr(pos + off)) e.copy_ptr(rec + off, mine + off);
-            }
+            e.set_ptr(rec + f_eye[0], std::string("HD_") + kKasumiEyeCopy);   // her plain head's copy, glowing
+            std::memcpy(e.data().data() + rec + f_eye[1], d.data() + kHeader + pos + f_eye[1], 8);   // the hood entry's expressions
+            if (b.is_ptr(pos + f_eye[1])) e.copy_ptr(rec + f_eye[1], mine + f_eye[1]);
             lists = string_list(rec + f_acc, lists, {});
             lists = string_list(rec + f_anim, lists, {});
             continue;
@@ -1153,4 +1169,97 @@ void edit_assets(const NxModFile* file, void*) {
 }
 
 bool match_assets(const std::string& key) { return key == "/gamedata/assettable.bin"; }
+
+// ---- her glowing head: Character/HD/<kKasumiEyeCopy> (randomizer/assets.py kasumi_eye_*) ------------------------------------------
+namespace {
+std::string kasumi_eye_path(const char* head, const char* kind) {
+    return std::string("Character/HD/") + head + "/HD_" + head + "." + kind + ".zst";
+}
+
+// randomizer/assets.py kasumi_eye_model(): the model's name in the file's own string pool (u16 length, the name, NUL; before the
+// embedded BNTX) renamed to the copy's, the same length
+size_t kasumi_eye_model(std::vector<uint8_t>& d) {
+    const std::string old_name = std::string("HD_") + kKasumiEyeSource, new_name = std::string("HD_") + kKasumiEyeCopy;
+    std::string pattern(2, '\0');
+    pattern[0] = static_cast<char>(old_name.size() & 0xFF), pattern[1] = static_cast<char>(old_name.size() >> 8);
+    pattern += old_name;
+    pattern.push_back('\0');
+    const std::string_view all(reinterpret_cast<const char*>(d.data()), d.size());
+    const size_t pool_end = all.find("BNTX");
+    size_t n = 0;
+    for (size_t at = all.find(pattern); at != std::string_view::npos && (pool_end == std::string_view::npos || at < pool_end);
+         at = all.find(pattern, at + 1)) {
+        std::memcpy(d.data() + at + 2, new_name.data(), new_name.size());
+        ++n;
+    }
+    return n;
+}
+
+// randomizer/assets.py kasumi_eye_material(): kKasumiEyeValues in kKasumiEyeMaterial (each parameter: its name, then at +32 u32 count
+// and the values), found in that material's block before the next "Mat_", written when its count is the values'
+size_t kasumi_eye_material(std::vector<uint8_t>& d) {
+    const std::string_view all(reinterpret_cast<const char*>(d.data()), d.size());
+    const size_t start = all.find(std::string(kKasumiEyeMaterial) + '\0');
+    if (start == std::string_view::npos) return 0;
+    size_t end = all.find("Mat_", start + 1);
+    if (end == std::string_view::npos) end = d.size();
+    size_t n = 0;
+    for (const EyeValue& v : kKasumiEyeValues) {
+        const size_t at = all.substr(0, end).find(std::string(v.name) + '\0', start);
+        if (at == std::string_view::npos || at + 36 + 4 * v.bits.size() > d.size()) continue;
+        uint32_t count = 0;
+        std::memcpy(&count, d.data() + at + 32, 4);
+        if (count != v.bits.size()) continue;
+        std::memcpy(d.data() + at + 36, v.bits.data(), 4 * v.bits.size());
+        ++n;
+    }
+    return n;
+}
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    return s;
+}
+}  // namespace
+
+void add_kasumi_eyes() {
+    bool ok = true;
+    for (const char* kind : {"bfres", "matb"})
+        ok = services::modapi::add_runtime_copy("randomizer", "/" + kasumi_eye_path(kKasumiEyeSource, kind),
+                                                "/" + kasumi_eye_path(kKasumiEyeCopy, kind)) && ok;
+    ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_eyes, &edit_kasumi_eyes, nullptr) && ok;
+    if (!ok) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's glowing head");
+}
+
+bool match_kasumi_eyes(const std::string& key) {
+    return key == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "bfres")) || key == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "matb"));
+}
+
+void edit_kasumi_eyes(const NxModFile* file, void*) {
+    const bool model = lower(file->path ? file->path : "") == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "bfres"));
+    const std::string path = kasumi_eye_path(kKasumiEyeCopy, model ? "bfres" : "matb");
+    const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
+    if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
+        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        return;
+    }
+    std::vector<uint8_t> data(static_cast<size_t>(size));
+    const size_t got = ZSTD_decompress(data.data(), data.size(), file->data, static_cast<size_t>(file->size));
+    if (ZSTD_isError(got) || got != size) {
+        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        return;
+    }
+    const size_t n = model ? kasumi_eye_model(data) : kasumi_eye_material(data);
+    NXLOG_I(kTag, "randomizer: %s: a copy of HD_%s, %zu %s (fnv1a64 %016" PRIx64 ")", path.c_str(), kKasumiEyeSource, n,
+            model ? "names renamed" : "eye values", fnv1a64(data));
+    if (!n) return;
+    std::vector<uint8_t> comp(ZSTD_compressBound(data.size()));
+    const size_t csize = ZSTD_compress(comp.data(), comp.size(), data.data(), data.size(), 3);
+    if (ZSTD_isError(csize)) {
+        NXLOG_W(kTag, "randomizer: %s: does not compress again: left as it is", path.c_str());
+        return;
+    }
+    comp.resize(csize);
+    file->replace(file, comp.data(), comp.size());
+}
 }  // namespace nxrt::games::ObeliskChamber::randomizer

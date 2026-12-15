@@ -520,7 +520,7 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(self.wears(outfit_entries(before)[0], ctx), "CD_IsmF01 (-A)")
         for extra in ({"デフォルト衣装"}, {"デモ", "デフォルト衣装"}, {"拠点"}):
             self.assertEqual(self.wears(outfit_entries(after)[0], ctx | extra), "CD_IsmF01 (-A)")
-        # her head in a class: the hooded one (the glowing eyes), as with the hood; the hood's own head entry says which
+        # her head in a class: the copy of her plain one with the hood's glowing eyes (HD_KsmF01); with the hood, the hooded head
         bb = gb.GameDataBin(after)
         t = bb.table("アセットテーブル")
         f_head = t.field("頭モデル").off
@@ -532,8 +532,40 @@ class TestOutfitsInGame(unittest.TestCase):
                 if h and any(alt and all((x[1:] not in context) if x.startswith("!") else (x in context) for x in alt) for alt in alts):
                     got = h
             return got
-        self.assertEqual(head(ctx), head(ctx | {"デフォルト衣装"}))
-        self.assertTrue(head(ctx).endswith("f"), head(ctx))
+        self.assertEqual(head(ctx), "HD_" + ra.KASUMI_EYE_COPY)
+        self.assertEqual(head(ctx | {"デフォルト衣装"}), "HD_" + ra.KASUMI_EYE_SOURCE + "f")
+
+    def test_eye_files(self):
+        """Her glowing head's two files: the model differs from her plain head's only in its name (one byte: Ism -> Ksm), the material
+        only in the three eye values, which are the hooded head's."""
+        import inspect_romfs
+        import struct
+
+        def read(path):
+            with open(os.path.join(ROMFS, path), "rb") as fh:
+                return inspect_romfs.unzstd(fh.read())
+        paths = ra.kasumi_eye_paths()
+        self.assertEqual(sorted(paths), ["Character/HD/KsmF01/HD_KsmF01.bfres.zst", "Character/HD/KsmF01/HD_KsmF01.matb.zst"])
+        model = read(paths["Character/HD/KsmF01/HD_KsmF01.bfres.zst"])
+        out, n = ra.kasumi_eye_model(model)
+        self.assertEqual(n, 1)
+        self.assertEqual(len(out), len(model))
+        self.assertEqual([i for i in range(len(model)) if model[i] != out[i]], [model.index(b"\x09\x00HD_IsmF01\x00") + 5])
+        material = read(paths["Character/HD/KsmF01/HD_KsmF01.matb.zst"])
+        out, n = ra.kasumi_eye_material(material)
+        self.assertEqual(n, 3)
+        hooded = read("Character/HD/IsmF01f/HD_IsmF01f.matb.zst")
+
+        def values(d, name):
+            eye = d[d.index(b"Mat_Eye\0"):d.index(b"Mat_Face\0")]
+            at = eye.index(name.encode() + b"\0")
+            return struct.unpack_from("<%dI" % struct.unpack_from("<I", eye, at + 32)[0], eye, at + 36)
+        for name, bits in ra.KASUMI_EYE_VALUES:
+            self.assertEqual(values(out, name), bits)
+            self.assertEqual(values(hooded, name), bits)        # the hooded head's own
+        changed = {i for i in range(len(material)) if material[i] != out[i]}
+        self.assertTrue(changed and len(out) == len(material))
+        self.assertEqual(ra.kasumi_eye_material(b"no material")[1], 0)
 
     def test_what_they_wear(self):
         before, _ = outfit_entries(self.before)

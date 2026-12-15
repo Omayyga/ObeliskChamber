@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Living and Underworld forms, cutscene portraits and the foot idle: AssetTable.bin. The runtime:
 runtime/games/ObeliskChamber/randomizer/randomizer_assets.cpp."""
+import struct
+
 import gamedata_bin
 import gamedata_edit
 
@@ -95,10 +97,20 @@ OUTFIT_GATE = ("JID_無職", "デフォルト衣装", "デモ", "拠点")
 OUTFIT_FIELDS = ("体モデル", "足音", "鎧(服)材質", "足跡エフェクト")
 OUTFIT_DEFAULT = "デフォルト衣装"
 OUTFIT_NULL = "null"
-# In a class she keeps the hood's glowing eyes (owner, 2026-12-15: the hooded draw only): Eshmel's hood entry for her hairstyle sets a
-# hooded head (HD_Ism??f, the glow; its dark eye whites never show: the skin colour entries after it set them, Eshmel's too); a new
-# entry right after it gives her that head and its expressions in a class (none of OUTFIT_GATE), without the hood or the hood hair.
+# In a class she keeps the hood's glowing eyes (owner, 2026-12-15: the hooded draw only), without the hooded head's darker face (painted
+# into its textures; owner: "Im only focussed on just the eyes"): a new entry right after Eshmel's hood entry for her hairstyle (the
+# hooded head HD_<KASUMI_EYE_SOURCE>f) gives her, in a class (none of OUTFIT_GATE), the head HD_<KASUMI_EYE_COPY> and the hood entry's
+# expressions. That head is a copy of her plain one, Character/HD/<KASUMI_EYE_SOURCE>/HD_<KASUMI_EYE_SOURCE>.bfres and .matb, made
+# by the runtime as the game loads (the owner's own Eshmel wears the plain one: it stays as it is): its name inside the model renamed
+# (same length) and the eye material's KASUMI_EYE_VALUES, the hooded head's (Character/HD/IsmF01f/HD_IsmF01f.matb): the emission that
+# makes the glow and its warm tint. Her hairstyle is the easter egg's (units.KASUMI_EGG: female, B), whose head is IsmF01.
 OUTFIT_EYES = ("頭モデル", "表情アニメ")
+KASUMI_EYE_SOURCE = "IsmF01"
+KASUMI_EYE_COPY = "KsmF01"
+KASUMI_EYE_MATERIAL = "Mat_Eye"
+KASUMI_EYE_VALUES = (("BaseColorMultiplier0", (0x3efb65d9, 0x3e2f8d67, 0x3d73c385)),                   # 0.491, 0.171, 0.060
+                     ("EyeGradationBottomColor", (0x3f42a993, 0x3f3bc6a8, 0x3ee50481, 0x3f800000)),     # 0.760, 0.734, 0.447, 1
+                     ("BlackEyeEmissionIntensity", (0x40c00000,)))                                       # 6.0 (the plain head: 1.0)
 
 
 def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, cutscene_faces=CUTSCENE_FACES, kasumi=None, generals=None):
@@ -612,8 +624,9 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         names AID_x and has none of OUTFIT_GATE (its condition list rebuilt at the end of the data).
     And each entry with an alternative naming ESHMEL_HOOD: each alternative naming KASUMI_AID with none of OUTFIT_GATE becomes that
     alternative times OUTFIT_GATE, in its place (its condition list rebuilt at the end of the data, after the others); when the entry
-    sets a head model (the hood entry of her hairstyle), a new look entry E right after it (a copy of the same template) has those
-    alternatives each with all of OUTFIT_GATE negated (in a class), its OUTFIT_EYES (the same pointers), and no animations.
+    sets the head HD_<KASUMI_EYE_SOURCE>f (the hood entry of her hairstyle), a new look entry E right after it (a copy of the same
+    template) has those alternatives each with all of OUTFIT_GATE negated (in a class), the head HD_<KASUMI_EYE_COPY>, the entry's
+    expressions (the same pointer), and no animations.
     The new lists go at the end of the data (for each R or E in file order: O's condition list, O's accessories and animations, R's
     accessories and animations; E's condition list; then the rebuilt conditions), the new entries after theirs from the last up, and
     every look entry's
@@ -684,7 +697,7 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         if new != conds[r]:
             gated.append((r, new))
             changes.append("look entry %d: the second Eshmel's hood, personal outfit only" % i)
-            if eye_fields is not None and b.ptr(r + eye_fields[0].off) is not None:
+            if eye_fields is not None and b.string(r + eye_fields[0].off) == "HD_" + KASUMI_EYE_SOURCE + "f":
                 eyes.append((r, [alt + ["!" + g for g in OUTFIT_GATE] for alt in conds[r]
                                  if KASUMI_AID in alt and not any(t in OUTFIT_GATE for t in alt)]))
                 changes.append("look entry %d: the second Eshmel's hooded head in a class" % i)
@@ -741,11 +754,11 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
             e.u32(rec + f_cond, len(e_alts) | 16 << 16)
             e.set_ptr(rec + f_cond + 8, lists)
             lists = cond_list(lists, e_alts)
-            for f in eye_fields:
-                e.data[rec + f.off:rec + f.off + f.size] = b.d[H + pos + f.off:H + pos + f.off + f.size]
-                for o in range(f.off, f.off + f.size, 8):
-                    if pos + o in b.ptrs:
-                        e.copy_ptr(rec + o, mine + o)
+            e.set_ptr(rec + eye_fields[0].off, "HD_" + KASUMI_EYE_COPY)     # her plain head's copy, glowing
+            f = eye_fields[1]                                                # the hood entry's expressions
+            e.data[rec + f.off:rec + f.off + f.size] = b.d[H + pos + f.off:H + pos + f.off + f.size]
+            if pos + f.off in b.ptrs:
+                e.copy_ptr(rec + f.off, mine + f.off)
             lists = string_list(rec + f_acc, lists, [])
             lists = string_list(rec + f_anim, lists, [])
             continue
@@ -789,3 +802,51 @@ def outfit_line(changes, edited):
     skipped = sum(1 for c in changes if c.endswith(": skipped"))
     return ("randomizer: AssetTable.bin: class outfits: %d looks, %d animation entries with the personal outfit only, %d second Eshmel "
             "hood entries, %d hooded heads in a class, %d skipped (fnv1a64 %016x)" % (looks, gated, hood, eyes, skipped, fnv1a64(edited)))
+
+
+def kasumi_eye_paths():
+    """{the copy's path in the RomFS: the source's} of her glowing head's two files (OUTFIT_EYES, which says why), zstd as the game's."""
+    return {"Character/HD/%s/HD_%s.%s.zst" % (KASUMI_EYE_COPY, KASUMI_EYE_COPY, kind):
+            "Character/HD/%s/HD_%s.%s.zst" % (KASUMI_EYE_SOURCE, KASUMI_EYE_SOURCE, kind) for kind in ("bfres", "matb")}
+
+
+def kasumi_eye_model(data):
+    """HD_<KASUMI_EYE_SOURCE>.bfres (decompressed) as HD_<KASUMI_EYE_COPY>: the model's name in the file's own string pool (u16 length,
+    the name, NUL; before the embedded texture container BNTX, which keeps its names) renamed, the same length. Returns (bytes, names
+    renamed)."""
+    old, new = ("HD_" + KASUMI_EYE_SOURCE).encode(), ("HD_" + KASUMI_EYE_COPY).encode()
+    pool_end = data.find(b"BNTX")
+    pattern = struct.pack("<H", len(old)) + old + b"\0"
+    out, n, at = bytearray(data), 0, data.find(pattern)
+    while at != -1 and (pool_end == -1 or at < pool_end):
+        out[at + 2:at + 2 + len(new)] = new
+        n += 1
+        at = data.find(pattern, at + 1)
+    return bytes(out), n
+
+
+def kasumi_eye_material(data):
+    """HD_<KASUMI_EYE_SOURCE>.matb (decompressed) with KASUMI_EYE_VALUES in KASUMI_EYE_MATERIAL: each parameter (its name, NUL-padded
+    to 32 bytes, then u32 count and the values) found in that material's block, before the next "Mat_", and written when its count
+    is the values'. Returns (bytes, parameters written)."""
+    out = bytearray(data)
+    start = data.find(KASUMI_EYE_MATERIAL.encode() + b"\0")
+    if start == -1:
+        return bytes(data), 0
+    end = data.find(b"Mat_", start + 1)
+    end = len(data) if end == -1 else end
+    n = 0
+    for name, values in KASUMI_EYE_VALUES:
+        at = data.find(name.encode() + b"\0", start, end)
+        if at == -1 or at + 36 + 4 * len(values) > len(data) or struct.unpack_from("<I", data, at + 32)[0] != len(values):
+            continue
+        struct.pack_into("<%dI" % len(values), out, at + 36, *values)
+        n += 1
+    return bytes(out), n
+
+
+def kasumi_eye_line(path, n, edited):
+    """The log line for one of her glowing head's files (path: the copy's)."""
+    what = "names renamed" if path.endswith(".bfres.zst") else "eye values"
+    return "randomizer: %s: a copy of HD_%s, %d %s (fnv1a64 %016x)" % (path, KASUMI_EYE_SOURCE, n, what, fnv1a64(edited))
+

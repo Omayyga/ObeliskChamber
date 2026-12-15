@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
     const auto& edits = nxrt::services::modapi::edits();
     // the image's files (path -> source on disk): the folders the randomizer edits, then the copies
     std::map<std::string, fs::path> files;
-    for (const char* dir : {"GameData", "UI/Face", "Msg", "Script"})
+    for (const char* dir : {"GameData", "UI/Face", "Msg", "Script", "Character/HD"})
         for (const auto& e : fs::recursive_directory_iterator(romfs / dir))
             if (e.is_regular_file()) files[fs::relative(e.path(), romfs).generic_string()] = e.path();
     for (const char* file : {"Sound/V_EN.bin", "Sound/V_JP.bin"})   // the voice lists (Sound/ has the clips too: only these two)

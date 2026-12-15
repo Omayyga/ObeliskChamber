@@ -619,6 +619,10 @@ void edit_gift_table(const NxModFile* file, void*);    // a late edit of Facilit
 // randomizer_assets.cpp
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);
+// the hooded second Eshmel's glowing head (a copy of her plain one, Character/HD/KsmF01): registers the copies and the edit
+void add_kasumi_eyes();
+bool match_kasumi_eyes(const std::string& key);
+void edit_kasumi_eyes(const NxModFile* file, void*);
 // randomizer_rigs.cpp
 bool ends_with(const std::string& name, const std::string& end);
 bool match_eye_rig(const std::string& key);
