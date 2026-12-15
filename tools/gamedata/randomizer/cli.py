@@ -258,7 +258,8 @@ def stats_main(a, person_data, look):
 
 
 def items_main(a):
-    """--chests / --shops / --boxdrops / --townitems: print the item pool, then each part's lines (as the runtime logs them)."""
+    """--chests / --shops / --boxdrops / --townitems / --subquests: print the item pool, then each part's lines (as the runtime logs
+    them)."""
     from . import items as ri
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         pool = ri.ItemPool(fh.read())
@@ -289,6 +290,14 @@ def items_main(a):
         print("\n".join(ri.town_lines(lists, out)))
         if a.o_hub:
             with open(a.o_hub, "wb") as fh:
+                fh.write(out)
+    if a.subquests:
+        from . import subquests as rq
+        with open(os.path.join(a.romfs, "GameData", "Subquest.bin"), "rb") as fh:
+            out, quests = rq.apply_subquests(fh.read(), a.seed, pool)
+        print("\n".join(rq.subquest_lines(quests, out)))
+        if a.o_subquest:
+            with open(a.o_subquest, "wb") as fh:
                 fh.write(out)
 
 
@@ -345,7 +354,7 @@ def gifts_main(a, person_data):
             return fh.read()
     item = read("Item.bin")
     g = rg.Gifts(ri.ItemPool(item), rc.Weapons(item), rc.Jobs(read("Job.bin")), person_data, item, a.classes)
-    if not (a.chests or a.shops or a.boxdrops or a.townitems):
+    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests):
         print(ri.pool_line(g.pool))     # the runtime reads the pool once, for every part that uses it
     for path, entries in rg.script_paths(a.mapchests, a.gifts):
         src = os.path.join(a.romfs, path + rg.SCRIPT_ZST)
@@ -423,6 +432,8 @@ def main(argv=None):
     ap.add_argument("--o-dungeon", help="with --boxdrops: write the edited Dungeon.bin here")
     ap.add_argument("--townitems", action="store_true", help="as [fefw] randomize_townitems = on")
     ap.add_argument("--o-hub", help="with --townitems: write the edited Hub.bin here")
+    ap.add_argument("--subquests", action="store_true", help="as [fefw] randomize_subquests = on")
+    ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
     ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
     ap.add_argument("--o-scripts", help="with --gifts, --mapchests or --arts: write each edited script here, as "
@@ -450,11 +461,11 @@ def main(argv=None):
             edited = arts_main(a, edited, None)
         if a.duels:
             edited = duels_main(a, edited, None, None)
-        if a.chests or a.shops or a.boxdrops or a.townitems:
+        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests:
             items_main(a)
         if a.gifts or a.mapchests:
             gifts_main(a, edited)
-        if a.chests or a.shops or a.boxdrops or a.townitems or a.gifts or a.mapchests:
+        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests:
             unbound_main(a)
         if a.o:
             with open(a.o, "wb") as fh:
@@ -491,11 +502,11 @@ def main(argv=None):
         edited = arts_main(a, edited, look)
     if a.duels:
         edited = duels_main(a, edited, look, mapping)
-    if a.chests or a.shops or a.boxdrops or a.townitems:
+    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests:
         items_main(a)
     if a.gifts or a.mapchests:
         gifts_main(a, edited)
-    if a.chests or a.shops or a.boxdrops or a.townitems or a.gifts or a.mapchests:
+    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests:
         unbound_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):

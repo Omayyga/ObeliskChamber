@@ -79,3 +79,8 @@
 16802579915346099121||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|shuffle|on
 5|Fot=Ksm,Ale=Fot|on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off
 2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on
+# subquest rewards (2026-12-14): alone, with the shops, with every item part, the owner's full setting
+42||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off|on
+9||off|off|off|off|off|off|off|off|off|random|off|on|off|off|off|off|off|off|on
+77||off|off|off|off|off|off|off|off|off|random|on|on|on|on|on|on|off|off|on
+2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on

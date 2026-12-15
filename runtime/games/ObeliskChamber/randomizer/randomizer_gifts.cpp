@@ -388,7 +388,7 @@ void edit_gift_script(const NxModFile* file, void*) {
             std::string now;
             if (g.mode == kChest || g.mode == kPickup) {
                 uint64_t s = gift_seed("mapchest|" + name + "|" + old);
-                now = pool_draw(s);
+                now = pool_chest(s);
             } else if (g.mode == kGift) {
                 now = draw_gift("gift|" + std::string(g.receiver) + "|" + old, old, g.receiver);
             } else {

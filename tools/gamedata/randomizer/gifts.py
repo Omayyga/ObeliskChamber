@@ -7,7 +7,7 @@ chests").
 The scripts (SCRIPTS, found by hand: a constant is edited only when listed there; some scripts name an item without its IID_, the
 engine adds it, and the replacement is written the same way):
   - CHEST: a battle-map chest (EventEntryTbox), PICKUP: an item lying on a battle map (TerrainTrickSetItem): any item, as a dungeon
-    chest draws (items.py ItemPool.draw: a weapon or another item, half and half; base forms). [fefw] randomize_mapchests. Two chests
+    chest draws (items.py ItemPool.chest_draw: weapons, equipment, consumables and class items; base forms). [fefw] randomize_mapchests. Two chests
     naming one constant get the same item (owner: OK).
   - GIFT: given to a known character (its identifier): a weapon becomes a weapon that character can wield, drawn as classes.py draws a
     starting weapon for its class, ranks and boons (pick_weapon()), from its base record in Person.bin as the other parts left it (with
@@ -127,9 +127,8 @@ def at_level(key, copies, level):
 
 
 def draw_anything(rng, pool):
-    """Anything at all: a weapon, another item or a material (a third each), then one of them; weapons base forms."""
-    group = (pool.weapons, pool.others, pool.materials)[rng.next() % 3]
-    return group[rng.next() % len(group)]
+    """Anything at all: items.py ItemPool.weighted (a category by its weight, a sub-group, an item); weapons base forms."""
+    return pool.weighted(rng)
 
 
 class Receiver:
@@ -200,7 +199,7 @@ class Gifts:
         return at_level(w, pool.copies[w], level)
 
     def chest(self, seed, key):
-        return self.pool.draw(gift_rng(seed, key))
+        return self.pool.chest_draw(gift_rng(seed, key))
 
     def supply(self, seed, key, old, row_kind):
         """Part 2's supply: `old` drawn again within its kind (see the module's rules), or None when it stays."""

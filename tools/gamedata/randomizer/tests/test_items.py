@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests of the item randomization (randomizer/items.py): the pool, the dungeon chests, the shops and the box drops."""
+"""Tests of the item randomization (randomizer/items.py): the pool, the weighted draw, the dungeon chests, the shops and the box
+drops."""
 import os
 import struct
 import sys
@@ -19,13 +20,15 @@ DUNGEON_FIELDS = [(n, t, 16, 0x20 + 0x30 * k + 0x10 * j) for k in range(4)
 DRAW_FIELDS = [("アイテム", "data", 16, 0x20), ("比重", "u16", 2, 0x30)]
 OBJECT_FIELDS = [("配置ラベル", "string", 8, 0x20), ("タイプ", "u8", 1, 0x28), ("タイプ引数", "string[]", 16, 0x30)]
 
-# (key, 種類, 用途, フラグ[, 値段, 価値, 威力, rank]): two weapons, two others, two materials; the rest stay out of the pool
+# (key, 種類, 用途, フラグ[, 値段, 価値, 威力, rank]): three weapons, three others, two materials, two valuables, a class item; the rest stay
+# out of the pools
 ITEMS = [("IID_木製の剣", 0, 1, 0, 300, 1, 2, 1), ("IID_青銅の剣", 0, 1, 0, 500, 1, 4, 1), ("IID_木製の剣＋１", 0, 1, 0, 400, 1, 3, 1), ("IID_木製の剣＋３", 0, 1, 0, 600, 1, 5, 1),
          ("IID_銀の槍", 1, 1, 0x400, 100, 5, 14, 9), ("IID_ソレルの輝槍_SCXX_08", 1, 1, 0),
          ("IID_鉄の剣_チュートリアル", 0, 1, 0x100), ("IID_ファイアー", 5, 1, 0), ("IID_鉄の盾", 13, 26, 0, 1500, 2), ("IID_傷薬", 14, 2, 0, 300, 1),
          ("IID_質素な武具箱", 14, 17, 0x20), ("IID_金塊", 14, 22, 0), ("IID_天冠の鍵", 14, 22, 0x431), ("IID_馬毛のお守り", 13, 29, 0),
          ("IID_闇弦・黒曜[コーエン]", 13, 29, 0), ("IID_ジール硬貨", 14, 22, 0x2031), ("IID_錬成石", 14, 13, 0, 100, 1),
-         ("IID_ヤクの乳", 14, 19, 0, 50, 1), ("IID_下級資格手形", 14, 14, 0, 300, 1), ("IID_復興資材", 14, 22, 0x31, 500, 1)]
+         ("IID_ヤクの乳", 14, 19, 0, 50, 1), ("IID_下級資格手形", 14, 14, 0, 300, 1), ("IID_復興資材", 14, 22, 0x31, 500, 1),
+         ("IID_転生の蓮華", 14, 14, 0x431, 0, 4), ("IID_馬のフン", 14, 22, 0, 10, 0), ("IID_木彫りのジュラ像", 14, 14, 0x2031)]
 
 
 def item_bin(items=ITEMS, mounts=("IID_馬毛のお守り",)):
@@ -139,9 +142,37 @@ class TestItems(unittest.TestCase):
         self.assertEqual(pool.others, ["IID_鉄の盾", "IID_傷薬", "IID_下級資格手形"])
         self.assertEqual(pool.materials, ["IID_錬成石", "IID_ヤクの乳"])
         self.assertEqual(pool.copies, {"IID_木製の剣": {1: "IID_木製の剣＋１", 3: "IID_木製の剣＋３"}, "IID_青銅の剣": {}, "IID_銀の槍": {}})
-        self.assertTrue(pool.is_key("IID_天冠の鍵") and pool.is_key("IID_ジール硬貨"))
+        self.assertEqual(pool.valuables, ["IID_質素な武具箱", "IID_金塊"])          # no manure
+        self.assertEqual(pool.classes, ["IID_転生の蓮華"])                         # never a subquest item (0x2000)
+        self.assertEqual(pool.categories, [[["IID_木製の剣", "IID_青銅の剣"], ["IID_銀の槍"]], [["IID_鉄の盾"]], [["IID_傷薬"], ["IID_下級資格手形"]],
+                                           [["IID_錬成石"], ["IID_ヤクの乳"]], [["IID_質素な武具箱"], ["IID_金塊"]], [["IID_転生の蓮華"]]])
+        self.assertTrue(pool.is_key("IID_天冠の鍵") and pool.is_key("IID_ジール硬貨") and pool.is_key("IID_転生の蓮華"))
         self.assertFalse(pool.is_key("IID_質素な武具箱") or pool.is_key("IID_無い"))
-        self.assertEqual(ri.pool_line(pool), "randomizer: items: pool of 3 weapons, 3 other items and 2 materials")
+        self.assertTrue(pool.is_material("IID_ヤクの乳") and not pool.is_material("IID_傷薬"))
+        self.assertEqual(ri.pool_line(pool), "randomizer: items: pool of 3 weapons, 3 other items, 2 materials, 2 valuables and 1 class items")
+
+    def test_weighted(self):
+        # a category by its weight, a sub-group, an item (owner, 2026-12-14): how many items a kind has does not weigh
+        pool = ri.ItemPool(item_bin())
+        cat = {k: i for i, c in enumerate(pool.categories) for g in c for k in g}
+        rng = ri.SplitMix64(11)
+        n = 40000
+        for draw, weights in ((pool.weighted, ri.WEIGHTS), (pool.chest_draw, ri.CHEST_WEIGHTS)):
+            seen = [0] * 6
+            for _ in range(n):
+                seen[cat[draw(rng)]] += 1
+            for i, w in enumerate(weights):
+                self.assertAlmostEqual(seen[i] / n, w / 1000, delta=0.01, msg=(draw.__name__, i))
+        self.assertEqual(sum(ri.WEIGHTS), 1000)
+        self.assertEqual(sum(ri.CHEST_WEIGHTS), 1000)
+        self.assertEqual((ri.CHEST_WEIGHTS[3], ri.CHEST_WEIGHTS[4], ri.CHEST_WEIGHTS[5]), (0, 0, ri.WEIGHTS[5]))
+        # the sub-groups weigh the same: two swords, one lance, half and half
+        swords = sum(pool.weighted(rng, (1, 0, 0, 0, 0, 0)) == "IID_銀の槍" for _ in range(4000))
+        self.assertAlmostEqual(swords / 4000, 0.5, delta=0.03)
+        # an empty category is left out of the sum
+        no_classes = ri.ItemPool(item_bin(ITEMS[:-3]))
+        self.assertEqual(no_classes.categories[5], [])
+        self.assertTrue(all(no_classes.weighted(rng) in cat for _ in range(2000)))
 
     def test_prices(self):
         pool = ri.ItemPool(item_bin())
@@ -193,6 +224,25 @@ class TestItems(unittest.TestCase):
         self.assertEqual(lines[:2], ["randomizer: shops: A: x, y", "randomizer: shops: A: z"])
         self.assertTrue(lines[2].startswith("randomizer: Item.bin: shops: 3 rows drawn again, 1 kept (licences, key items, Dagsion's "
                                             "bronze weapons), 0 stock limits, 2 prices set, 0 trades (fnv1a64 "))
+
+    def test_anna(self):
+        # class items in Anna's shop alone (owner, 2026-12-14), ANNA_CLASS per mille of her rows, priced by their value tier
+        pool = ri.ItemPool(item_bin())
+        rows = [("IID_傷薬", [], [], 0, 1)] * 50
+        anna, other = "帝都ダグシオン_アンナの店", "帝都ダグシオン_道具屋"
+        classes = n = 0
+        for seed in range(1, 41):
+            out, shops, _ = ri.apply_shops(shop_bin([(anna, rows), (other, rows)]), seed, pool)
+            after = dict(shop_rows(out))
+            for item, _, _, price, _, stock in after[anna]:
+                n += 1
+                if item in pool.classes:
+                    classes += 1
+                    self.assertEqual((price, stock), (10000, 1))
+                else:
+                    self.assertTrue(item in pool.weapons + pool.others or ri.UPGRADE_MARK in item, item)
+            self.assertFalse([r for r in after[other] if r[0] in pool.classes])
+        self.assertAlmostEqual(classes / n, ri.ANNA_CLASS / 1000, delta=0.012)
 
     def test_fixed_boxes(self):
         pool = ri.ItemPool(item_bin())
@@ -278,7 +328,7 @@ class TestItems(unittest.TestCase):
         self.assertEqual([after[1][1], after[5][1]], [new for _, new in drawn])
         self.assertEqual([len(after[1][1]), len(after[5][1])], [2, 1])
         for k in after[1][1] + after[5][1]:
-            self.assertIn(k, pool.weapons + pool.others)
+            self.assertIn(k, pool.weapons + pool.others + pool.classes)
         self.assertEqual(ri.apply_chests(vanilla, 7, pool, "Dng_001.bin")[0], out)
         self.assertTrue(any(ri.apply_chests(vanilla, s, pool, "Dng_001.bin")[0] != out for s in range(8, 20)))
         # a chest's draw is its own: the key chest kept or not, the last chest draws the same
@@ -301,7 +351,16 @@ class TestItemsInGame(unittest.TestCase):
 
     def test_pool(self):
         p = self.pool
-        self.assertEqual((len(p.weapons), len(p.others), len(p.materials)), (117, 118, 251))
+        self.assertEqual((len(p.weapons), len(p.others), len(p.materials), len(p.valuables), len(p.classes)), (117, 118, 251, 32, 10))
+        self.assertEqual(sorted(p.classes), sorted(["IID_戦象兵資格手形", "IID_踊り子資格手形", "IID_転生の蓮華", "IID_ムーサの首飾り", "IID_大帝の腹帯",
+                                                    "IID_三叉の矛", "IID_闇の結晶", "IID_妖刀の鍔", "IID_神鉄の鞍", "IID_裁きの天秤"]))
+        for k in ("IID_宝の鍵", "IID_魔響石", "IID_金塊", "IID_ラッキーコイン", "IID_高級な武具箱", "IID_謎の箱"):
+            self.assertIn(k, p.valuables)
+        for k in ("IID_馬のフン", "IID_バウのフン", "IID_１００Ｇ", "IID_赤い宝石", "IID_闇赤の宝石", "IID_魔響石・小", "IID_ジール硬貨",
+                  "IID_金塊_SC00_09"):
+            self.assertNotIn(k, p.valuables + p.classes)
+        self.assertEqual([[len(g) for g in c] for c in p.categories],
+                         [[28, 26, 25, 18, 20], [10, 7, 6, 38], [4, 2, 18, 4, 22, 7], [19, 127, 105], [1, 22, 9], [10]])
         for k in ("IID_アウロラの星槍[複製]", "IID_アンスウェラー[複製]", "IID_闇剣エンジュラ", "IID_カーラの聖弓", "IID_木製の剣"):
             self.assertIn(k, p.weapons)
         for k in ("IID_アウロラの星槍", "IID_アンスウェラー", "IID_マハマドゥの槍", "IID_ザルモクシス"):   # the lords' own: their copies instead
@@ -359,7 +418,7 @@ class TestItemsInGame(unittest.TestCase):
             self.assertTrue(all(before[i][0] == ri.CHEST_TYPE and len(before[i][1]) == len(after[i][1]) for i in changed))
             for _, new in drawn:
                 for k in new:
-                    self.assertIn(k, self.pool.weapons + self.pool.others)
+                    self.assertIn(k, self.pool.weapons + self.pool.others + self.pool.classes)
                     self.assertNotIn(ri.UPGRADE_MARK, k)
             self.assertEqual(gb.GameDataBin(out).data_size, gb.GameDataBin(vanilla).data_size)
         self.assertEqual((n_drawn, n_kept), (98, 13))
@@ -439,7 +498,8 @@ class TestItemsInGame(unittest.TestCase):
             vanilla = fh.read()
         out, lists = ri.apply_town_items(vanilla, 7, self.pool)
         self.assertEqual((len(lists), sum(len(x) for _, _, x in lists)), (79, 383))
-        anything = set(self.pool.weapons) | set(self.pool.others) | set(self.pool.materials)
+        p = self.pool
+        anything = set(p.weapons) | set(p.others) | set(p.materials) | set(p.valuables) | set(p.classes)
         self.assertTrue(all(k in anything for _, _, x in lists for k in x))
 
         def rows(data):

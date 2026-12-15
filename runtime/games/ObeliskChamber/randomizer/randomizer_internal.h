@@ -21,6 +21,7 @@
 #include <string>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "ObeliskChamber_game.h"
@@ -159,6 +160,7 @@ struct Settings {
     bool townitems = false;       // randomize_townitems
     int arts = 0;                 // randomize_arts: 0 off, 1 shuffle, 2 full
     bool duels = false;           // randomize_duels
+    bool subquests = false;       // randomize_subquests
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -594,11 +596,17 @@ bool match_hub(const std::string& key);
 void edit_town_items(const NxModFile* file, void*);  // a late edit of Hub.bin (before Item.bin in path order)
 bool pool_known();
 std::string pool_draw(uint64_t& s);                   // a weapon or another item, half and half (ItemPool.draw)
+std::string pool_chest(uint64_t& s);                  // a chest's item (ItemPool.chest_draw: no materials, no valuables)
+std::string pool_weighted(uint64_t& s);               // the weighted draw (ItemPool.weighted)
+bool pool_is_key(const std::string& key);             // a key item (ItemPool.is_key)
 bool pool_material(const std::string& key);           // in the materials pool (ItemPool.materials)
-std::string pool_anything(uint64_t& s);               // a weapon, another item or a material
+std::string pool_anything(uint64_t& s);               // anything at all: the weighted draw (gifts.py draw_anything)
 std::string pool_weapon_at(uint64_t& s, int level);   // a pool weapon at an upgrade level
 int pool_kind(const std::string& key);                // Item.bin 種類, 255 for no item
 std::string pool_same_group(uint64_t& s, const std::string& key);   // "" when the item is in no pool group
+// randomizer_subquests.cpp
+bool match_subquest(const std::string& key);
+void edit_subquests(const NxModFile* file, void*);     // a late edit of Subquest.bin, after Item.bin (the pool)
 // randomizer_gifts.cpp
 bool match_gift_script(const std::string& key);
 void edit_gift_script(const NxModFile* file, void*);   // the scripts' listed constants

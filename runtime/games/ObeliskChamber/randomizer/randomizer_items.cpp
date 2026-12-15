@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops): the item pool (Item.bin read), the dungeon chests
-// (HubDispos/*.bin), the shops (Item.bin 店) and the breakable boxes' drops (Dungeon.bin). randomizer/items.py ItemPool, apply_chests(),
-// apply_shops(), apply_boxes() etc. in Python, which says what the pools hold and why.
+// Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops, randomize_townitems): the item pool and its weighted draw (Item.bin
+// read), the dungeon chests (HubDispos/*.bin), the shops (Item.bin 店), the breakable boxes' drops (Dungeon.bin) and the town pickups
+// (Hub.bin). randomizer/items.py ItemPool, apply_chests(), apply_shops(), apply_boxes() etc. in Python, which says what the pools hold
+// and why.
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -81,6 +82,15 @@ constexpr uint8_t kBoxType = 2;   // a breakable: its fixed contents (item, coun
 constexpr const char* kBasicShop =
     "\xe5\xb8\x9d\xe9\x83\xbd\xe3\x83\x80\xe3\x82\xb0\xe3\x82\xb7\xe3\x82\xaa\xe3\x83\xb3_\xe6\xad\xa6\xe5\x99\xa8\xe5\xb1\x8b";   // 帝都ダグシオン_武器屋
 constexpr const char* kBasicMark = "\xe9\x9d\x92\xe9\x8a\x85";                                                 // 青銅
+// The weighted draw (randomizer/items.py WEIGHTS): per mille for weapons, equipment, consumables, materials, valuables, class items
+constexpr uint32_t kWeights[] = {300, 200, 200, 185, 85, 30};
+constexpr uint32_t kChestWeights[] = {415, 277, 278, 0, 0, 30};   // a chest: no materials, no valuables
+constexpr size_t kCategories = std::size(kWeights);
+constexpr uint8_t kEquipmentKind = 13;
+constexpr uint8_t kValuableUses[] = {12, 17, 22};   // the Chest Key, crates, sell-for-gold items (and the Magic Echo Shard)
+constexpr const char* kUselessMark = "\xe3\x81\xae\xe3\x83\x95\xe3\x83\xb3";   // のフン: the manures
+constexpr uint32_t kClassOutFlags = 0x4 | 0x100 | 0x2000;   // a cutscene prop, a story's copy or a subquest's item is never a class item
+constexpr uint64_t kAnnaClass = 30;   // per mille of Anna's rows that draw a class item
 
 namespace {
 struct ItemInfo {
@@ -88,8 +98,11 @@ struct ItemInfo {
     uint32_t flags = 0, price = 0;
 };
 struct ItemPool {
-    std::vector<std::string> weapons, others, materials;
+    std::vector<std::string> weapons, others, materials, valuables, classes;
     std::vector<std::vector<std::string>> material_groups;   // the materials by 用途, in kMaterialUses' order (empty ones left out)
+    // the weighted draw's categories (kWeights' order), each its non-empty sub-groups
+    std::vector<std::vector<std::string>> categories[kCategories];
+    std::unordered_set<std::string> material_set;
     std::unordered_map<std::string, ItemInfo> info;
     std::unordered_map<std::string, std::map<int, std::string>> copies;   // each pool weapon's forged copies: level -> key
     bool known = false;
@@ -105,11 +118,28 @@ struct ItemPool {
         const ItemInfo* i = get(key);
         return i && i->kind < kWeaponKinds;
     }
-    // A weapon or another item, half and half, then one of them
+    // A weapon or another item, half and half, then one of them (box extras, the Vandahl Company, Anna's shop)
     const std::string& draw(uint64_t& s) const {
         const std::vector<std::string>& group = splitmix64(s) % 2 == 0 ? weapons : others;
         return group[splitmix64(s) % group.size()];
     }
+    // randomizer/items.py ItemPool.weighted(): a category by its weight (the empty ones left out), one of its sub-groups, one of its items
+    const std::string& weighted(uint64_t& s, const uint32_t (&weights)[kCategories] = kWeights) const {
+        uint64_t total = 0;
+        for (size_t i = 0; i < kCategories; ++i)
+            if (weights[i] && !categories[i].empty()) total += weights[i];
+        uint64_t n = splitmix64(s) % total;
+        size_t c = 0;
+        for (size_t i = 0; i < kCategories; ++i) {
+            if (!weights[i] || categories[i].empty()) continue;
+            c = i;
+            if (n < weights[i]) break;
+            n -= weights[i];
+        }
+        const std::vector<std::string>& group = categories[c][splitmix64(s) % categories[c].size()];
+        return group[splitmix64(s) % group.size()];
+    }
+    const std::string& chest_draw(uint64_t& s) const { return weighted(s, kChestWeights); }
     const std::string& pick(uint64_t& s, const std::vector<std::string>& group) const { return group[splitmix64(s) % group.size()]; }
     // randomizer/items.py ItemPool.box_material(): a material group first (a third each), then one of it
     const std::string& box_material(uint64_t& s) const {
@@ -227,14 +257,20 @@ void edit_item_pool(const NxModFile* file, void*) {
         x.value = b.u8(r + f_value), x.might = b.u8(r + f_might);
         for (const uint32_t o : f_rank) x.rank = std::max(x.rank, b.u8(r + o));
         p.info[key] = x;
-        if (in(kNotPoolKinds, x.kind) || (x.flags & kNotPoolFlags) || mounts.count(key)) continue;
         const std::string tail = key.size() > 4 ? key.substr(4) : std::string();
-        if (std::any_of(std::begin(kVariantMarks), std::end(kVariantMarks), [&](const char* m) { return tail.find(m) != std::string::npos; }))
-            continue;
+        const bool variant =
+            std::any_of(std::begin(kVariantMarks), std::end(kVariantMarks), [&](const char* m) { return tail.find(m) != std::string::npos; });
+        // a class item (the licences themselves, with no flag, are others)
+        if (x.kind == kConsumableKind && x.use == kLicenceUse && (x.flags & kNotPoolFlags) && !(x.flags & kClassOutFlags) && !variant &&
+            !mounts.count(key))
+            p.classes.push_back(key);
+        if (in(kNotPoolKinds, x.kind) || (x.flags & kNotPoolFlags) || mounts.count(key) || variant) continue;
         if (x.kind < kWeaponKinds) {
             (key.find(kUpgradeMark) == std::string::npos ? p.weapons : forged).push_back(key);
         } else if (x.kind == kConsumableKind && in(kMaterialUses, x.use)) {
             p.materials.push_back(key);
+        } else if (x.kind == kConsumableKind && in(kValuableUses, x.use)) {
+            if (key.find(kUselessMark) == std::string::npos) p.valuables.push_back(key);
         } else if (in(kOtherKinds, x.kind) && !(x.kind == kConsumableKind && in(kNotPoolUses, x.use))) {
             p.others.push_back(key);
         }
@@ -276,10 +312,37 @@ void edit_item_pool(const NxModFile* file, void*) {
         for (const auto& [n, x] : m) to[n] = swap_key(x);
     }
     p.copies = std::move(copies);
+    // the weighted draw's categories (randomizer/items.py ItemPool.categories), each its non-empty sub-groups in file order
+    auto by_values = [&](const std::vector<std::string>& keys, bool by_kind, const std::vector<uint8_t>& values) {
+        std::vector<std::vector<std::string>> out;
+        for (const uint8_t v : values) {
+            std::vector<std::string> g;
+            for (const std::string& k : keys)
+                if ((by_kind ? p.info.at(k).kind : p.info.at(k).use) == v) g.push_back(k);
+            if (!g.empty()) out.push_back(std::move(g));
+        }
+        return out;
+    };
+    auto uses_of = [&](const std::vector<std::string>& keys) {
+        std::set<uint8_t> u;
+        for (const std::string& k : keys) u.insert(p.info.at(k).use);
+        return std::vector<uint8_t>(u.begin(), u.end());
+    };
+    std::vector<std::string> equipment, consumables;
+    for (const std::string& k : p.others) (p.info.at(k).kind == kEquipmentKind ? equipment : consumables).push_back(k);
+    std::vector<uint8_t> kinds;
+    for (uint8_t k = 0; k < kWeaponKinds; ++k) kinds.push_back(k);
+    p.categories[0] = by_values(p.weapons, true, kinds);
+    p.categories[1] = by_values(equipment, false, uses_of(equipment));
+    p.categories[2] = by_values(consumables, false, uses_of(consumables));
+    p.categories[3] = p.material_groups;
+    p.categories[4] = by_values(p.valuables, false, std::vector<uint8_t>(std::begin(kValuableUses), std::end(kValuableUses)));
+    if (!p.classes.empty()) p.categories[5] = {p.classes};
+    p.material_set.insert(p.materials.begin(), p.materials.end());
     p.known = !p.weapons.empty() && !p.others.empty() && !p.materials.empty();
     g_pool = std::move(p);
-    NXLOG_I(kTag, "randomizer: items: pool of %zu weapons, %zu other items and %zu materials", g_pool.weapons.size(), g_pool.others.size(),
-            g_pool.materials.size());
+    NXLOG_I(kTag, "randomizer: items: pool of %zu weapons, %zu other items, %zu materials, %zu valuables and %zu class items",
+            g_pool.weapons.size(), g_pool.others.size(), g_pool.materials.size(), g_pool.valuables.size(), g_pool.classes.size());
 }
 
 // ---- the dungeon chests ---------------------------------------------------------------------------------------------------------------
@@ -320,7 +383,7 @@ std::vector<uint8_t> apply_chests(const std::vector<uint8_t>& d, uint64_t seed, 
             continue;
         }
         std::vector<std::string> now;
-        for (size_t i = 0; i < old.size(); ++i) now.push_back(g_pool.draw(s));
+        for (size_t i = 0; i < old.size(); ++i) now.push_back(g_pool.chest_draw(s));
         if (!e) e.emplace(d.data(), d.size());
         for (size_t i = 0; i < now.size(); ++i) e->set_ptr(arr + uint64_t(es) * i, now[i]);
         drawn->push_back(now);
@@ -480,6 +543,10 @@ void edit_shops(const NxModFile* file, void*) {
                 case ShopKind::Weapon: now = g_pool.pick(s, g_pool.weapons); break;
                 case ShopKind::Other: now = g_pool.pick(s, g_pool.others); break;
                 case ShopKind::Material: now = g_pool.pick(s, g_pool.materials); break;
+                case ShopKind::Any:   // Anna's: a class item now and then (class items are in no other shop)
+                    if (!g_pool.classes.empty() && splitmix64(s) % 1000 < kAnnaClass) now = g_pool.pick(s, g_pool.classes);
+                    else now = g_pool.draw(s);
+                    break;
                 default: now = g_pool.draw(s); break;
             }
             now = g_pool.upgraded(s, now, stage);
@@ -698,14 +765,12 @@ bool match_hub(const std::string& key) { return key == "/gamedata/hub.bin"; }
 // ---- what the story gifts draw from (randomizer_gifts.cpp; randomizer/gifts.py Gifts) -------------------------------------------------
 bool pool_known() { return g_pool.known; }
 std::string pool_draw(uint64_t& s) { return g_pool.draw(s); }
-bool pool_material(const std::string& key) {
-    return std::find(g_pool.materials.begin(), g_pool.materials.end(), key) != g_pool.materials.end();
-}
-// randomizer/gifts.py draw_anything(): a weapon, another item or a material (a third each), then one of them
-std::string pool_anything(uint64_t& s) {
-    const uint64_t g = splitmix64(s) % 3;
-    return g_pool.pick(s, g == 0 ? g_pool.weapons : g == 1 ? g_pool.others : g_pool.materials);
-}
+std::string pool_chest(uint64_t& s) { return g_pool.chest_draw(s); }
+std::string pool_weighted(uint64_t& s) { return g_pool.weighted(s); }
+bool pool_is_key(const std::string& key) { return g_pool.is_key(key); }
+bool pool_material(const std::string& key) { return g_pool.material_set.count(key) != 0; }
+// randomizer/gifts.py draw_anything(): the weighted draw
+std::string pool_anything(uint64_t& s) { return g_pool.weighted(s); }
 // a pool weapon at `level` (randomizer/gifts.py at_level())
 std::string pool_weapon_at(uint64_t& s, int level) {
     const std::string& w = g_pool.pick(s, g_pool.weapons);

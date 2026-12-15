@@ -15,8 +15,18 @@ party it never reached the inventory (owner's test, 2026-12-11: the Star Spear f
 unbound copy of each in its place (unbound_key(): the same record but its key, LORD_FLAG cleared and its forge target, 錬成先, the
 next copy; apply_unbound() adds them to Item.bin) and every draw hands out the copies; the lords keep their own.
 
+The WEIGHTED draw (owner, 2026-12-14: a kind of item must not weigh more because the game has more of it): a category by WEIGHTS (per
+mille), then one of its sub-groups (equal), then one of its items (equal); an empty category is left out of the sum. The categories:
+weapons (by type, 種類 0-4; base forms), equipment (the others of 種類 13, by 用途: shields, staves, masks, accessories), consumables (the
+others of 種類 14, by 用途: healing, linking, status items, licences, stat boosters, manuals/archives/tomes), materials (the material
+groups), VALUABLES (種類 14 of 用途 VALUABLE_USES, by 用途: the Chest Key, crates, sell-for-gold items and the Magic Echo Shard; with the
+pool's flag and variant exclusions, and never an item with USELESS_MARK, the manures) and CLASS ITEMS (種類 14 of 用途 LICENCE_USE outside
+the others: the 8 Divine class-change items, the Dancer's Necklace, the Elephant License; never one with a CLASS_OUT_FLAGS bit or a
+variant). weighted() draws them all (subquests, gifts that are not weapons, town pickups); chest_draw() by CHEST_WEIGHTS: no materials
+and no valuables (owner, 2026-12-14: "Keep it strictly to items / weapons"), class items still at 3 %.
+
 The dungeon chests: in each HubDispos file's `オブジェクト` table, an object of `タイプ` CHEST_TYPE holds 1-2 item IDs in `タイプ引数`
-(string[]). Each slot draws a weapon or another item, half and half, then one of them, uniformly; a weapon is always a base form. A chest
+(string[]). Each slot is a chest draw (chest_draw()); a weapon is always a base form. A chest
 holding a key item (Item.bin フラグ with all of KEY_FLAGS: the Divine class-change items, Key of the Diadem) stays as it is, so the
 player keeps the vanilla Divine unlocks and Diadem keys; so does a chest whose item array another object shares. Subquest pickups are
 `タイプ` 4: never touched. Every chest has a generator of its own (the seed, CHEST_SALT and "chest|<file name>|<n>", n its place among
@@ -29,6 +39,8 @@ The shops (Item.bin `店`, one group per shop): every row keeps its conditions (
 (割引率) and trade counts (交換個数); its item is drawn again by the shop's kind (its group name): weapon shops (WEAPON_SHOP) a weapon,
 item shops (ITEM_SHOP) another item, markets (MARKET) a material, Anna's shop (ANY_SHOPS) and the Vandahl Company in Dagsion and its
 caravans (TRADE_SHOP) anything (a weapon or another item, half and half), the Vandahl rows' asked materials (交換対象) each a material.
+Anna's rows alone may sell a class item (owner, 2026-12-14: class items in no other shop): ANNA_CLASS per mille of her rows draw one
+(her rows have a stock of 1; its price from its value tier, the Elephant License its own), the rest draw as above.
 The tavern, the drinks vendor, the licence shop and the travelling merchants stay as they are (any other shop too), and so does every row
 selling a licence (種類 14, 用途 LICENCE_USE) or a key item (Building Materials), and every row of the Dagsion weapon shop (BASIC_SHOP)
 selling a bronze weapon (BASIC_MARK; owner, 2026-12-02: starting weapons to buy while saving up, in Dagsion only). A drawn weapon is a base form upgraded by the row's
@@ -49,8 +61,8 @@ boxes, so each box gets a new one at the end of the data. A generator per box ("
 fixed boxes).
 
 The towns' pickups (Hub.bin `ランダム配置`: per town area a group of lists, each list's conditions, items, weights and how many lie out
-each chapter): every item is drawn again as anything at all (owner, 2026-12-04; gifts.py draw_anything: a weapon, another item or a
-material, a third each; weapons base forms); conditions, weights and counts stay. Lists can share an array, so each gets a new one at the
+each chapter): every item is drawn again as anything at all (owner, 2026-12-04; gifts.py draw_anything: the weighted draw; weapons
+base forms); conditions, weights and counts stay. Lists can share an array, so each gets a new one at the
 end of the data. A generator per list ("town|<group>|<n>", n its place in the group).
 """
 import types
@@ -110,11 +122,20 @@ BOX_EXTRA_CHANCE = 1
 BOX_SALT = 0x424F584553                   # "BOXES"
 BOX_TYPE = 2
 BASIC_SHOP, BASIC_MARK = "帝都ダグシオン_武器屋", "青銅"
+# The weighted draw (see the module's docstring): per mille for weapons, equipment, consumables, materials, valuables, class items
+WEIGHTS = (300, 200, 200, 185, 85, 30)
+CHEST_WEIGHTS = (415, 277, 278, 0, 0, 30)
+EQUIPMENT_KIND, CONSUMABLE_KIND = OTHER_KINDS
+VALUABLE_USES = (12, 17, 22)              # 種類 14: the Chest Key, crates, sell-for-gold items (and the Magic Echo Shard)
+USELESS_MARK = "のフン"                    # the manures (sell-for-gold, of no other use: owner, 2026-12-14)
+CLASS_OUT_FLAGS = 0x4 | 0x100 | 0x2000    # a cutscene prop, a story's copy or a subquest's item is never a class item
+ANNA_CLASS = 30                           # per mille of Anna's rows that draw a class item
 
 
 class ItemPool:
-    """Item.bin's pools: `weapons`, `others` and `materials` (keys, file order); of every item (key -> value) `kind`, `use`, `flags`,
-    `price`, `value`, `might`, `rank` (its highest rank requirement); `copies` of each pool weapon ({level: ＋N copy's key})."""
+    """Item.bin's pools: `weapons`, `others` and `materials` (keys, file order), `valuables` and `classes` (the weighted draw's own);
+    of every item (key -> value) `kind`, `use`, `flags`, `price`, `value`, `might`, `rank` (its highest rank requirement); `copies` of
+    each pool weapon ({level: ＋N copy's key}); `categories`: the weighted draw's six, each a list of non-empty sub-groups."""
 
     def __init__(self, data):
         b = gamedata_bin.GameDataBin(bytes(data))
@@ -130,7 +151,7 @@ class ItemPool:
             for name, recs in d.groups:
                 if name and MOUNT_DRAW_MARK in name:
                     mounts.update(b.string(r + fi) for r in recs)
-        self.weapons, self.others, self.materials = [], [], []
+        self.weapons, self.others, self.materials, self.valuables, self.classes = [], [], [], [], []
         self.kind, self.use, self.flags, self.price, self.value, self.might, self.rank = {}, {}, {}, {}, {}, {}, {}
         forged = []
         for r in t.records():
@@ -139,14 +160,19 @@ class ItemPool:
             self.kind[key], self.use[key], self.flags[key] = kind, use, flags
             self.price[key], self.value[key], self.might[key] = b.u32(r + fp), b.d[H + r + fv], b.d[H + r + fm]
             self.rank[key] = max(b.d[H + r + o] for o in fr)
-            if kind in NOT_POOL_KINDS or flags & NOT_POOL_FLAGS or key in mounts:
-                continue
-            if any(m in key[4:] for m in VARIANT_MARKS):
+            variant = any(m in key[4:] for m in VARIANT_MARKS)
+            if kind == CONSUMABLE_KIND and use == LICENCE_USE and flags & NOT_POOL_FLAGS and not flags & CLASS_OUT_FLAGS and \
+                    not variant and key not in mounts:
+                self.classes.append(key)    # a class item: the licences themselves (no flag) are others
+            if kind in NOT_POOL_KINDS or flags & NOT_POOL_FLAGS or key in mounts or variant:
                 continue
             if kind < WEAPON_KINDS:
                 (forged if UPGRADE_MARK in key else self.weapons).append(key)
             elif kind == 14 and use in MATERIAL_USES:
                 self.materials.append(key)
+            elif kind == CONSUMABLE_KIND and use in VALUABLE_USES:
+                if USELESS_MARK not in key:
+                    self.valuables.append(key)
             elif kind in OTHER_KINDS and not (kind == 14 and use in NOT_POOL_USES):
                 self.others.append(key)
         self.material_groups = [[k for k in self.materials if self.use[k] == u] for u in MATERIAL_USES]
@@ -165,6 +191,18 @@ class ItemPool:
             self.flags[c] = self.flags[k] & ~LORD_FLAG
         self.weapons = [self.unbound.get(k, k) for k in self.weapons]
         self.copies = {self.unbound.get(k, k): {n: self.unbound.get(x, x) for n, x in v.items()} for k, v in self.copies.items()}
+        # the weighted draw's categories (WEIGHTS' order), each its non-empty sub-groups in file order
+        def by(keys, field, values):
+            return [g for g in ([k for k in keys if field[k] == v] for v in values) if g]
+        others = {kd: [k for k in self.others if self.kind[k] == kd] for kd in OTHER_KINDS}
+        self.categories = [
+            by(self.weapons, self.kind, range(WEAPON_KINDS)),
+            by(others[EQUIPMENT_KIND], self.use, sorted({self.use[k] for k in others[EQUIPMENT_KIND]})),
+            by(others[CONSUMABLE_KIND], self.use, sorted({self.use[k] for k in others[CONSUMABLE_KIND]})),
+            list(self.material_groups),
+            by(self.valuables, self.use, VALUABLE_USES),
+            [self.classes] if self.classes else []]
+        self.material_set = set(self.materials)
 
     def box_material(self, rng):
         """A box's material: one of the material groups first (ores, cooked food and gifts, ingredients: a third each; owner,
@@ -173,9 +211,27 @@ class ItemPool:
         return group[rng.next() % len(group)]
 
     def draw(self, rng):
-        """One item: a weapon or another item, half and half, then one of them."""
+        """One item: a weapon or another item, half and half, then one of them (box extras, the Vandahl Company, Anna's shop)."""
         group = self.weapons if rng.next() % 2 == 0 else self.others
         return group[rng.next() % len(group)]
+
+    def weighted(self, rng, weights=WEIGHTS):
+        """The weighted draw: a category by `weights` (per mille; the empty ones left out), one of its sub-groups, one of its items."""
+        cats = [(w, c) for w, c in zip(weights, self.categories) if w and c]
+        n = rng.next() % sum(w for w, _ in cats)
+        for w, c in cats:
+            if n < w:
+                break
+            n -= w
+        group = c[rng.next() % len(c)]
+        return group[rng.next() % len(group)]
+
+    def chest_draw(self, rng):
+        """A chest's item: the weighted draw by CHEST_WEIGHTS (no materials, no valuables)."""
+        return self.weighted(rng, CHEST_WEIGHTS)
+
+    def is_material(self, key):
+        return key in self.material_set
 
     def is_key(self, key):
         return (self.flags.get(key, 0) & KEY_FLAGS) == KEY_FLAGS
@@ -254,8 +310,8 @@ def chest_rng(seed, name, n):
 
 
 def pool_line(pool):
-    return "randomizer: items: pool of %d weapons, %d other items and %d materials" % (
-        len(pool.weapons), len(pool.others), len(pool.materials))
+    return "randomizer: items: pool of %d weapons, %d other items, %d materials, %d valuables and %d class items" % (
+        len(pool.weapons), len(pool.others), len(pool.materials), len(pool.valuables), len(pool.classes))
 
 
 def apply_chests(data, seed, pool, name):
@@ -284,7 +340,7 @@ def apply_chests(data, seed, pool, name):
         if not old or None in old or any(pool.is_key(k) for k in old) or users.get(arr, 0) > 1:
             kept.append(old)
             continue
-        new = [pool.draw(rng) for _ in old]
+        new = [pool.chest_draw(rng) for _ in old]
         if e is None:
             e = gamedata_edit.Editor(bytes(data))
         for i, k in enumerate(new):
@@ -365,6 +421,8 @@ def apply_shops(data, seed, pool):
                 new = pool.others[rng.next() % len(pool.others)]
             elif kind == "material":
                 new = pool.materials[rng.next() % len(pool.materials)]
+            elif kind == "any" and pool.classes and rng.next() % 1000 < ANNA_CLASS:
+                new = pool.classes[rng.next() % len(pool.classes)]
             else:
                 new = pool.draw(rng)
             new = pool.upgraded(rng, new, stage)

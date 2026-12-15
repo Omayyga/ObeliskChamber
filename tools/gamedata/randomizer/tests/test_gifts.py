@@ -201,8 +201,11 @@ class TestGiftsInGame(unittest.TestCase):
             self.assertEqual(out[at[0]], 5 if material else 1, (seed, new))
             self.assertEqual(done[0][4], None if material else 5)
         self.assertEqual(seen, {True, False})
+        # the owner's seed (2026-12-11: a Star Spear came x5); since the weighted draw (2026-12-14) it draws something else, so the
+        # rule itself: anything but a material comes once
         out, done = rg.apply_script(d, 17943407074539531472, self.g, path, [("砂虫肉", rg.ANY, None)])
-        self.assertEqual((done[0][1], done[0][4], out[at[0]]), ("アウロラの星槍[複製]", 5, 1))   # the owner's seed: one Star Spear
+        material = rg.full_key(done[0][1])[0] in self.g.pool.materials
+        self.assertEqual((done[0][4], out[at[0]]), (None, 5) if material else (5, 1))
 
     def test_tables(self):
         g = self.g
