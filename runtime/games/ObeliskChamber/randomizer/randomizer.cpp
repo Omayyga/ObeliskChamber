@@ -247,9 +247,9 @@ void edit_person(const NxModFile* file, void*) {
     int changed = 0;
     if (g_set.on) edit_person_units(b, t, &out, &changed);
     if (g_set.diadems) {
-        log_diadems(g_set.seed, g_diadems);
+        log_diadems(g_set.seed, g_diadems, g_treasure);
         size_t n = 0;
-        out = apply_diadems(out, g_diadems, &n);
+        out = apply_diadems(out, g_diadems, g_treasure, &n);
         NXLOG_I(kTag, "randomizer: Person.bin: Diadems on %zu records (fnv1a64 %016" PRIx64 ")", n, fnv1a64(out));
         changed += static_cast<int>(n);
     }
@@ -491,9 +491,13 @@ void randomizer_install() {
         // the Diadems (randomizer/diadems.py diadem_idents): the pool, then Kumos's slot while the second Eshmel is in
         std::vector<std::string> idents(std::begin(kPool), std::end(kPool));
         if (g_set.eshmel) idents.push_back(kKasumiSlot);
-        g_diadems = draw_diadems(g_set.seed, idents);
+        g_treasure = draw_treasure(g_set.seed);
+        g_diadems = draw_diadems(g_set.seed, idents, g_treasure);
         if (!services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill, nullptr))
             NXLOG_W(kTag, "randomizer: too late to edit Skill.bin for the Diadems");
+        // the relics' Diadem: the first Item.bin edit (randomizer/cli.py diadems_main() edits it before the spells and the shops)
+        if (!services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_diadems, nullptr))
+            NXLOG_W(kTag, "randomizer: too late to edit Item.bin for the Drake's treasures");
     }
     if ((g_set.diadems || g_set.spells || g_set.classes) &&
         !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth, nullptr))

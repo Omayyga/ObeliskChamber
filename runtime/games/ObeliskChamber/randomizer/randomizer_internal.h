@@ -473,10 +473,13 @@ struct Character {
 std::vector<Character> characters(const Bin& b, const PersonTable& t);
 // randomizer_diadems.cpp
 using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn
-extern Draws g_diadems;   // drawn at install when randomize_diadems is on
-Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents);
-void log_diadems(uint64_t seed, const Draws& draws);
-std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& draws, size_t* changed);
+extern Draws g_diadems;          // drawn at install when randomize_diadems is on
+extern std::string g_treasure;   // the Drake's treasures' Diadem, drawn with them
+std::string draw_treasure(uint64_t seed);
+Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const std::string& treasure);
+void log_diadems(uint64_t seed, const Draws& draws, const std::string& treasure);
+std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& draws, const std::string& treasure, size_t* changed);
+void edit_item_diadems(const NxModFile* file, void*);
 bool match_growth(const std::string& key);
 void edit_growth(const NxModFile* file, void*);
 bool match_skill(const std::string& key);

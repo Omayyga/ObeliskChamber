@@ -12,7 +12,8 @@ import sys
 from .common import fnv1a64
 from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, generals, kasumi_character, kasumi_line, kasumi_speaker,
                     make_mapping, mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
-from .diadems import apply_diadems, apply_growth_diadems, apply_skill_diadems, diadem_idents, diadem_lines, draw_diadems
+from .diadems import (apply_diadems, apply_growth_diadems, apply_item_diadems, apply_skill_diadems, apply_skill_treasure, diadem_idents,
+                      diadem_lines, diadem_name, draw_diadems, draw_treasure)
 from .assets import apply_assets, assets_line, foot_line, generals_line, part3_line
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
@@ -20,11 +21,12 @@ from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line,
 
 
 def diadems_main(a, person_data, look):
-    """--diadems: print the draw and what the three files get; write -o (Person.bin) when there is no unit swap, --o-growth and
-    --o-skill. Returns the edited Person.bin."""
-    draws = draw_diadems(a.seed, diadem_idents(look))
-    print("\n".join(diadem_lines(a.seed, draws)))
-    edited, n = apply_diadems(person_data, draws)
+    """--diadems: print the draw and what the four files get; write -o (Person.bin) when there is no unit swap, --o-growth,
+    --o-skill and --o-item. Returns the edited Person.bin."""
+    treasure = draw_treasure(a.seed)
+    draws = draw_diadems(a.seed, diadem_idents(look), treasure)
+    print("\n".join(diadem_lines(a.seed, draws, treasure)))
+    edited, n = apply_diadems(person_data, draws, treasure)
     print("randomizer: Person.bin: Diadems on %d records (fnv1a64 %016x)" % (n, fnv1a64(edited)))
     for name, fn, out in (("Growth", apply_growth_diadems, a.o_growth), ("Skill", apply_skill_diadems, a.o_skill)):
         with open(os.path.join(a.romfs, "GameData", name + ".bin"), "rb") as fh:
@@ -34,10 +36,21 @@ def diadems_main(a, person_data, look):
         if name == "Growth":
             a.growth_data = d           # the spells edit it further (spells_main writes --o-growth then)
         else:
+            d, added, triggers = apply_skill_treasure(d, treasure)
+            print("randomizer: Skill.bin: the treasures' %s: %d records added, %d lords' variants teach it (fnv1a64 %016x)" % (
+                diadem_name(treasure), added, triggers, fnv1a64(d)))
             a.skill_data = d            # the personal skills add their copies
         if out and not (name == "Growth" and a.spells):
             with open(out, "wb") as fh:
                 fh.write(d)
+    with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+        item, n = apply_item_diadems(fh.read(), treasure)
+    print("randomizer: Item.bin: the Drake's treasures give %s: %d relics changed (fnv1a64 %016x)" % (
+        diadem_name(treasure), n, fnv1a64(item)))
+    a.item_data = item                  # the spells and the shops edit it further
+    if a.o_item:
+        with open(a.o_item, "wb") as fh:
+            fh.write(item)
     return edited
 
 
@@ -63,8 +76,11 @@ def spells_main(a, person_data, look):
         a.spell_bosses = rs.boss_pids(person_data, kasumi)
         if not a.classes:           # with the classes, classes_main edits the maps (the spells first, then the classes)
             maps_main(a, a.spell_bosses, None)
-    with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
-        item, lines = rs.apply_item(fh.read(), a.seed, a.spells, a.spell_uses)
+    item = getattr(a, "item_data", None)
+    if item is None:
+        with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+            item = fh.read()
+    item, lines = rs.apply_item(item, a.seed, a.spells, a.spell_uses)
     print("\n".join(lines))
     a.item_data = item                  # the shops edit it further
     if a.o_item and not a.shops:
@@ -413,7 +429,7 @@ def main(argv=None):
     ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
-    ap.add_argument("--o-item", help="with --spells, --spell-uses or --shops: write the edited Item.bin here")
+    ap.add_argument("--o-item", help="with --diadems, --spells, --spell-uses or --shops: write the edited Item.bin here")
     ap.add_argument("--o-dispos", help="with --spells, --classes or --duels: write each edited Dispos/*.bin here")
     ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")

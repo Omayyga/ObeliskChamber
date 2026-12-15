@@ -84,3 +84,7 @@
 9||off|off|off|off|off|off|off|off|off|random|off|on|off|off|off|off|off|off|on
 77||off|off|off|off|off|off|off|off|off|random|on|on|on|on|on|on|off|off|on
 2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on
+155||off|off|on|off|off
+110||on|on|on|off|off|off|off|off|off|random|off|on
+145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on
+17943407074539531472|Dit=Esm|on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on
