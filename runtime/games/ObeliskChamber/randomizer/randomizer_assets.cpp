@@ -153,7 +153,9 @@ const char* const kFootClassTerms[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "\xe3\x83
 constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";                                    // アニメ
 // Class outfits (randomizer/assets.py OUTFIT_LOOKS, which says why): these looks set their body in their own look entry, so they wore it
 // in every class; the outfit moves to a new entry right after it, gated as a playable character's personal outfit is (kOutfitGate),
-// and their own on-foot sets (kFootSets) need デフォルト衣装. Goliath stays (a giant's build). The 21 pool looks, then the 8 named bosses.
+// and their own on-foot sets (kFootSets) need デフォルト衣装. Goliath stays (a giant's build), Katarina too (owner: her body's class outfit
+// showed a bare mannequin). The 20 pool looks, then the 8 named bosses. The second Eshmel's alternatives in Eshmel's hood entries (the
+// easter egg's hood; no gate, a story variable in the game) get kOutfitGate too: in a class the hood goes.
 const char* const kOutfitLooks[] = {
     "\xe3\x82\xbd\xe3\x83\x86\xe3\x82\xa3\xe3\x82\xb9",   // ソティス
     "\xe3\x83\x80\xe3\x82\xb0\xe3\x82\xb6",   // ダグザ
@@ -174,7 +176,6 @@ const char* const kOutfitLooks[] = {
     "\xe3\x83\x9e\xe3\x83\x8f\xe3\x83\x9e\xe3\x83\x89\xe3\x82\xa5",   // マハマドゥ
     "\xe3\x82\xb3\xe3\x83\xbc\xe3\x82\xa8\xe3\x83\xb3",   // コーエン
     "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8e",   // ハンノ
-    "\xe3\x82\xab\xe3\x82\xbf\xe3\x83\xaa\xe3\x83\x8a",   // カタリナ
     "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab",   // ハンニバル
     "\xe3\x83\x8f\xe3\x83\xaa\xe3\x82\xbd\xe3\x83\xb3",   // ハリソン
     "\xe3\x83\xa4\xe3\x83\x8c\xe3\x82\xa2\xe3\x83\xaa\xe3\x82\xa6\xe3\x82\xb9",   // ヤヌアリウス
@@ -204,10 +205,12 @@ namespace {
 // with only a condition and animations: R's alternatives each times kOutfitGate, R's outfit fields, R's accessories but "null(...)"
 // ones, R's AB_ sets); R loses the outfit fields and gets new lists (accessories as "null(<point>)", animations without AB_); the
 // entries with only a condition and animations that add one of kFootSets' sets of x get kOutfitDefault in each alternative naming x
-// with no kOutfitGate term. New lists at the end of the data, O after R from the last up, then every look entry's header follows its
-// position (index = position; row = the vanilla row of that position, then the last row + 1, + 2...).
-std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks, size_t* gated_n, size_t* skipped) {
-    *looks = *gated_n = *skipped = 0;
+// with no kOutfitGate term; and in each entry with an alternative naming kEshmelHood, each alternative naming kKasumiAid with no
+// kOutfitGate term becomes that alternative times kOutfitGate, in its place. New lists at the end of the data, O after R from the last
+// up, then every look entry's header follows its position (index = position; row = the vanilla row of that position, then the last
+// row + 1, + 2...).
+std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks, size_t* gated_n, size_t* hood_n, size_t* skipped) {
+    *looks = *gated_n = *hood_n = *skipped = 0;
     Bin b;
     Table assets;
     uint32_t f_cond = 0, f_anim = 0, f_acc = 0, f_out[std::size(kOutfitFields)] = {};
@@ -311,6 +314,24 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
             }
             if (now_alts != conds[i]) gated.push_back({entries[i], now_alts}), ++*gated_n;
         }
+    }
+    for (size_t i = 0; i < entries.size(); ++i) {   // the second Eshmel's hood (the easter egg's)
+        bool hood = false;
+        for (const Strings& alt : conds[i]) hood = hood || std::find(alt.begin(), alt.end(), kEshmelHood) != alt.end();
+        if (!hood) continue;
+        std::vector<Strings> now_alts;
+        for (const Strings& alt : conds[i]) {
+            if (std::find(alt.begin(), alt.end(), kKasumiAid) != alt.end() && std::none_of(alt.begin(), alt.end(), is_gate)) {
+                for (const char* g : kOutfitGate) {
+                    Strings a = alt;
+                    a.push_back(g);
+                    now_alts.push_back(a);
+                }
+            } else {
+                now_alts.push_back(alt);
+            }
+        }
+        if (now_alts != conds[i]) gated.push_back({entries[i], now_alts}), ++*hood_n;
     }
     if (outfits.empty() && gated.empty()) return d;
     auto cond_size = [](const std::vector<Strings>& a) {
@@ -1081,11 +1102,11 @@ void edit_assets(const NxModFile* file, void*) {
     std::vector<uint8_t> out = e.build();
     NXLOG_I(kTag, "randomizer: AssetTable.bin: %zu changes (fnv1a64 %016" PRIx64 ")", changes, fnv1a64(out));
     // the class outfits (randomizer/assets.py apply_outfits), on what the steps above left
-    size_t outfit_looks = 0, outfit_gated = 0, outfit_skipped = 0;
-    out = assets_outfits(out, &outfit_looks, &outfit_gated, &outfit_skipped);
-    NXLOG_I(kTag, "randomizer: AssetTable.bin: class outfits: %zu looks, %zu animation entries with the personal outfit only, %zu skipped "
-            "(fnv1a64 %016" PRIx64 ")", outfit_looks, outfit_gated, outfit_skipped, fnv1a64(out));
-    if (changes || outfit_looks || outfit_gated) file->replace(file, out.data(), out.size());
+    size_t outfit_looks = 0, outfit_gated = 0, outfit_hood = 0, outfit_skipped = 0;
+    out = assets_outfits(out, &outfit_looks, &outfit_gated, &outfit_hood, &outfit_skipped);
+    NXLOG_I(kTag, "randomizer: AssetTable.bin: class outfits: %zu looks, %zu animation entries with the personal outfit only, %zu second "
+            "Eshmel hood entries, %zu skipped (fnv1a64 %016" PRIx64 ")", outfit_looks, outfit_gated, outfit_hood, outfit_skipped, fnv1a64(out));
+    if (changes || outfit_looks || outfit_gated || outfit_hood) file->replace(file, out.data(), out.size());
 }
 
 bool match_assets(const std::string& key) { return key == "/gamedata/assettable.bin"; }

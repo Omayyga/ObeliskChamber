@@ -411,7 +411,8 @@ class TestOutfits(unittest.TestCase):
         # the headers follow the positions: index, and the rows the builder gave (3, 4, ...), the last + 1, + 2, + 3 for the new ones
         self.assertEqual(heads, [(0x10000 | i, (3 + i) << 16) for i in range(len(got))])
         self.assertEqual(ra.outfit_line(changes, out).split(" (fnv1a64")[0],
-                         "randomizer: AssetTable.bin: class outfits: 3 looks, 1 animation entries with the personal outfit only, 0 skipped")
+                         "randomizer: AssetTable.bin: class outfits: 3 looks, 1 animation entries with the personal outfit only, 0 second "
+                         "Eshmel hood entries, 0 skipped")
 
     def test_nothing_to_do(self):
         data = outfit_asset_table(self.ENTRIES)
@@ -421,10 +422,24 @@ class TestOutfits(unittest.TestCase):
         data = asset_table([("", [["AID_ドレイク"]], None, [])], [("FID_カイ", "Kai0", "017_Std", 0)])
         self.assertEqual(ra.apply_outfits(data), (data, []))                       # not the fields this reads
 
+    def test_hood(self):
+        """The second Eshmel's alternatives in Eshmel's hood entries get the gate, in their place; Eshmel's stay as they are."""
+        hood = ["AID_イシュマール", "AID_イシュマールフード", "女", "身体B", "!AID_フード無し"]
+        entries = [self.ENTRIES[0],
+                   ([hood, ["AID_カスミ", "!AID_フード無し"], ["AID_カスミ", "デモ"]], [], "CD_IsmF01 (-A)", None, None, [], []),
+                   ([["AID_イシュマール", "女", "身体B", "マント無し"], ["AID_カスミ", "マント無し"]], [], "CD_IsmF01 (-AB)", None, None,
+                    [], [])]           # no hood alternative: left as it is
+        out, changes = ra.apply_outfits(outfit_asset_table(entries), looks=[])
+        got, _ = outfit_entries(out)
+        self.assertEqual(got[1][0], [hood] + [["AID_カスミ", "!AID_フード無し", g] for g in self.G] + [["AID_カスミ", "デモ"]])
+        self.assertEqual(got[1][1:], entries[1][1:])
+        self.assertEqual([got[0], got[2]], [entries[0], entries[2]])
+        self.assertEqual(changes, ["look entry 1: the second Eshmel's hood, personal outfit only"])
+
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
 class TestOutfitsInGame(unittest.TestCase):
-    """The game's AssetTable.bin after apply_assets: only the 29 own entries, the 3 animation entries and the 29 new entries change;
+    """The game's AssetTable.bin after apply_assets: only the 28 own entries, the 3 animation entries and the 28 new entries change;
     in a class each look wears a class outfit, with the personal outfit (cutscenes, the hub, no class) its own as before."""
 
     @classmethod
@@ -447,7 +462,8 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(len(after), len(before) + len(ra.OUTFIT_LOOKS))
         self.assertEqual(heads, [(0x10000 | i, h) for i, (_, h) in enumerate(heads)])
         self.assertEqual(ra.outfit_line(self.changes, self.after).split(" (fnv1a64")[0],
-                         "randomizer: AssetTable.bin: class outfits: 29 looks, 3 animation entries with the personal outfit only, 0 skipped")
+                         "randomizer: AssetTable.bin: class outfits: 28 looks, 3 animation entries with the personal outfit only, 0 second "
+                         "Eshmel hood entries, 0 skipped")
         owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
         j = changed = gated = 0
         for i, e in enumerate(after):
@@ -471,7 +487,31 @@ class TestOutfitsInGame(unittest.TestCase):
                 gated += 1
                 self.assertEqual((e[1:]), old[1:])
                 self.assertEqual(e[0], [alt + ["デフォルト衣装"] if any(t in owns for t in alt) else alt for alt in old[0]])
-        self.assertEqual((j, changed, gated), (len(before), 29, 3))
+        self.assertEqual((j, changed, gated), (len(before), 28, 3))
+
+    def test_hood(self):
+        """With the hooded second Eshmel, her alternatives in Eshmel's two hood entries (the hood with its head, the hooded body) get
+        the gate: in a class she wears the class outfit and no hood; with the personal outfit her hooded look, as before."""
+        with open(os.path.join(ROMFS, "GameData", "AssetTable.bin"), "rb") as fh:
+            before, _ = ra.apply_assets(fh.read(), kasumi=ru.draw_kasumi(1, hood=True))
+        after, changes = ra.apply_outfits(before)
+        self.assertIn(", 2 second Eshmel hood entries, ", ra.outfit_line(changes, after))
+        b, a = outfit_entries(before)[0], outfit_entries(after)[0]
+        owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
+        own = [e for e in a if e[2] and any(len(alt) == 2 and alt[0] in owns and alt[1] in ra.OUTFIT_GATE for alt in e[0])]
+        a = [e for e in a if e not in own]          # without the 28 new entries, the rest lines up with before
+        self.assertEqual(len(a), len(b))
+        hooded = [i for i, e in enumerate(b) if any(ru.ESHMEL_HOOD in alt for alt in e[0]) and e != a[i]]
+        self.assertEqual(len(hooded), 2)
+        for i in hooded:
+            self.assertEqual(a[i][1:], b[i][1:])
+            self.assertEqual([alt for alt in a[i][0] if ru.KASUMI_AID not in alt], [alt for alt in b[i][0] if ru.KASUMI_AID not in alt])
+            self.assertTrue(all(any(g in alt for g in ra.OUTFIT_GATE) for alt in a[i][0] if ru.KASUMI_AID in alt))
+        ctx = {ru.KASUMI_AID, "女", "JID_ドルイド"}
+        self.assertTrue(self.wears(outfit_entries(after)[0], ctx).startswith("CD_4"))
+        self.assertEqual(self.wears(outfit_entries(before)[0], ctx), "CD_IsmF01 (-A)")
+        for extra in ({"デフォルト衣装"}, {"デモ", "デフォルト衣装"}, {"拠点"}):
+            self.assertEqual(self.wears(outfit_entries(after)[0], ctx | extra), "CD_IsmF01 (-A)")
 
     def test_what_they_wear(self):
         before, _ = outfit_entries(self.before)

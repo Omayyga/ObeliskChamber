@@ -5,7 +5,7 @@ import gamedata_bin
 import gamedata_edit
 
 from .common import fnv1a64
-from .units import KASUMI_AID, KASUMI_SLOT_FORM, kasumi_alternatives
+from .units import ESHMEL_HOOD, KASUMI_AID, KASUMI_SLOT_FORM, kasumi_alternatives
 from .rigs import KASUMI_FACE, KASUMI_FACE_UW, KASUMI_LOOK
 
 # AssetTable.bin: Underworld forms. The engine gives units of the Underworld Army the keyword SID_冥界兵; a look entry whose condition is
@@ -80,11 +80,15 @@ FOOT_CLASS_TERMS = ("SID_歩兵", "デモ", "拠点")      # and any JID_ term
 # outfit's accessories, its body animation sets AB_) move to a new entry like a playable character's, right after it; the accessories
 # leave "null(<point>)" behind (nothing on that point in a class, as a playable character's own entry has). Their own on-foot sets
 # (FOOT_SETS, which step 6 guarded) also need デフォルト衣装, as the vanilla lords' do: in a class they use the class's motions. Goliath
-# stays as he is (his build, 7, is a giant's: no class outfit is made for it). The 21 pool looks, then the 8 named bosses outside the
-# pool that randomize_classes gives a class. Underworld, Part 3 and special story forms (AID_x & another key) keep their own entries.
+# stays as he is (his build, 7, is a giant's: no class outfit is made for it); Katarina too (owner, 2026-12-15, after the test: her
+# BD_222 body's class outfit showed her as a bare mannequin). The 20 pool looks, then the 8 named bosses outside the pool that
+# randomize_classes gives a class. Underworld, Part 3 and special story forms (AID_x & another key) keep their own entries.
+# The second Eshmel (KASUMI_AID) wears Eshmel's outfit entries, which are gated already; but the hooded easter egg also matches
+# Eshmel's hood entries (an alternative with ESHMEL_HOOD: the hood with its head, the hooded body), which have no gate (in the game the
+# hood is a story variable): her alternatives there get OUTFIT_GATE, so in a class the hood goes and the class outfit shows (owner).
 OUTFIT_LOOKS = """
     ソティス ダグザ ソレル フォトナ ユ・ファス ライラー イシエト マンダラン ベラフィ ガブリエル ゼノン オルフェウス ドレイク ブレザ アラゴ
-    ヴァンダル マハマドゥ コーエン ハンノ カタリナ ハンニバル
+    ヴァンダル マハマドゥ コーエン ハンノ ハンニバル
     ハリソン ヤヌアリウス ウイニキウス ヤシン ネロ ウィリー タレク イディ
 """.split()
 OUTFIT_GATE = ("JID_無職", "デフォルト衣装", "デモ", "拠点")
@@ -602,6 +606,8 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         accessories with each "<name>(<point>)" as "null(<point>)", its animations without the AB_ sets;
       - each entry with only a condition and animations that adds one of FOOT_SETS[AID_x] gets OUTFIT_DEFAULT in each alternative that
         names AID_x and has none of OUTFIT_GATE (its condition list rebuilt at the end of the data).
+    And each entry with an alternative naming ESHMEL_HOOD: each alternative naming KASUMI_AID with none of OUTFIT_GATE becomes that
+    alternative times OUTFIT_GATE, in its place (its condition list rebuilt at the end of the data, after the others).
     The new lists go at the end of the data (for each R in file order: O's condition list, O's accessories and animations, R's
     accessories and animations; then the rebuilt conditions), the new entries after their R from the last up, and every look entry's
     header (u32 count << 16 | index, u32 row << 16) then follows its position: index = position, row = the vanilla row of that
@@ -656,6 +662,18 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
             if new != conds[r]:
                 gated.append((r, new))
                 changes.append("look entry %d: %s with the personal outfit only" % (i, ", ".join(foot)))
+    for i, r in enumerate(entries):         # the second Eshmel's hood (the easter egg's)
+        if not any(ESHMEL_HOOD in alt for alt in conds[r]):
+            continue
+        new = []
+        for alt in conds[r]:
+            if KASUMI_AID in alt and not any(t in OUTFIT_GATE for t in alt):
+                new += [alt + [g] for g in OUTFIT_GATE]
+            else:
+                new.append(list(alt))
+        if new != conds[r]:
+            gated.append((r, new))
+            changes.append("look entry %d: the second Eshmel's hood, personal outfit only" % i)
     if not outfits and not gated:
         return bytes(data), changes
 
@@ -737,6 +755,7 @@ def outfit_line(changes, edited):
     """The log line for apply_outfits."""
     looks = sum(1 for c in changes if ": class outfits (look entry " in c)
     gated = sum(1 for c in changes if c.endswith(" with the personal outfit only"))
+    hood = sum(1 for c in changes if c.endswith(": the second Eshmel's hood, personal outfit only"))
     skipped = sum(1 for c in changes if c.endswith(": skipped"))
-    return ("randomizer: AssetTable.bin: class outfits: %d looks, %d animation entries with the personal outfit only, %d skipped "
-            "(fnv1a64 %016x)" % (looks, gated, skipped, fnv1a64(edited)))
+    return ("randomizer: AssetTable.bin: class outfits: %d looks, %d animation entries with the personal outfit only, %d second Eshmel "
+            "hood entries, %d skipped (fnv1a64 %016x)" % (looks, gated, hood, skipped, fnv1a64(edited)))
