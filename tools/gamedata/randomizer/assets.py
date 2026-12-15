@@ -95,6 +95,10 @@ OUTFIT_GATE = ("JID_無職", "デフォルト衣装", "デモ", "拠点")
 OUTFIT_FIELDS = ("体モデル", "足音", "鎧(服)材質", "足跡エフェクト")
 OUTFIT_DEFAULT = "デフォルト衣装"
 OUTFIT_NULL = "null"
+# In a class she keeps the hood's glowing eyes (owner, 2026-12-15: the hooded draw only): Eshmel's hood entry for her hairstyle sets a
+# hooded head (HD_Ism??f, the glow; its dark eye whites never show: the skin colour entries after it set them, Eshmel's too); a new
+# entry right after it gives her that head and its expressions in a class (none of OUTFIT_GATE), without the hood or the hood hair.
+OUTFIT_EYES = ("頭モデル", "表情アニメ")
 
 
 def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, cutscene_faces=CUTSCENE_FACES, kasumi=None, generals=None):
@@ -607,9 +611,12 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
       - each entry with only a condition and animations that adds one of FOOT_SETS[AID_x] gets OUTFIT_DEFAULT in each alternative that
         names AID_x and has none of OUTFIT_GATE (its condition list rebuilt at the end of the data).
     And each entry with an alternative naming ESHMEL_HOOD: each alternative naming KASUMI_AID with none of OUTFIT_GATE becomes that
-    alternative times OUTFIT_GATE, in its place (its condition list rebuilt at the end of the data, after the others).
-    The new lists go at the end of the data (for each R in file order: O's condition list, O's accessories and animations, R's
-    accessories and animations; then the rebuilt conditions), the new entries after their R from the last up, and every look entry's
+    alternative times OUTFIT_GATE, in its place (its condition list rebuilt at the end of the data, after the others); when the entry
+    sets a head model (the hood entry of her hairstyle), a new look entry E right after it (a copy of the same template) has those
+    alternatives each with all of OUTFIT_GATE negated (in a class), its OUTFIT_EYES (the same pointers), and no animations.
+    The new lists go at the end of the data (for each R or E in file order: O's condition list, O's accessories and animations, R's
+    accessories and animations; E's condition list; then the rebuilt conditions), the new entries after theirs from the last up, and
+    every look entry's
     header (u32 count << 16 | index, u32 row << 16) then follows its position: index = position, row = the vanilla row of that
     position (new positions past the old end: the last row + 1, + 2...)."""
     b = gamedata_bin.GameDataBin(bytes(data))
@@ -618,6 +625,8 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         return bytes(data), []          # not the table this knows (the runtime logs it and leaves it)
     f_cond, f_anim, f_acc = (assets.field(n).off for n in ("条件", "アニメ", "アクセサリ"))
     moved = [assets.field(n) for n in OUTFIT_FIELDS]
+    names = {f.name for f in assets.fields}
+    eye_fields = [assets.field(n) for n in OUTFIT_EYES] if set(OUTFIT_EYES) <= names else None
     H, size = gamedata_bin.HEADER, assets.rec_size
     changes = []
 
@@ -652,6 +661,7 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
                         [nulled(a) for a in acc], [a for a in anims if not a.startswith("AB_")]))
     outfits.sort(key=lambda o: o[0])
     gated = []          # (entry, [alternatives]): its condition list, rebuilt at the end of the data
+    eyes = []           # (the hood entry, [E's alternatives])
     for own, aid, *_ in outfits:
         sets = FOOT_SETS.get(aid, [])
         for i, r in enumerate(entries):
@@ -674,26 +684,31 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         if new != conds[r]:
             gated.append((r, new))
             changes.append("look entry %d: the second Eshmel's hood, personal outfit only" % i)
+            if eye_fields is not None and b.ptr(r + eye_fields[0].off) is not None:
+                eyes.append((r, [alt + ["!" + g for g in OUTFIT_GATE] for alt in conds[r]
+                                 if KASUMI_AID in alt and not any(t in OUTFIT_GATE for t in alt)]))
+                changes.append("look entry %d: the second Eshmel's hooded head in a class" % i)
     if not outfits and not gated:
         return bytes(data), changes
 
     def cond_size(alts):
         return 16 * len(alts) + 8 * sum(len(a) for a in alts)
     aux_size = sum(cond_size(o[2]) + 8 * (len(o[3]) + len(o[4]) + len(o[5]) + len(o[6])) for o in outfits)
-    aux_size += sum(cond_size(a) for _, a in gated)
+    aux_size += sum(cond_size(a) for _, a in gated) + sum(cond_size(a) for _, a in eyes)
+    inserts = sorted([(o[0], o) for o in outfits] + [(h, (h, a)) for h, a in eyes], key=lambda x: x[0])   # (after it, what)
     labels = {name: at for at, name in b.labels}
-    data_end, n = b.data_size, len(outfits)
+    data_end, n = b.data_size, len(inserts)
     e = gamedata_edit.Editor(data)
     e.u32(labels["アセットテーブル"] + 0x10, (len(entries) + n) << 16)
-    # the inserts: the lists at the end of the data, then the new entries from the last R up
+    # the inserts: the lists at the end of the data, then the new entries from the last up
     e.insert(data_end, bytes(aux_size))
     tpl_raw = bytes(b.d[H + tpl:H + tpl + size])
-    for own, *_ in reversed(outfits):
-        e.insert(own + size, tpl_raw)
+    for pos, _ in reversed(inserts):
+        e.insert(pos + size, tpl_raw)
 
     def now(at):
         """Where an offset of the file as it was is now."""
-        return at + size * sum(1 for own, *_ in outfits if own + size <= at) + (aux_size if at >= data_end else 0)
+        return at + size * sum(1 for pos, _ in inserts if pos + size <= at) + (aux_size if at >= data_end else 0)
 
     def cond_list(at, alts):
         strs = at + 16 * len(alts)
@@ -718,9 +733,23 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         return at + 8 * len(items)
 
     lists = data_end + size * n
-    for k, (own, aid, o_alts, o_acc, o_sets, r_acc, r_anims) in enumerate(outfits):
-        rec = own + size * (k + 1)          # right after R, which the k new entries before it have moved
-        mine = own + size * k               # R itself
+    for k, (pos, item) in enumerate(inserts):
+        rec = pos + size * (k + 1)          # right after R (or the hood entry), which the k new entries before it have moved
+        mine = pos + size * k               # R (or the hood entry) itself
+        if len(item) == 2:                  # E: the hooded head in a class
+            e_alts = item[1]
+            e.u32(rec + f_cond, len(e_alts) | 16 << 16)
+            e.set_ptr(rec + f_cond + 8, lists)
+            lists = cond_list(lists, e_alts)
+            for f in eye_fields:
+                e.data[rec + f.off:rec + f.off + f.size] = b.d[H + pos + f.off:H + pos + f.off + f.size]
+                for o in range(f.off, f.off + f.size, 8):
+                    if pos + o in b.ptrs:
+                        e.copy_ptr(rec + o, mine + o)
+            lists = string_list(rec + f_acc, lists, [])
+            lists = string_list(rec + f_anim, lists, [])
+            continue
+        own, aid, o_alts, o_acc, o_sets, r_acc, r_anims = item
         e.u32(rec + f_cond, len(o_alts) | 16 << 16)
         e.set_ptr(rec + f_cond + 8, lists)
         lists = cond_list(lists, o_alts)
@@ -756,6 +785,7 @@ def outfit_line(changes, edited):
     looks = sum(1 for c in changes if ": class outfits (look entry " in c)
     gated = sum(1 for c in changes if c.endswith(" with the personal outfit only"))
     hood = sum(1 for c in changes if c.endswith(": the second Eshmel's hood, personal outfit only"))
+    eyes = sum(1 for c in changes if c.endswith(": the second Eshmel's hooded head in a class"))
     skipped = sum(1 for c in changes if c.endswith(": skipped"))
     return ("randomizer: AssetTable.bin: class outfits: %d looks, %d animation entries with the personal outfit only, %d second Eshmel "
-            "hood entries, %d skipped (fnv1a64 %016x)" % (looks, gated, hood, skipped, fnv1a64(edited)))
+            "hood entries, %d hooded heads in a class, %d skipped (fnv1a64 %016x)" % (looks, gated, hood, eyes, skipped, fnv1a64(edited)))

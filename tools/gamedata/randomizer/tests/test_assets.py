@@ -412,7 +412,7 @@ class TestOutfits(unittest.TestCase):
         self.assertEqual(heads, [(0x10000 | i, (3 + i) << 16) for i in range(len(got))])
         self.assertEqual(ra.outfit_line(changes, out).split(" (fnv1a64")[0],
                          "randomizer: AssetTable.bin: class outfits: 3 looks, 1 animation entries with the personal outfit only, 0 second "
-                         "Eshmel hood entries, 0 skipped")
+                         "Eshmel hood entries, 0 hooded heads in a class, 0 skipped")
 
     def test_nothing_to_do(self):
         data = outfit_asset_table(self.ENTRIES)
@@ -463,7 +463,7 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(heads, [(0x10000 | i, h) for i, (_, h) in enumerate(heads)])
         self.assertEqual(ra.outfit_line(self.changes, self.after).split(" (fnv1a64")[0],
                          "randomizer: AssetTable.bin: class outfits: 28 looks, 3 animation entries with the personal outfit only, 0 second "
-                         "Eshmel hood entries, 0 skipped")
+                         "Eshmel hood entries, 0 hooded heads in a class, 0 skipped")
         owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
         j = changed = gated = 0
         for i, e in enumerate(after):
@@ -495,11 +495,19 @@ class TestOutfitsInGame(unittest.TestCase):
         with open(os.path.join(ROMFS, "GameData", "AssetTable.bin"), "rb") as fh:
             before, _ = ra.apply_assets(fh.read(), kasumi=ru.draw_kasumi(1, hood=True))
         after, changes = ra.apply_outfits(before)
-        self.assertIn(", 2 second Eshmel hood entries, ", ra.outfit_line(changes, after))
+        self.assertIn(", 2 second Eshmel hood entries, 1 hooded heads in a class, ", ra.outfit_line(changes, after))
         b, a = outfit_entries(before)[0], outfit_entries(after)[0]
         owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
         own = [e for e in a if e[2] and any(len(alt) == 2 and alt[0] in owns and alt[1] in ra.OUTFIT_GATE for alt in e[0])]
-        a = [e for e in a if e not in own]          # without the 28 new entries, the rest lines up with before
+        not_gate = ["!" + g for g in ra.OUTFIT_GATE]
+        eyes = [i for i, e in enumerate(a) if e[0] and all(alt[0] == ru.KASUMI_AID and alt[-4:] == not_gate for alt in e[0])]
+        self.assertEqual(len(eyes), 1)
+        # E: right after the hood entry of her hairstyle, her alternatives there in a class; no model, sets, footprints or accessories
+        self.assertTrue(any(ru.ESHMEL_HOOD in alt for alt in a[eyes[0] - 1][0]))
+        self.assertEqual(a[eyes[0]][1:], ([], None, None, None, [], []))
+        hooded_alts = [alt[:-1] for alt in a[eyes[0] - 1][0] if alt[0] == ru.KASUMI_AID and alt[-1] == ra.OUTFIT_GATE[0]]
+        self.assertEqual([alt[:-4] for alt in a[eyes[0]][0]], hooded_alts)
+        a = [e for i, e in enumerate(a) if e not in own and i != eyes[0]]    # without the new entries, the rest lines up
         self.assertEqual(len(a), len(b))
         hooded = [i for i, e in enumerate(b) if any(ru.ESHMEL_HOOD in alt for alt in e[0]) and e != a[i]]
         self.assertEqual(len(hooded), 2)
@@ -512,6 +520,20 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(self.wears(outfit_entries(before)[0], ctx), "CD_IsmF01 (-A)")
         for extra in ({"デフォルト衣装"}, {"デモ", "デフォルト衣装"}, {"拠点"}):
             self.assertEqual(self.wears(outfit_entries(after)[0], ctx | extra), "CD_IsmF01 (-A)")
+        # her head in a class: the hooded one (the glowing eyes), as with the hood; the hood's own head entry says which
+        bb = gb.GameDataBin(after)
+        t = bb.table("アセットテーブル")
+        f_head = t.field("頭モデル").off
+        heads = [(bb.string(r + f_head), e[0]) for r, e in zip(t.records(), outfit_entries(after)[0])]
+
+        def head(context):
+            got = None
+            for h, alts in heads:
+                if h and any(alt and all((x[1:] not in context) if x.startswith("!") else (x in context) for x in alt) for alt in alts):
+                    got = h
+            return got
+        self.assertEqual(head(ctx), head(ctx | {"デフォルト衣装"}))
+        self.assertTrue(head(ctx).endswith("f"), head(ctx))
 
     def test_what_they_wear(self):
         before, _ = outfit_entries(self.before)
