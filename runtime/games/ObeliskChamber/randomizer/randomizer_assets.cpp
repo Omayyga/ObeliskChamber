@@ -202,7 +202,8 @@ constexpr const char* kOutfitNull = "null";
 // The hooded second Eshmel keeps the hood's glowing eyes in a class, without the hooded head's darker face (randomizer/assets.py
 // OUTFIT_EYES, which says why): a new entry after Eshmel's hood entry for her hairstyle (head HD_<kKasumiEyeSource>f) gives her the head
 // HD_<kKasumiEyeCopy> and the entry's expressions (頭モデル, 表情アニメ). That head is a copy of her plain one (add_runtime_copy): the name
-// inside the model renamed, the same length, and the eye material's kKasumiEyeValues (the hooded head's: the glow and its tint).
+// inside the model renamed, the same length, and the eye material's kKasumiEyeValues (the hooded head's: the glow and the iris gradient;
+// not its eye colour multiplier, which the plain head's eye shader applies around the eyes too: her face showed dark red).
 const char* const kOutfitEyes[] = {"\xe9\xa0\xad\xe3\x83\xa2\xe3\x83\x87\xe3\x83\xab", "\xe8\xa1\xa8\xe6\x83\x85\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1"};
 constexpr const char* kKasumiEyeSource = "IsmF01";
 constexpr const char* kKasumiEyeCopy = "KsmF01";
@@ -212,7 +213,6 @@ struct EyeValue {
     std::vector<uint32_t> bits;
 };
 const EyeValue kKasumiEyeValues[] = {
-    {"BaseColorMultiplier0", {0x3efb65d9, 0x3e2f8d67, 0x3d73c385}},              // 0.491, 0.171, 0.060
     {"EyeGradationBottomColor", {0x3f42a993, 0x3f3bc6a8, 0x3ee50481, 0x3f800000}},  // 0.760, 0.734, 0.447, 1
     {"BlackEyeEmissionIntensity", {0x40c00000}},                                     // 6.0 (the plain head: 1.0)
 };

@@ -537,7 +537,7 @@ class TestOutfitsInGame(unittest.TestCase):
 
     def test_eye_files(self):
         """Her glowing head's two files: the model differs from her plain head's only in its name (one byte: Ism -> Ksm), the material
-        only in the three eye values, which are the hooded head's."""
+        only in the two eye values, which are the hooded head's; its eye colour multiplier stays the plain head's."""
         import inspect_romfs
         import struct
 
@@ -553,7 +553,7 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual([i for i in range(len(model)) if model[i] != out[i]], [model.index(b"\x09\x00HD_IsmF01\x00") + 5])
         material = read(paths["Character/HD/KsmF01/HD_KsmF01.matb.zst"])
         out, n = ra.kasumi_eye_material(material)
-        self.assertEqual(n, 3)
+        self.assertEqual(n, 2)
         hooded = read("Character/HD/IsmF01f/HD_IsmF01f.matb.zst")
 
         def values(d, name):
@@ -563,6 +563,7 @@ class TestOutfitsInGame(unittest.TestCase):
         for name, bits in ra.KASUMI_EYE_VALUES:
             self.assertEqual(values(out, name), bits)
             self.assertEqual(values(hooded, name), bits)        # the hooded head's own
+        self.assertEqual(values(out, "BaseColorMultiplier0"), values(material, "BaseColorMultiplier0"))
         changed = {i for i in range(len(material)) if material[i] != out[i]}
         self.assertTrue(changed and len(out) == len(material))
         self.assertEqual(ra.kasumi_eye_material(b"no material")[1], 0)

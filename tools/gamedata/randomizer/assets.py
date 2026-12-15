@@ -103,13 +103,14 @@ OUTFIT_NULL = "null"
 # expressions. That head is a copy of her plain one, Character/HD/<KASUMI_EYE_SOURCE>/HD_<KASUMI_EYE_SOURCE>.bfres and .matb, made
 # by the runtime as the game loads (the owner's own Eshmel wears the plain one: it stays as it is): its name inside the model renamed
 # (same length) and the eye material's KASUMI_EYE_VALUES, the hooded head's (Character/HD/IsmF01f/HD_IsmF01f.matb): the emission that
-# makes the glow and its warm tint. Her hairstyle is the easter egg's (units.KASUMI_EGG: female, B), whose head is IsmF01.
+# makes the glow and the iris gradient. Not its BaseColorMultiplier0 (0.491, 0.171, 0.060): the plain head's eye shader (EyeEx, the
+# hooded head's is Eye) applies it around the eyes too, and the owner's test of adba3db showed her whole face dark red. Her hairstyle
+# is the easter egg's (units.KASUMI_EGG: female, B), whose head is IsmF01.
 OUTFIT_EYES = ("頭モデル", "表情アニメ")
 KASUMI_EYE_SOURCE = "IsmF01"
 KASUMI_EYE_COPY = "KsmF01"
 KASUMI_EYE_MATERIAL = "Mat_Eye"
-KASUMI_EYE_VALUES = (("BaseColorMultiplier0", (0x3efb65d9, 0x3e2f8d67, 0x3d73c385)),                   # 0.491, 0.171, 0.060
-                     ("EyeGradationBottomColor", (0x3f42a993, 0x3f3bc6a8, 0x3ee50481, 0x3f800000)),     # 0.760, 0.734, 0.447, 1
+KASUMI_EYE_VALUES = (("EyeGradationBottomColor", (0x3f42a993, 0x3f3bc6a8, 0x3ee50481, 0x3f800000)),     # 0.760, 0.734, 0.447, 1
                      ("BlackEyeEmissionIntensity", (0x40c00000,)))                                       # 6.0 (the plain head: 1.0)
 
 
