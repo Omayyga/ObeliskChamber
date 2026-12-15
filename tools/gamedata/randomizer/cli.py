@@ -14,7 +14,7 @@ from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, generals, kas
                     make_mapping, mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
 from .diadems import (apply_diadems, apply_growth_diadems, apply_item_diadems, apply_skill_diadems, apply_skill_treasure, diadem_idents,
                       diadem_lines, diadem_name, draw_diadems, draw_treasure)
-from .assets import apply_assets, assets_line, foot_line, generals_line, part3_line
+from .assets import apply_assets, apply_outfits, assets_line, foot_line, generals_line, outfit_line, part3_line
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
@@ -533,6 +533,8 @@ def main(argv=None):
         print(generals_line(changes))
         print(foot_line(changes))
         print(assets_line(changes, edited_assets))
+        edited_assets, outfits = apply_outfits(edited_assets)       # class outfits, on what the steps above left
+        print(outfit_line(outfits, edited_assets))
         if a.o_assets:
             with open(a.o_assets, "wb") as fh:
                 fh.write(edited_assets)

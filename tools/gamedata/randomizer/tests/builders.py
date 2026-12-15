@@ -467,6 +467,65 @@ def anim_asset_table(entries):
     return b.build()
 
 
+
+OUTFIT_COLUMNS = (("条件", "string[,]", 16, 0x20), ("アニメ", "string[]", 16, 0x30), ("体モデル", "string", 8, 0x40),
+                  ("足音", "string", 8, 0x48), ("鎧(服)材質", "string", 8, 0x50), ("足跡エフェクト", "string[]", 16, 0x58),
+                  ("アクセサリ", "string[]", 16, 0x68))
+
+
+def outfit_asset_table(entries):
+    """entries: ([[condition strings], ...], [animation sets], body model, footsteps, material, [footprints], [accessories]) (None:
+    no value). Returns AssetTable.bin bytes: look entries with the fields apply_outfits reads (rows 3, 4, 5...)."""
+    b = Builder()
+    late = []           # (at, alternatives or None, items)
+
+    def write_entry(at, row):
+        alts, anims, body, sound, material, foot, acc = row[1:]
+        late.append((at + 0x20, alts, None))
+        late.append((at + 0x30, None, anims))
+        b.strptr(at + 0x40, body)
+        b.strptr(at + 0x48, sound)
+        b.strptr(at + 0x50, material)
+        late.append((at + 0x58, None, foot))
+        late.append((at + 0x68, None, acc))
+
+    table(b, "アセットテーブル", list(OUTFIT_COLUMNS), 0x78, [(None,) + tuple(row) for row in entries], write_entry)
+    for at, alts, items in late:
+        if alts is None:
+            string_list(b, at, items)
+            continue
+        struct.pack_into("<I", b.data, at, len(alts) | 16 << 16)
+        arr = len(b.data)
+        b.data += bytes(16 * len(alts))
+        struct.pack_into("<Q", b.data, at + 8, arr)
+        b.rel.append(at + 8)
+        for i, alt in enumerate(alts):
+            string_list(b, arr + 16 * i, alt)
+    b.labels.sort()
+    return b.build()
+
+
+def outfit_entries(data):
+    """[(alternatives, sets, body, footsteps, material, footprints, accessories)] of an AssetTable.bin's look entries, and their
+    headers [(u32 at 0x10, u32 at 0x14)], read by field name."""
+    b = gb.GameDataBin(data)
+    t = b.table("アセットテーブル")
+    off = {f.name: f.off for f in t.fields}
+
+    def strings(at):
+        arr = b.ptr(at + 8)
+        return [] if arr is None else [b.string(arr + 8 * i) for i in range(b.u32(at) & 0xFFFF)]
+
+    out, heads = [], []
+    for rec in t.records():
+        word, arr = b.u32(rec + off["条件"]), b.ptr(rec + off["条件"] + 8)
+        alts = [] if arr is None else [strings(arr + (word >> 16) * k) for k in range(word & 0xFFFF)]
+        out.append((alts, strings(rec + off["アニメ"]), b.string(rec + off["体モデル"]), b.string(rec + off["足音"]),
+                    b.string(rec + off["鎧(服)材質"]), strings(rec + off["足跡エフェクト"]), strings(rec + off["アクセサリ"])))
+        heads.append((b.u32(rec + 0x10), b.u32(rec + 0x14)))
+    return out, heads
+
+
 def look_entries(data):
     """[(alternatives, animation sets, body model)] of an AssetTable.bin's look entries."""
     b = gb.GameDataBin(data)

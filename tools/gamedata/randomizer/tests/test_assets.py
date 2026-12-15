@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests of living and Underworld forms, cutscene portraits and the foot idle (randomizer/assets.py)."""
+"""Tests of living and Underworld forms, cutscene portraits, the foot idle and the class outfits (randomizer/assets.py)."""
 import os
 import sys
 import unittest
@@ -7,7 +7,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 import gamedata_bin as gb  # noqa: E402
 from randomizer import units as ru, assets as ra  # noqa: E402
-from randomizer.tests.builders import GUARD, LOCO, ROMFS, ROWS, anim_asset_table, asset_table, look_entries, person  # noqa: E402
+from randomizer.tests.builders import (GUARD, LOCO, ROMFS, ROWS, anim_asset_table, asset_table, look_entries, outfit_asset_table,  # noqa: E402
+                                       outfit_entries, person)
 
 
 class TestUnderworldForms(unittest.TestCase):
@@ -369,6 +370,132 @@ class TestFootSetsInGame(unittest.TestCase):
                         for k, s in after.items():
                             if s not in sets:
                                 self.assertEqual(before.get(k), s, (aid, sorted(ctx), k)) if before.get(k) not in sets else None
+
+
+class TestOutfits(unittest.TestCase):
+    G = list(ra.OUTFIT_GATE)
+    ENTRIES = [
+        ([["SID_歩兵", "AID_ゴライアス", "!重装移動"]], ["AB_720MA_W#"], None, None, None, [], []),          # 0: the template
+        ([["JID_闘士", "男"]], [], "CD_304#", "Boots", "MetalArmor1", [], []),                           # 1: a class entry
+        ([["AID_ドレイク"]], [], "CD_400a", "Boots", "Clothes2", [], ["AC_400a(Jnt_C_Head)"]),           # 2: Drake's own
+        ([["AID_ドレイク", "SID_冥界兵"]], [], None, None, None, [], []),                                 # 3: later: stays after O
+        ([["AID_コーエン"]], ["AB_175MA_W0", "AE_175M"], "CD_418d", "Boots", "MetalClothes1", ["Eff_A (Jnt_L_Foot)"],
+         ["AC_175(Jnt_C_Head)", "null(Loc_C_Quiver)"]),                                                # 4: Cohen's own
+        ([["AID_ザーコネ"]], ["AE_094M"], None, None, None, [], ["null(Jnt_C_Head)"]),                    # 5: playable: no body
+        ([["AID_ゴライアス"]], [], "CD_029", "BarefootH", "MetalArmor3", [], []),                         # 6: not in the list
+        ([["AID_ダグザ", "SID_歩兵", "!重装移動"], ["男", "ダンジョン"]], ["AB_001MA_W#"], None, None, None, [], []),   # 7: Dagda's set
+        ([["AID_ダグザ", "デフォルト衣装", "SID_歩兵"]], ["AB_001MA_W#"], None, None, None, [], []),         # 8: already gated
+        ([["AID_ダグザ"], ["AID_ダグザ", "Spine"]], ["AE_001M"], "CD_001", "Barefoot", "Clothes3", [], []),   # 9: Dagda's own
+    ]
+
+    def test_outfits(self):
+        out, changes = ra.apply_outfits(outfit_asset_table(self.ENTRIES), looks=["ドレイク", "コーエン", "ダグザ"])
+        got, heads = outfit_entries(out)
+        x = self.ENTRIES
+        nothing = (None, None, None, [])
+        self.assertEqual(got, [
+            x[0], x[1],
+            ([["AID_ドレイク"]], [], *nothing, ["null(Jnt_C_Head)"]),
+            ([["AID_ドレイク", g] for g in self.G], [], "CD_400a", "Boots", "Clothes2", [], ["AC_400a(Jnt_C_Head)"]),
+            x[3],
+            ([["AID_コーエン"]], ["AE_175M"], *nothing, ["null(Jnt_C_Head)", "null(Loc_C_Quiver)"]),
+            ([["AID_コーエン", g] for g in self.G], ["AB_175MA_W0"], "CD_418d", "Boots", "MetalClothes1", ["Eff_A (Jnt_L_Foot)"],
+             ["AC_175(Jnt_C_Head)"]),
+            x[5], x[6],
+            ([["AID_ダグザ", "SID_歩兵", "!重装移動", "デフォルト衣装"], ["男", "ダンジョン"]], ["AB_001MA_W#"], *nothing, []),
+            x[8],
+            ([["AID_ダグザ"], ["AID_ダグザ", "Spine"]], ["AE_001M"], *nothing, []),
+            ([["AID_ダグザ", g] for g in self.G] + [["AID_ダグザ", "Spine", g] for g in self.G], [], "CD_001", "Barefoot", "Clothes3",
+             [], []),
+        ])
+        # the headers follow the positions: index, and the rows the builder gave (3, 4, ...), the last + 1, + 2, + 3 for the new ones
+        self.assertEqual(heads, [(0x10000 | i, (3 + i) << 16) for i in range(len(got))])
+        self.assertEqual(ra.outfit_line(changes, out).split(" (fnv1a64")[0],
+                         "randomizer: AssetTable.bin: class outfits: 3 looks, 1 animation entries with the personal outfit only, 0 skipped")
+
+    def test_nothing_to_do(self):
+        data = outfit_asset_table(self.ENTRIES)
+        out, changes = ra.apply_outfits(data, looks=["ザーコネ", "ハリソン"])     # no body in its own entry; none at all
+        self.assertEqual(out, data)
+        self.assertEqual(changes, ["AID_ザーコネ: skipped", "AID_ハリソン: skipped"])
+        data = asset_table([("", [["AID_ドレイク"]], None, [])], [("FID_カイ", "Kai0", "017_Std", 0)])
+        self.assertEqual(ra.apply_outfits(data), (data, []))                       # not the fields this reads
+
+
+@unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
+class TestOutfitsInGame(unittest.TestCase):
+    """The game's AssetTable.bin after apply_assets: only the 29 own entries, the 3 animation entries and the 29 new entries change;
+    in a class each look wears a class outfit, with the personal outfit (cutscenes, the hub, no class) its own as before."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ROMFS, "GameData", "AssetTable.bin"), "rb") as fh:
+            cls.before, _ = ra.apply_assets(fh.read())
+        cls.after, cls.changes = ra.apply_outfits(cls.before)
+
+    @staticmethod
+    def wears(entries, ctx):
+        body = None
+        for alts, _, b, *_ in entries:
+            if b and any(alt and all((t[1:] not in ctx) if t.startswith("!") else (t in ctx) for t in alt) for alt in alts):
+                body = b
+        return body
+
+    def test_entries(self):
+        before, _ = outfit_entries(self.before)
+        after, heads = outfit_entries(self.after)
+        self.assertEqual(len(after), len(before) + len(ra.OUTFIT_LOOKS))
+        self.assertEqual(heads, [(0x10000 | i, h) for i, (_, h) in enumerate(heads)])
+        self.assertEqual(ra.outfit_line(self.changes, self.after).split(" (fnv1a64")[0],
+                         "randomizer: AssetTable.bin: class outfits: 29 looks, 3 animation entries with the personal outfit only, 0 skipped")
+        owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
+        j = changed = gated = 0
+        for i, e in enumerate(after):
+            if any(len(alt) == 2 and alt[0] in owns and alt[1] in ra.OUTFIT_GATE for alt in e[0]) and e[2]:
+                continue                                    # a new entry O (checked below)
+            old = before[j]
+            j += 1
+            if e == old:
+                continue
+            if [alt for alt in old[0] if len(alt) == 1] and old[0][0][0] in owns:
+                changed += 1
+                self.assertEqual((e[0], e[2], e[3], e[4], e[5]), (old[0], None, None, None, []))
+                self.assertTrue(all(a.startswith("null(") for a in e[6]))
+                self.assertEqual(e[1], [s for s in old[1] if not s.startswith("AB_")])
+                o = after[i + 1]
+                self.assertEqual(o[0], [alt + [g] for alt in old[0] for g in ra.OUTFIT_GATE])
+                self.assertEqual(o[2:6], old[2:6])
+                self.assertEqual(o[1], [s for s in old[1] if s.startswith("AB_")])
+                self.assertEqual(o[6], [a for a in old[6] if not a.startswith("null(")])
+            else:
+                gated += 1
+                self.assertEqual((e[1:]), old[1:])
+                self.assertEqual(e[0], [alt + ["デフォルト衣装"] if any(t in owns for t in alt) else alt for alt in old[0]])
+        self.assertEqual((j, changed, gated), (len(before), 29, 3))
+
+    def test_what_they_wear(self):
+        before, _ = outfit_entries(self.before)
+        after, _ = outfit_entries(self.after)
+        b = gb.GameDataBin(self.before)
+        with open(os.path.join(ROMFS, "GameData", "Person.bin"), "rb") as fh:
+            p = gb.GameDataBin(fh.read())
+        t = next(iter(p.tables()))
+        sex = {}
+        for rec in t.records():
+            sex.setdefault(p.string(rec + t.field("アセットフラグ").off), p.u32(rec + t.field("性別").off) & 0xFF)
+        for n in ra.OUTFIT_LOOKS + ["ゴライアス", "ザーコネ", "カイ"]:
+            aid = "AID_" + n
+            s = "男" if sex.get(aid) == 1 else "女"
+            for job in ("JID_闘士", "JID_ブリガンド", "JID_ドルイド"):
+                ctx = {aid, s, job, "SID_歩兵"}
+                worn = self.wears(after, ctx)
+                if n == "ゴライアス":
+                    self.assertEqual(worn, self.wears(before, ctx))
+                else:
+                    self.assertTrue(worn is not None and worn.startswith(("CD_3", "CD_4")), (n, job, worn))   # a class outfit
+                for extra in ({"デフォルト衣装"}, {"デモ", "デフォルト衣装"}, {"拠点", "デフォルト衣装"}, {"JID_無職"}):
+                    self.assertEqual(self.wears(after, (ctx - {job} if "JID_無職" in extra else ctx) | extra),
+                                     self.wears(before, (ctx - {job} if "JID_無職" in extra else ctx) | extra), (n, extra))
 
 
 if __name__ == "__main__":

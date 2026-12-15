@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Living and Underworld forms, cutscene portraits and the foot idle: AssetTable.bin (a late edit, after Person.bin's mapping).
-// randomizer/assets.py apply_assets() in Python.
+// Living and Underworld forms, cutscene portraits, the foot idle and the class outfits: AssetTable.bin (a late edit, after Person.bin's
+// mapping). randomizer/assets.py apply_assets() and apply_outfits() in Python.
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -151,6 +151,247 @@ const FootSets kFootSets[] = {
 const char* const kFootGuard[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "!\xe9\x87\x8d\xe8\xa3\x85\xe7\xa7\xbb\xe5\x8b\x95"};   // SID_歩兵, !重装移動
 const char* const kFootClassTerms[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};   // SID_歩兵, デモ, 拠点
 constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";                                    // アニメ
+// Class outfits (randomizer/assets.py OUTFIT_LOOKS, which says why): these looks set their body in their own look entry, so they wore it
+// in every class; the outfit moves to a new entry right after it, gated as a playable character's personal outfit is (kOutfitGate),
+// and their own on-foot sets (kFootSets) need デフォルト衣装. Goliath stays (a giant's build). The 21 pool looks, then the 8 named bosses.
+const char* const kOutfitLooks[] = {
+    "\xe3\x82\xbd\xe3\x83\x86\xe3\x82\xa3\xe3\x82\xb9",   // ソティス
+    "\xe3\x83\x80\xe3\x82\xb0\xe3\x82\xb6",   // ダグザ
+    "\xe3\x82\xbd\xe3\x83\xac\xe3\x83\xab",   // ソレル
+    "\xe3\x83\x95\xe3\x82\xa9\xe3\x83\x88\xe3\x83\x8a",   // フォトナ
+    "\xe3\x83\xa6\xe3\x83\xbb\xe3\x83\x95\xe3\x82\xa1\xe3\x82\xb9",   // ユ・ファス
+    "\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\xa9\xe3\x83\xbc",   // ライラー
+    "\xe3\x82\xa4\xe3\x82\xb7\xe3\x82\xa8\xe3\x83\x88",   // イシエト
+    "\xe3\x83\x9e\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xa9\xe3\x83\xb3",   // マンダラン
+    "\xe3\x83\x99\xe3\x83\xa9\xe3\x83\x95\xe3\x82\xa3",   // ベラフィ
+    "\xe3\x82\xac\xe3\x83\x96\xe3\x83\xaa\xe3\x82\xa8\xe3\x83\xab",   // ガブリエル
+    "\xe3\x82\xbc\xe3\x83\x8e\xe3\x83\xb3",   // ゼノン
+    "\xe3\x82\xaa\xe3\x83\xab\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xa6\xe3\x82\xb9",   // オルフェウス
+    "\xe3\x83\x89\xe3\x83\xac\xe3\x82\xa4\xe3\x82\xaf",   // ドレイク
+    "\xe3\x83\x96\xe3\x83\xac\xe3\x82\xb6",   // ブレザ
+    "\xe3\x82\xa2\xe3\x83\xa9\xe3\x82\xb4",   // アラゴ
+    "\xe3\x83\xb4\xe3\x82\xa1\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xab",   // ヴァンダル
+    "\xe3\x83\x9e\xe3\x83\x8f\xe3\x83\x9e\xe3\x83\x89\xe3\x82\xa5",   // マハマドゥ
+    "\xe3\x82\xb3\xe3\x83\xbc\xe3\x82\xa8\xe3\x83\xb3",   // コーエン
+    "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8e",   // ハンノ
+    "\xe3\x82\xab\xe3\x82\xbf\xe3\x83\xaa\xe3\x83\x8a",   // カタリナ
+    "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab",   // ハンニバル
+    "\xe3\x83\x8f\xe3\x83\xaa\xe3\x82\xbd\xe3\x83\xb3",   // ハリソン
+    "\xe3\x83\xa4\xe3\x83\x8c\xe3\x82\xa2\xe3\x83\xaa\xe3\x82\xa6\xe3\x82\xb9",   // ヤヌアリウス
+    "\xe3\x82\xa6\xe3\x82\xa4\xe3\x83\x8b\xe3\x82\xad\xe3\x82\xa6\xe3\x82\xb9",   // ウイニキウス
+    "\xe3\x83\xa4\xe3\x82\xb7\xe3\x83\xb3",   // ヤシン
+    "\xe3\x83\x8d\xe3\x83\xad",   // ネロ
+    "\xe3\x82\xa6\xe3\x82\xa3\xe3\x83\xaa\xe3\x83\xbc",   // ウィリー
+    "\xe3\x82\xbf\xe3\x83\xac\xe3\x82\xaf",   // タレク
+    "\xe3\x82\xa4\xe3\x83\x87\xe3\x82\xa3",   // イディ
+};
+// JID_無職 (no class), デフォルト衣装 (the personal outfit option; the game adds it in cutscenes, the hub and the theatre), デモ, 拠点
+const char* const kOutfitGate[] = {"JID_\xe7\x84\xa1\xe8\x81\xb7", "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85",
+                                   "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};
+constexpr const char* kOutfitDefault = "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85";   // デフォルト衣装
+// the outfit fields that move: 体モデル, 足音, 鎧(服)材質 (strings), 足跡エフェクト (a list)
+const char* const kOutfitFields[] = {"\xe4\xbd\x93\xe3\x83\xa2\xe3\x83\x87\xe3\x83\xab", "\xe8\xb6\xb3\xe9\x9f\xb3",
+                                     "\xe9\x8e\xa7(\xe6\x9c\x8d)\xe6\x9d\x90\xe8\xb3\xaa",
+                                     "\xe8\xb6\xb3\xe8\xb7\xa1\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88"};
+constexpr uint32_t kOutfitFieldSizes[] = {8, 8, 8, 16};
+constexpr const char* kFieldAccessories = "\xe3\x82\xa2\xe3\x82\xaf\xe3\x82\xbb\xe3\x82\xb5\xe3\x83\xaa";   // アクセサリ
+constexpr const char* kOutfitNull = "null";
+
+// ---- class outfits: AssetTable.bin, after the steps below ---------------------------------------------------------------------------
+namespace {
+// randomizer/assets.py apply_outfits(), step for step (its docstring says what and why): for each look of kOutfitLooks, its own look
+// entry R (the first with an alternative "AID_x" alone and a body model) gets a new entry O right after it (a copy of the first entry
+// with only a condition and animations: R's alternatives each times kOutfitGate, R's outfit fields, R's accessories but "null(...)"
+// ones, R's AB_ sets); R loses the outfit fields and gets new lists (accessories as "null(<point>)", animations without AB_); the
+// entries with only a condition and animations that add one of kFootSets' sets of x get kOutfitDefault in each alternative naming x
+// with no kOutfitGate term. New lists at the end of the data, O after R from the last up, then every look entry's header follows its
+// position (index = position; row = the vanilla row of that position, then the last row + 1, + 2...).
+std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks, size_t* gated_n, size_t* skipped) {
+    *looks = *gated_n = *skipped = 0;
+    Bin b;
+    Table assets;
+    uint32_t f_cond = 0, f_anim = 0, f_acc = 0, f_out[std::size(kOutfitFields)] = {};
+    bool ok = b.open(d.data(), d.size()) && find_table(b, kTableAssets, &assets) && assets.count &&
+              find_field(b, assets, kFieldCond, 16, &f_cond) && find_field(b, assets, kFieldAnim, 16, &f_anim) &&
+              find_field(b, assets, kFieldAccessories, 16, &f_acc);
+    for (size_t i = 0; ok && i < std::size(kOutfitFields); ++i) ok = find_field(b, assets, kOutfitFields[i], kOutfitFieldSizes[i], &f_out[i]);
+    if (!ok) {
+        NXLOG_W(kTag, "randomizer: AssetTable.bin: not the asset table the randomizer knows: no class outfits");
+        return d;
+    }
+    using Strings = std::vector<std::string>;
+    const uint32_t size = assets.rec_size;
+    auto strings = [&](uint64_t at) {
+        Strings out;
+        if (b.is_ptr(at + 8))
+            for (uint32_t i = 0; i < (b.u32(at) & 0xFFFF); ++i) {
+                const char* s = b.string(b.u64(at + 8) + 8ull * i);
+                out.push_back(s ? s : "");
+            }
+        return out;
+    };
+    auto alts = [&](uint64_t rec) {
+        std::vector<Strings> out;
+        const uint32_t word = b.u32(rec + f_cond);
+        if (b.is_ptr(rec + f_cond + 8))
+            for (uint32_t i = 0; i < (word & 0xFFFF); ++i) out.push_back(strings(b.u64(rec + f_cond + 8) + uint64_t(word >> 16) * i));
+        return out;
+    };
+    auto only_anim = [&](uint64_t rec) {
+        for (uint32_t o = 0; o < size; o += 8)
+            if (b.is_ptr(rec + o) != (o == f_cond + 8 || o == f_anim + 8)) return false;
+        return true;
+    };
+    auto nulled = [&](const std::string& a) {
+        const size_t p = a.find('(');
+        return a.rfind(std::string(kOutfitNull) + "(", 0) == 0 || p == std::string::npos ? a : kOutfitNull + a.substr(p);
+    };
+    auto is_gate = [&](const std::string& t) {
+        for (const char* g : kOutfitGate)
+            if (t == g) return true;
+        return false;
+    };
+    std::vector<uint64_t> entries;
+    std::vector<std::vector<Strings>> conds;
+    for (uint32_t i = 0; i < assets.count; ++i) entries.push_back(assets.rec(i)), conds.push_back(alts(assets.rec(i)));
+    uint64_t tpl = 0;
+    bool have_tpl = false;
+    for (uint64_t r : entries)
+        if (only_anim(r)) {
+            tpl = r, have_tpl = true;
+            break;
+        }
+    struct Outfit {
+        uint64_t own;
+        std::string aid;
+        std::vector<Strings> o_alts;
+        Strings o_acc, o_sets, r_acc, r_anims;
+    };
+    std::vector<Outfit> outfits;
+    for (const char* stem : kOutfitLooks) {
+        const std::string aid = std::string("AID_") + stem;
+        size_t own = entries.size();
+        for (size_t i = 0; i < entries.size() && own == entries.size(); ++i)
+            if (b.is_ptr(entries[i] + f_out[0]) && std::find(conds[i].begin(), conds[i].end(), Strings{aid}) != conds[i].end()) own = i;
+        if (own == entries.size() || !have_tpl) {
+            ++*skipped;
+            continue;
+        }
+        Outfit o{entries[own], aid, {}, {}, {}, {}, {}};
+        for (const Strings& alt : conds[own])
+            for (const char* g : kOutfitGate) {
+                Strings a = alt;
+                a.push_back(g);
+                o.o_alts.push_back(a);
+            }
+        for (const std::string& a : strings(o.own + f_acc)) {
+            if (nulled(a) != a) o.o_acc.push_back(a);
+            o.r_acc.push_back(nulled(a));
+        }
+        for (const std::string& a : strings(o.own + f_anim)) (a.rfind("AB_", 0) == 0 ? o.o_sets : o.r_anims).push_back(a);
+        outfits.push_back(std::move(o));
+    }
+    std::stable_sort(outfits.begin(), outfits.end(), [](const Outfit& x, const Outfit& y) { return x.own < y.own; });
+    std::vector<std::pair<uint64_t, std::vector<Strings>>> gated;   // entry, its alternatives: its condition list, rebuilt
+    for (const Outfit& o : outfits) {
+        const std::vector<std::string>* sets = nullptr;
+        for (const FootSets& f : kFootSets)
+            if (o.aid == f.aid) sets = &f.sets;
+        if (!sets) continue;
+        for (size_t i = 0; i < entries.size(); ++i) {
+            bool foot = false;
+            for (const std::string& a : strings(entries[i] + f_anim))
+                foot = foot || std::find(sets->begin(), sets->end(), a) != sets->end();
+            if (!foot || !only_anim(entries[i])) continue;
+            std::vector<Strings> now_alts;
+            for (const Strings& alt : conds[i]) {
+                Strings a = alt;
+                if (std::find(a.begin(), a.end(), o.aid) != a.end() && std::none_of(a.begin(), a.end(), is_gate)) a.push_back(kOutfitDefault);
+                now_alts.push_back(a);
+            }
+            if (now_alts != conds[i]) gated.push_back({entries[i], now_alts}), ++*gated_n;
+        }
+    }
+    if (outfits.empty() && gated.empty()) return d;
+    auto cond_size = [](const std::vector<Strings>& a) {
+        uint64_t n = 16 * a.size();
+        for (const Strings& alt : a) n += 8 * alt.size();
+        return n;
+    };
+    uint64_t aux_size = 0;
+    for (const Outfit& o : outfits)
+        aux_size += cond_size(o.o_alts) + 8 * (o.o_acc.size() + o.o_sets.size() + o.r_acc.size() + o.r_anims.size());
+    for (const auto& [r, a] : gated) aux_size += cond_size(a);
+    const uint64_t data_end = b.data_size(), n = outfits.size();
+    Grow e(d.data(), d.size());
+    e.set_u32(assets.obj + 0x10, uint32_t(assets.count + n) << 16);
+    e.insert(data_end, std::vector<uint8_t>(aux_size, 0));
+    const std::vector<uint8_t> tpl_raw(d.data() + kHeader + tpl, d.data() + kHeader + tpl + size);
+    for (size_t k = outfits.size(); k-- > 0;) e.insert(outfits[k].own + size, tpl_raw);
+    auto now = [&](uint64_t at) {
+        uint64_t moved = 0;
+        for (const Outfit& o : outfits)
+            if (o.own + size <= at) moved += size;
+        return at + moved + (at >= data_end ? aux_size : 0);
+    };
+    auto cond_list = [&](uint64_t at, const std::vector<Strings>& a) {
+        uint64_t strs = at + 16 * a.size();
+        for (size_t k = 0; k < a.size(); ++k) {
+            e.set_u32(at + 16 * k, uint32_t(a[k].size()) | 8u << 16);
+            e.set_ptr(at + 16 * k + 8, strs);
+            for (size_t m = 0; m < a[k].size(); ++m) e.set_ptr(strs + 8 * m, a[k][m]);
+            strs += 8 * a[k].size();
+        }
+        return strs;
+    };
+    auto string_list = [&](uint64_t field, uint64_t at, const Strings& items) {
+        e.set_u32(field, uint32_t(items.size()) | 8u << 16);
+        if (items.empty()) {
+            e.clear_ptr(field + 8);
+            std::memset(e.data().data() + field + 8, 0, 8);
+            return at;
+        }
+        e.set_ptr(field + 8, at);
+        for (size_t m = 0; m < items.size(); ++m) e.set_ptr(at + 8 * m, items[m]);
+        return at + 8 * items.size();
+    };
+    uint64_t lists = data_end + size * n;
+    for (size_t k = 0; k < outfits.size(); ++k) {
+        const Outfit& o = outfits[k];
+        const uint64_t rec = o.own + uint64_t(size) * (k + 1), mine = o.own + uint64_t(size) * k;
+        e.set_u32(rec + f_cond, uint32_t(o.o_alts.size()) | 16u << 16);
+        e.set_ptr(rec + f_cond + 8, lists);
+        lists = cond_list(lists, o.o_alts);
+        for (size_t f = 0; f < std::size(kOutfitFields); ++f) {   // O takes R's outfit fields, R loses them
+            const uint32_t off = f_out[f], fsize = kOutfitFieldSizes[f];
+            std::memcpy(e.data().data() + rec + off, d.data() + kHeader + o.own + off, fsize);
+            for (uint32_t p = off; p < off + fsize; p += 8)
+                if (b.is_ptr(o.own + p)) e.copy_ptr(rec + p, mine + p), e.clear_ptr(mine + p);
+            std::memset(e.data().data() + mine + off, 0, fsize);
+            if (fsize == 16) e.set_u32(mine + off, b.u32(o.own + off) & 0xFFFF0000u);   // a list: empty, its element size kept
+        }
+        lists = string_list(rec + f_acc, lists, o.o_acc);
+        lists = string_list(rec + f_anim, lists, o.o_sets);
+        lists = string_list(mine + f_acc, lists, o.r_acc);
+        lists = string_list(mine + f_anim, lists, o.r_anims);
+        ++*looks;
+    }
+    for (const auto& [r, a] : gated) {
+        e.set_u32(now(r) + f_cond, uint32_t(a.size()) | 16u << 16);
+        e.set_ptr(now(r) + f_cond + 8, lists);
+        lists = cond_list(lists, a);
+    }
+    // every look entry's header follows its position
+    const uint32_t last_row = b.u32(entries.back() + 0x14) >> 16;
+    for (uint64_t i = 0; i < entries.size() + n; ++i) {
+        const uint64_t at = entries[0] + uint64_t(size) * i;
+        e.set_u32(at + 0x10, (e.u32(at + 0x10) & 0xFFFF0000u) | uint32_t(i));
+        const uint32_t row = i < entries.size() ? b.u32(entries[i] + 0x14) >> 16 : last_row + 1 + uint32_t(i - entries.size());
+        e.set_u32(at + 0x14, row << 16);
+    }
+    return e.build();
+}
+}  // namespace
 
 // ---- living and Underworld forms: AssetTable.bin ---------------------------------------------------------------------------------------
 // randomizer/assets.py apply_assets(), step for step (its docstring says what and why):
@@ -837,9 +1078,14 @@ void edit_assets(const NxModFile* file, void*) {
     }
     if (g_set.eshmel)
         NXLOG_I(kTag, "randomizer: AssetTable.bin: second Eshmel (%s): %zu look entries", g_kasumi.describe().c_str(), kasumi_alts.size());
-    const std::vector<uint8_t> out = e.build();
+    std::vector<uint8_t> out = e.build();
     NXLOG_I(kTag, "randomizer: AssetTable.bin: %zu changes (fnv1a64 %016" PRIx64 ")", changes, fnv1a64(out));
-    if (changes) file->replace(file, out.data(), out.size());
+    // the class outfits (randomizer/assets.py apply_outfits), on what the steps above left
+    size_t outfit_looks = 0, outfit_gated = 0, outfit_skipped = 0;
+    out = assets_outfits(out, &outfit_looks, &outfit_gated, &outfit_skipped);
+    NXLOG_I(kTag, "randomizer: AssetTable.bin: class outfits: %zu looks, %zu animation entries with the personal outfit only, %zu skipped "
+            "(fnv1a64 %016" PRIx64 ")", outfit_looks, outfit_gated, outfit_skipped, fnv1a64(out));
+    if (changes || outfit_looks || outfit_gated) file->replace(file, out.data(), out.size());
 }
 
 bool match_assets(const std::string& key) { return key == "/gamedata/assettable.bin"; }
