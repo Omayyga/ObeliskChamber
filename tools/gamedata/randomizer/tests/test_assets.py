@@ -536,8 +536,8 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(head(ctx | {"デフォルト衣装"}), "HD_" + ra.KASUMI_EYE_SOURCE + "f")
 
     def test_eye_files(self):
-        """Her glowing head's two files: the model differs from her plain head's only in its name (one byte: Ism -> Ksm), the material
-        only in the two eye values, which are the hooded head's; its eye colour multiplier stays the plain head's."""
+        """Her glowing head's two files: the model is her plain head's as it is (no edit; it keeps its own name inside), the material
+        differs only in the two eye values, which are the hooded head's; its eye colour multiplier stays the plain head's."""
         import inspect_romfs
         import struct
 
@@ -546,11 +546,9 @@ class TestOutfitsInGame(unittest.TestCase):
                 return inspect_romfs.unzstd(fh.read())
         paths = ra.kasumi_eye_paths()
         self.assertEqual(sorted(paths), ["Character/HD/KsmF01/HD_KsmF01.bfres.zst", "Character/HD/KsmF01/HD_KsmF01.matb.zst"])
-        model = read(paths["Character/HD/KsmF01/HD_KsmF01.bfres.zst"])
-        out, n = ra.kasumi_eye_model(model)
-        self.assertEqual(n, 1)
-        self.assertEqual(len(out), len(model))
-        self.assertEqual([i for i in range(len(model)) if model[i] != out[i]], [model.index(b"\x09\x00HD_IsmF01\x00") + 5])
+        self.assertEqual(paths["Character/HD/KsmF01/HD_KsmF01.bfres.zst"], "Character/HD/IsmF01/HD_IsmF01.bfres.zst")
+        self.assertIn(b"\x09\x00HD_IsmF01\x00", read(paths["Character/HD/KsmF01/HD_KsmF01.bfres.zst"]))
+        self.assertFalse(hasattr(ra, "kasumi_eye_model"))
         material = read(paths["Character/HD/KsmF01/HD_KsmF01.matb.zst"])
         out, n = ra.kasumi_eye_material(material)
         self.assertEqual(n, 2)

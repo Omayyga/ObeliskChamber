@@ -101,11 +101,12 @@ OUTFIT_NULL = "null"
 # into its textures; owner: "Im only focussed on just the eyes"): a new entry right after Eshmel's hood entry for her hairstyle (the
 # hooded head HD_<KASUMI_EYE_SOURCE>f) gives her, in a class (none of OUTFIT_GATE), the head HD_<KASUMI_EYE_COPY> and the hood entry's
 # expressions. That head is a copy of her plain one, Character/HD/<KASUMI_EYE_SOURCE>/HD_<KASUMI_EYE_SOURCE>.bfres and .matb, made
-# by the runtime as the game loads (the owner's own Eshmel wears the plain one: it stays as it is): its name inside the model renamed
-# (same length) and the eye material's KASUMI_EYE_VALUES, the hooded head's (Character/HD/IsmF01f/HD_IsmF01f.matb): the emission that
-# makes the glow and the iris gradient. Not its BaseColorMultiplier0 (0.491, 0.171, 0.060): the plain head's eye shader (EyeEx, the
-# hooded head's is Eye) applies it around the eyes too, and the owner's test of adba3db showed her whole face dark red. Her hairstyle
-# is the easter egg's (units.KASUMI_EGG: female, B), whose head is IsmF01.
+# by the runtime as the game loads (the owner's own Eshmel wears the plain one: it stays as it is): the model an exact copy and the eye
+# material with KASUMI_EYE_VALUES, the hooded head's (Character/HD/IsmF01f/HD_IsmF01f.matb): the emission that makes the glow and the
+# iris gradient. The model keeps its own name inside (HD_<KASUMI_EYE_SOURCE>): with it renamed (adba3db, a3e018e) her face showed flat
+# dark red, its textures (which the .matb binds) not found. Not the hooded head's BaseColorMultiplier0 either (0.491, 0.171, 0.060:
+# the plain head's eye shader, EyeEx, applies it around the eyes too). Her hairstyle is the easter egg's (units.KASUMI_EGG: female, B),
+# whose head is IsmF01.
 OUTFIT_EYES = ("頭モデル", "表情アニメ")
 KASUMI_EYE_SOURCE = "IsmF01"
 KASUMI_EYE_COPY = "KsmF01"
@@ -806,24 +807,10 @@ def outfit_line(changes, edited):
 
 
 def kasumi_eye_paths():
-    """{the copy's path in the RomFS: the source's} of her glowing head's two files (OUTFIT_EYES, which says why), zstd as the game's."""
+    """{the copy's path in the RomFS: the source's} of her glowing head's two files (OUTFIT_EYES, which says why), zstd as the game's.
+    The model is copied as it is; the material is edited (kasumi_eye_material)."""
     return {"Character/HD/%s/HD_%s.%s.zst" % (KASUMI_EYE_COPY, KASUMI_EYE_COPY, kind):
             "Character/HD/%s/HD_%s.%s.zst" % (KASUMI_EYE_SOURCE, KASUMI_EYE_SOURCE, kind) for kind in ("bfres", "matb")}
-
-
-def kasumi_eye_model(data):
-    """HD_<KASUMI_EYE_SOURCE>.bfres (decompressed) as HD_<KASUMI_EYE_COPY>: the model's name in the file's own string pool (u16 length,
-    the name, NUL; before the embedded texture container BNTX, which keeps its names) renamed, the same length. Returns (bytes, names
-    renamed)."""
-    old, new = ("HD_" + KASUMI_EYE_SOURCE).encode(), ("HD_" + KASUMI_EYE_COPY).encode()
-    pool_end = data.find(b"BNTX")
-    pattern = struct.pack("<H", len(old)) + old + b"\0"
-    out, n, at = bytearray(data), 0, data.find(pattern)
-    while at != -1 and (pool_end == -1 or at < pool_end):
-        out[at + 2:at + 2 + len(new)] = new
-        n += 1
-        at = data.find(pattern, at + 1)
-    return bytes(out), n
 
 
 def kasumi_eye_material(data):
@@ -847,7 +834,6 @@ def kasumi_eye_material(data):
 
 
 def kasumi_eye_line(path, n, edited):
-    """The log line for one of her glowing head's files (path: the copy's)."""
-    what = "names renamed" if path.endswith(".bfres.zst") else "eye values"
-    return "randomizer: %s: a copy of HD_%s, %d %s (fnv1a64 %016x)" % (path, KASUMI_EYE_SOURCE, n, what, fnv1a64(edited))
+    """The log line for her glowing head's material (path: the copy's; the model is copied as it is)."""
+    return "randomizer: %s: a copy of HD_%s, %d eye values (fnv1a64 %016x)" % (path, KASUMI_EYE_SOURCE, n, fnv1a64(edited))
 

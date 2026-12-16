@@ -201,9 +201,10 @@ constexpr const char* kFieldAccessories = "\xe3\x82\xa2\xe3\x82\xaf\xe3\x82\xbb\
 constexpr const char* kOutfitNull = "null";
 // The hooded second Eshmel keeps the hood's glowing eyes in a class, without the hooded head's darker face (randomizer/assets.py
 // OUTFIT_EYES, which says why): a new entry after Eshmel's hood entry for her hairstyle (head HD_<kKasumiEyeSource>f) gives her the head
-// HD_<kKasumiEyeCopy> and the entry's expressions (頭モデル, 表情アニメ). That head is a copy of her plain one (add_runtime_copy): the name
-// inside the model renamed, the same length, and the eye material's kKasumiEyeValues (the hooded head's: the glow and the iris gradient;
-// not its eye colour multiplier, which the plain head's eye shader applies around the eyes too: her face showed dark red).
+// HD_<kKasumiEyeCopy> and the entry's expressions (頭モデル, 表情アニメ). That head is a copy of her plain one (add_runtime_copy): the model
+// as it is (renamed inside, its textures were not found: her face showed flat dark red) and the eye material with kKasumiEyeValues (the
+// hooded head's: the glow and the iris gradient; not its eye colour multiplier, which the plain head's eye shader applies around the eyes
+// too).
 const char* const kOutfitEyes[] = {"\xe9\xa0\xad\xe3\x83\xa2\xe3\x83\x87\xe3\x83\xab", "\xe8\xa1\xa8\xe6\x83\x85\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1"};
 constexpr const char* kKasumiEyeSource = "IsmF01";
 constexpr const char* kKasumiEyeCopy = "KsmF01";
@@ -1176,25 +1177,6 @@ std::string kasumi_eye_path(const char* head, const char* kind) {
     return std::string("Character/HD/") + head + "/HD_" + head + "." + kind + ".zst";
 }
 
-// randomizer/assets.py kasumi_eye_model(): the model's name in the file's own string pool (u16 length, the name, NUL; before the
-// embedded BNTX) renamed to the copy's, the same length
-size_t kasumi_eye_model(std::vector<uint8_t>& d) {
-    const std::string old_name = std::string("HD_") + kKasumiEyeSource, new_name = std::string("HD_") + kKasumiEyeCopy;
-    std::string pattern(2, '\0');
-    pattern[0] = static_cast<char>(old_name.size() & 0xFF), pattern[1] = static_cast<char>(old_name.size() >> 8);
-    pattern += old_name;
-    pattern.push_back('\0');
-    const std::string_view all(reinterpret_cast<const char*>(d.data()), d.size());
-    const size_t pool_end = all.find("BNTX");
-    size_t n = 0;
-    for (size_t at = all.find(pattern); at != std::string_view::npos && (pool_end == std::string_view::npos || at < pool_end);
-         at = all.find(pattern, at + 1)) {
-        std::memcpy(d.data() + at + 2, new_name.data(), new_name.size());
-        ++n;
-    }
-    return n;
-}
-
 // randomizer/assets.py kasumi_eye_material(): kKasumiEyeValues in kKasumiEyeMaterial (each parameter: its name, then at +32 u32 count
 // and the values), found in that material's block before the next "Mat_", written when its count is the values'
 size_t kasumi_eye_material(std::vector<uint8_t>& d) {
@@ -1232,12 +1214,11 @@ void add_kasumi_eyes() {
 }
 
 bool match_kasumi_eyes(const std::string& key) {
-    return key == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "bfres")) || key == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "matb"));
+    return key == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "matb"));     // the model: copied as it is
 }
 
 void edit_kasumi_eyes(const NxModFile* file, void*) {
-    const bool model = lower(file->path ? file->path : "") == "/" + lower(kasumi_eye_path(kKasumiEyeCopy, "bfres"));
-    const std::string path = kasumi_eye_path(kKasumiEyeCopy, model ? "bfres" : "matb");
+    const std::string path = kasumi_eye_path(kKasumiEyeCopy, "matb");
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
         NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
@@ -1249,9 +1230,9 @@ void edit_kasumi_eyes(const NxModFile* file, void*) {
         NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
         return;
     }
-    const size_t n = model ? kasumi_eye_model(data) : kasumi_eye_material(data);
-    NXLOG_I(kTag, "randomizer: %s: a copy of HD_%s, %zu %s (fnv1a64 %016" PRIx64 ")", path.c_str(), kKasumiEyeSource, n,
-            model ? "names renamed" : "eye values", fnv1a64(data));
+    const size_t n = kasumi_eye_material(data);
+    NXLOG_I(kTag, "randomizer: %s: a copy of HD_%s, %zu eye values (fnv1a64 %016" PRIx64 ")", path.c_str(), kKasumiEyeSource, n,
+            fnv1a64(data));
     if (!n) return;
     std::vector<uint8_t> comp(ZSTD_compressBound(data.size()));
     const size_t csize = ZSTD_compress(comp.data(), comp.size(), data.data(), data.size(), 3);
