@@ -217,6 +217,22 @@ class TestClassesInGame(unittest.TestCase):
         self.assertNotIn(3, d.banes)
         self.assertEqual(len(d.banes), 1)
 
+    def test_master_starters(self):
+        # owner, 2026-12-17 (option B): Troy and Tahounia draw their Master first, by its boon pull alone: every Master comes up about
+        # evenly for either look (before: Druid 2.5% .. Badhbh Cath 11.4% for a woman's look), the line still one top_lines() lists
+        for ident in rc.MASTER_STARTERS:
+            for female in (False, True):
+                masters = {x[1].key for x in rc.top_lines(self.jobs, female)}
+                count = {}
+                n = 1500
+                for seed in range(n):
+                    d = rc.draw_character(seed, ident, self.jobs, female)
+                    self.check_line(d, female)
+                    count[d.line[rc.MASTER]] = count.get(d.line[rc.MASTER], 0) + 1
+                self.assertEqual(set(count), masters, (ident, female))
+                for k, c in count.items():
+                    self.assertTrue(0.6 < c * len(masters) / n < 1.5, (ident, female, rc.class_name(k), c))
+
     def test_balance(self):
         # plan P1f (owner, 2026-12-10): over many characters the Advanced, Master and Divine classes come out about even; every
         # class of BALANCE is a drawable class of those tiers, its factor within 25..400 (1/4..4)

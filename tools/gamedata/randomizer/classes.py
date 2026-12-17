@@ -21,7 +21,10 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
          either link: a class's lower class, or a class whose higher class it is; EXTRA_ADVANCED; the White-magic Divines; the Elephant
          Rider's own line, which has no Master), each weighted by line_weight(): BALANCE's factors times each class's boon pull
          (pull(): its strong types matching the boons pull, the banes push, scaled so every class is as easy to pull); then down the
-         tree from the Advanced class one tier at a time, weighted by weight(). A class locked to women only for a woman's look (the
+         tree from the Advanced class one tier at a time, weighted by weight(). The two recruits who start in a Master class
+         (MASTER_STARTERS: Troy, Tahounia; owner, 2026-12-17, option B) draw their Master first, weighted by its boon pull alone
+         (pull(): no BALANCE, so the Masters come out about even, as the Advanced classes do for an Advanced starter), then the line
+         among that Master's lines by line_weight(). A class locked to women only for a woman's look (the
          sex of the look the slot wears; Eshmel's record says "the player's choice", 3, and never gets one); when that leaves a tier
          empty, a class of the same family (系統).
       3. a bane in a type some class of the line needs (a least rank) moves to a type none of them needs and no boon or bane has (drawn
@@ -194,6 +197,9 @@ ESHMEL = "Ism"
 EXAM_LORDS = ["Kai", "Dit", "Seo", "Led"]
 STANDINGS = ["Commoner", "Noble", "God"]   # Person.bin 身分 1, 2, 3: the name JID_無職 shows
 F_STANDING = "身分"
+# The recruits who start in a Master class (owner, 2026-12-17, option B: their Master about even, steered by the boons alone): Troy and
+# Tahounia draw the Master first (draw_character)
+MASTER_STARTERS = ["Tro", "Tah"]
 # The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 # Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each: Nero, Whill, Tarek, Idi.
 BOSS_IDENTS = ["Har", "Ger", "Hoo", "Jan", "Win", "Yas"]
@@ -518,6 +524,16 @@ def pick_weighted(rng, cands, boons, banes):
     return cands[-1]
 
 
+def pick_by(rng, items, ws):
+    """One of items, by the weights ws (the last when none is reached)."""
+    r = rng.next() % sum(ws)
+    for x, w in zip(items, ws):
+        if r < w:
+            return x
+        r -= w
+    return items[-1]
+
+
 def aptitude_total(job):
     """What a class's boons can pull on: its aptitudes above 0 in BOON_TYPES."""
     return sum(max(0, job.apt[i]) for i in BOON_TYPES)
@@ -597,14 +613,15 @@ def draw_character(seed, ident, jobs, female):
 
     lines = top_lines(jobs, female)
     means = {t: tier_mean(jobs, t) for t in (ADVANCED, MASTER, DIVINE)}
-    ws = [line_weight(x, means, boons, banes) for x in lines]
-    r = rng.next() % sum(ws)
-    a, m, d = lines[-1]
-    for x, w in zip(lines, ws):
-        if r < w:
-            a, m, d = x
-            break
-        r -= w
+    if ident in MASTER_STARTERS:
+        # the Master first, by its boon pull alone (the Elephant Rider's line counts as its Master), in top_lines() order
+        masters = []
+        for x in lines:
+            if x[1] not in masters:
+                masters.append(x[1])
+        master = pick_by(rng, masters, [pull(x, means[MASTER], boons, banes) for x in masters])
+        lines = [x for x in lines if x[1] is master]
+    a, m, d = pick_by(rng, lines, [line_weight(x, means, boons, banes) for x in lines])
     line = {ADVANCED: a.key, MASTER: m.key, DIVINE: d.key}
     cur = a
     for tier in (2, 1):

@@ -258,6 +258,9 @@ constexpr const char* kEshmelIdent = "Ism";
 const char* const kExamLords[] = {"Kai", "Dit", "Seo", "Led"};
 const char* const kStandings[] = {"Commoner", "Noble", "God"};
 constexpr const char* kFieldStanding = "\xe8\xba\xab\xe5\x88\x86";   // 身分
+// The recruits who start in a Master class (owner, 2026-12-17, option B: their Master about even, steered by the boons alone): Troy and
+// Tahounia draw the Master first (draw_character; randomizer/classes.py MASTER_STARTERS)
+const char* const kMasterStarters[] = {"Tro", "Tah"};
 // The named bosses outside the pool whose classes change too (owner, 2026-12-05): generic looks, so never swapped. With an identifier:
 // Harrison, Gervasio, Huver, Ianuarius, Vinicius, Jarcham; with none, one record each (a draw each, by PID): Nero, Whill, Tarek, Idi.
 const char* const kBossIdents[] = {"Har", "Ger", "Hoo", "Jan", "Win", "Yas"};
@@ -509,6 +512,18 @@ const ClassJob* pick_weighted(uint64_t& s, const std::vector<const ClassJob*>& c
     return cands.back();
 }
 
+// randomizer/classes.py pick_by(): the index of one of the weights ws, drawn (the last when none is reached)
+size_t pick_by(uint64_t& s, const std::vector<uint64_t>& ws) {
+    uint64_t total = 0;
+    for (uint64_t w : ws) total += w;
+    uint64_t r = splitmix64(s) % total;
+    for (size_t i = 0; i < ws.size(); ++i) {
+        if (r < ws[i]) return i;
+        r -= ws[i];
+    }
+    return ws.size() - 1;
+}
+
 // randomizer/classes.py aptitude_total(): what a class's boons can pull on
 uint64_t aptitude_total(const ClassJob& j) {
     uint64_t t = 0;
@@ -619,18 +634,22 @@ ClassDraw draw_character(uint64_t seed, const std::string& ident, const ClassJob
     const std::vector<TopLine> lines = top_lines(jobs, female);
     std::pair<uint64_t, uint64_t> means[kDivineTier + 1] = {};
     for (uint8_t t : {kAdvancedTier, kMasterTier, kDivineTier}) means[t] = tier_mean(jobs, t);
-    std::vector<uint64_t> ws;
-    uint64_t total = 0;
-    for (const TopLine& l : lines) ws.push_back(line_weight(l, means, d)), total += ws.back();
-    uint64_t r = splitmix64(s) % total;
-    TopLine top = lines.back();
-    for (size_t i = 0; i < lines.size(); ++i) {
-        if (r < ws[i]) {
-            top = lines[i];
-            break;
-        }
-        r -= ws[i];
+    std::vector<TopLine> pool = lines;
+    if (std::any_of(std::begin(kMasterStarters), std::end(kMasterStarters), [&](const char* x) { return ident == x; })) {
+        // the Master first, by its boon pull alone (the Elephant Rider's line counts as its Master), in top_lines() order
+        std::vector<const ClassJob*> masters;
+        for (const TopLine& l : lines)
+            if (std::find(masters.begin(), masters.end(), l.m) == masters.end()) masters.push_back(l.m);
+        std::vector<uint64_t> mw;
+        for (const ClassJob* m : masters) mw.push_back(class_pull(*m, means[kMasterTier], d));
+        const ClassJob* master = masters[pick_by(s, mw)];
+        pool.clear();
+        for (const TopLine& l : lines)
+            if (l.m == master) pool.push_back(l);
     }
+    std::vector<uint64_t> ws;
+    for (const TopLine& l : pool) ws.push_back(line_weight(l, means, d));
+    const TopLine top = pool[pick_by(s, ws)];
     d.line[kAdvancedTier] = top.a->key, d.line[kMasterTier] = top.m->key, d.line[kDivineTier] = top.d->key;
     const ClassJob* cur = top.a;
     for (uint8_t tier = 2; tier >= 1; --tier) {
