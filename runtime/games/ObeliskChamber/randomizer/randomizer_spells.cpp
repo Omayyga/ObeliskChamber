@@ -680,7 +680,7 @@ void edit_dispos(const NxModFile* file, void*) {
         if (n[0] || n[1] || n[2] || n[3] || n[4]) {
             std::string moved = n[3] ? ", " + std::to_string(n[3]) + " slots changed for a 2x2 class" : "";
             if (n[4])
-                moved += ", " + std::to_string(n[4]) + " unusable weapons swapped for items (" + std::to_string(n[5]) + " dropping)";
+                moved += ", " + std::to_string(n[4]) + " items given to magic-only units (" + std::to_string(n[5]) + " dropping)";
             NXLOG_I(kTag, "randomizer: %s: classes: %zu boss weapons drawn, %zu drops added, %zu mounts removed%s (fnv1a64 %016" PRIx64 ")",
                     rel.c_str(), n[0], n[1], n[2], moved.c_str(), fnv1a64(out));
             changed = true;

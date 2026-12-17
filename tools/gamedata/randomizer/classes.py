@@ -58,8 +58,11 @@ What changes (the owner's rules, docs/randomizer/HANDOFF.md step 5):
     random low-tier black spell, FORCED_SPELLS) unless it already has one. A weapon that cannot be drawn again (no type the unit can
     wield: a magic-only class) becomes a random usable item instead (owner, 2026-12-17): the item pool's weighted draw
     (items.ItemPool.weighted) by MAGIC_ONLY_WEIGHTS: equipment and consumables, class items rare, no weapons, materials or valuables.
-    On a map, an enemy's (any army but the player's) such item drops: always a class item, else MAGIC_ONLY_DROP % of the time (a slot
-    that already dropped keeps its drop). The runtime reads the item pool for this with randomize_classes on.
+    A magic-only unit that got no item that way gets one beside a special weapon it cannot use (it keeps the weapon), and a recruit
+    (a playable character's base record) gets one anyway (owner, 2026-12-17, "A and B together": Eshmel's The Nameless, Hong Hua with
+    no weapon); one at most. On a map, an enemy's (any army but the player's) such item drops: always a class item, else
+    MAGIC_ONLY_DROP % of the time (a slot that already dropped keeps its drop). The runtime reads the item pool for this with
+    randomize_classes on.
   - bosses (a placement of one of these characters' records, but the player's own recruits: army 0 and the base record): the same
     for their map inventories; the drop marks stay on their slots; an enemy with no droppable weapon gets one 1 time in DROP_ODDS.
     A placement's own mount goes when the new class rides another kind (or none).
@@ -741,15 +744,16 @@ def is_weapon(k, weapons, jobs):
     return w is not None and (w.kind < WEAPON_KINDS or k in jobs.own_weapons)
 
 
-def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage, player=False, want=None, pool=None):
+def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage, player=False, want=None, pool=None, recruit=False):
     """A unit's items with its weapons drawn again (see the module's rules), in place: a special weapon stays, any other becomes
     the class's own weapon (in order) or a random one it can wield. A weapon is added (the class's own, else a random one) when a
     special weapon stayed and nothing was drawn beside it, or (ensure) when the unit has no weapon it can wield. fixed: a map's
     five slots (None for an empty one; the weapon goes into the first empty slot, or nowhere); else a Person.bin list (appended).
     player: the weapons may end up with the player (no story variant). want: a weapon type the unit must carry (its forced combat
     arts' type, arts.py): the first weapon drawn is of that type, else one of that type is added. pool (items.ItemPool): a weapon
-    that cannot be drawn again (no type the unit can wield) becomes a random usable item (MAGIC_ONLY_WEIGHTS); None: it stays.
-    Returns (new items, how many weapons drawn or added, the slots swapped for an item)."""
+    that cannot be drawn again (no type the unit can wield) becomes a random usable item (MAGIC_ONLY_WEIGHTS); None: it stays. Such
+    a unit with no item that way gets one added beside a special weapon it cannot use, or (recruit: a playable character's base
+    record) anyway. Returns (new items, how many weapons drawn or added, the slots that now hold such an item)."""
     j = jobs.by_key[job]
     out = list(items)
     changed = 0
@@ -782,13 +786,22 @@ def new_items(rng, items, weapons, jobs, job, ranks, boons, ensure, fixed, stage
         add = draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player, want)
     else:
         add = j.own[0] if j.own else draw_weapon(rng, weapons, jobs, job, ranks, boons, stage, player)
-    if add is None:
-        return out, changed, swapped
+    item = add is None
+    if item:
+        # no weapon it can wield (magic only) and no item from a swap: one beside a special weapon it cannot use, or (recruit) anyway
+        if pool is None or swapped or not ((kept and not usable) or recruit):
+            return out, changed, swapped
+        add = pool.weighted(rng, MAGIC_ONLY_WEIGHTS)
     if not fixed:
+        at = len(out)
         out.append(add)
     elif None in out:
-        out[out.index(None)] = add
+        at = out.index(None)
+        out[at] = add
     else:
+        return out, changed, swapped
+    if item:
+        swapped.append(at)
         return out, changed, swapped
     return out, changed + 1, swapped
 
@@ -893,7 +906,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False, pool=None):
                 rng = rng_for(seed, "items|" + b.key(rec))
                 stage = weapon_stage(b.key(rec), record_stage(b.key(rec), ident, is_base))
                 new_list, n, swapped = new_items(rng, items, weapons, jobs, new, ranks, d.boons, is_base, False, stage, player=True,
-                                                 pool=pool)
+                                                 pool=pool, recruit=is_base and ident in idents)
                 if new_list != items:
                     arrays.append((rec + f[F_ITEMS], new_list))
                     n_weapons += n
@@ -906,8 +919,8 @@ def apply_person(data, seed, jobs, weapons, kasumi=False, pool=None):
     head = "randomizer: classes: seed %d: %d characters, %d bosses outside the pool" % (seed, drawn, bosses)
     if lords:
         lines.append("randomizer: classes: route lords start in their standing until their exam: " + ", ".join(lords))
-    return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn, %d unusable weapons swapped for "
-                                  "items, %d attack spells forced (fnv1a64 %016x)" % (n_recs, n_weapons, n_swapped, n_spells,
+    return out, [head] + lines + ["randomizer: Person.bin: classes on %d records, %d weapons drawn, %d items given to magic-only "
+                                  "units, %d attack spells forced (fnv1a64 %016x)" % (n_recs, n_weapons, n_swapped, n_spells,
                                                                                      fnv1a64(out))], records
 
 
@@ -1074,6 +1087,6 @@ def apply_dispos(data, seed, records, jobs, weapons, name, want=None, pool=None)
 
 def dispos_line(rel, counts, out):
     moved = ", %d slots changed for a 2x2 class" % counts[3] if counts[3] else ""
-    moved += ", %d unusable weapons swapped for items (%d dropping)" % (counts[4], counts[5]) if counts[4] else ""
+    moved += ", %d items given to magic-only units (%d dropping)" % (counts[4], counts[5]) if counts[4] else ""
     return "randomizer: %s: classes: %d boss weapons drawn, %d drops added, %d mounts removed%s (fnv1a64 %016x)" % (
         (rel,) + tuple(counts[:3]) + (moved, fnv1a64(out)))

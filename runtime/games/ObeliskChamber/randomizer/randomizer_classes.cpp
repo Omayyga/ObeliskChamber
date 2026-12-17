@@ -958,10 +958,11 @@ std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8
 // weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. player: the
 // weapons may end up with the player (no story variant). want: a weapon type the unit must carry (its forced combat arts' type,
 // randomizer_arts.cpp), or -1: the first weapon drawn is of that type, else one of it is added. A weapon that cannot be drawn again (no
-// type the unit can wield) becomes a random usable item (kMagicOnlyWeights) when the item pool is known; its slot goes in `swapped`.
-// Returns how many weapons were drawn or added.
+// type the unit can wield) becomes a random usable item (kMagicOnlyWeights) when the item pool is known; such a unit with no item that
+// way gets one added beside a special weapon it cannot use, or (recruit: a playable character's base record) anyway. The slots that now
+// hold such an item go in `swapped`. Returns how many weapons were drawn or added.
 size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                 bool ensure, bool fixed, uint8_t stage, bool player, int want, std::vector<size_t>& swapped) {
+                 bool ensure, bool fixed, uint8_t stage, bool player, int want, std::vector<size_t>& swapped, bool recruit = false) {
     const ClassJob& j = *g_jobs.get(job);
     const std::vector<std::string> items = out;
     size_t changed = 0;
@@ -989,16 +990,27 @@ size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& 
         has_want = has_want || static_cast<int>(g_weapons.get(n)->kind) == want;
     }
     if (has_want && !(kept && !changed) && !(ensure && !usable)) return changed;
-    const std::string add = !has_want             ? draw_weapon(s, job, ranks, boons, stage, player, want)
-                            : !j.own.empty() ? j.own.front()
-                                             : draw_weapon(s, job, ranks, boons, stage, player);
-    if (add.empty()) return changed;
+    std::string add = !has_want             ? draw_weapon(s, job, ranks, boons, stage, player, want)
+                      : !j.own.empty() ? j.own.front()
+                                       : draw_weapon(s, job, ranks, boons, stage, player);
+    const bool item = add.empty();
+    if (item) {
+        // no weapon it can wield (magic only) and no item from a swap: one beside a special weapon it cannot use, or (recruit) anyway
+        if (!pool_known() || !swapped.empty() || !((kept && !usable) || recruit)) return changed;
+        add = pool_weighted_by(s, kMagicOnlyWeights);
+    }
+    size_t at = out.size();
     if (!fixed) {
         out.push_back(add);
     } else {
         const auto empty = std::find(out.begin(), out.end(), std::string());
         if (empty == out.end()) return changed;
+        at = static_cast<size_t>(empty - out.begin());
         *empty = add;
+    }
+    if (item) {
+        swapped.push_back(at);
+        return changed;
     }
     return changed + 1;
 }
@@ -1232,7 +1244,8 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                 std::vector<std::string> now_items = items;
                 std::vector<size_t> swapped;
                 const size_t n = new_items(s, now_items, now, cr.ranks, dr.boons, is_base, false,
-                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)), true, -1, swapped);
+                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)), true, -1, swapped,
+                                           is_base && pool);
                 if (now_items != items) {
                     arrays.push_back({rec + f_items, now_items});
                     n_weapons += n;
@@ -1253,7 +1266,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     NXLOG_I(kTag, "randomizer: classes: seed %" PRIu64 ": %zu characters, %zu bosses outside the pool", seed, drawn, bosses);
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: classes:   %s", l.c_str());
     if (!lords.empty()) NXLOG_I(kTag, "randomizer: classes: route lords start in their standing until their exam: %s", lords.c_str());
-    NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu unusable weapons swapped for items, %zu attack "
+    NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu items given to magic-only units, %zu attack "
             "spells forced (fnv1a64 %016" PRIx64 ")", n_recs, n_weapons, n_swapped, n_spells, fnv1a64(out));
     *changed = out != d;
     return out;

@@ -94,6 +94,16 @@ class TestClasses(unittest.TestCase):
             out, n, swapped = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False, 1,
                                            pool=pool)
             self.assertEqual((out, n, swapped), (["IID_傷薬"], 0, [0]))
+            # A: a special weapon it cannot use stays, an item comes beside it; B: a recruit with no weapon gets one; else nothing
+            out, n, swapped = rc.new_items(rng, ["IID_専用"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], False, False, 1,
+                                           pool=pool)
+            self.assertEqual((out, swapped), (["IID_専用", "IID_傷薬"], [1]))
+            out, n, swapped = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [],
+                                           True, True, 1, pool=pool, recruit=True)
+            self.assertEqual((out[:2], swapped), (["IID_傷薬", "IID_傷薬"], [1]))
+            out, n, swapped = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False, 1,
+                                           pool=pool)
+            self.assertEqual((out, swapped), (["IID_傷薬"], []))
         # upgrades by stage: 1 plain only; 2 up to ＋2 (the copy at or below: ＋1); 3 up to ＋3; 4 anything, ＋4 and up -> ＋5
         seen = {st: set() for st in rc.STAGE_ODDS}
         for seed in range(3000):
@@ -245,11 +255,11 @@ class TestClassesInGame(unittest.TestCase):
         from randomizer import items as ri
         pool = ri.ItemPool(self.item)
         usable = {k for c in (1, 2, 5) for g in pool.categories[c] for k in g}
-        swapped = drops = enemy = 0
+        swapped = drops = enemy = given = 0
         maps = sorted(os.listdir(os.path.join(ROMFS, "GameData", "Dispos")))
         for seed in range(4):
             out, lines, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons, False, pool)
-            self.assertIn("unusable weapons swapped for items", lines[-1])
+            self.assertIn("items given to magic-only units", lines[-1])
             b = gb.GameDataBin(out)
             t = b.table(rc.T_PERSON)
             fi = t.field(rc.F_ITEMS).off
@@ -258,10 +268,16 @@ class TestClassesInGame(unittest.TestCase):
                 if rec is None:
                     continue
                 j = self.jobs.by_key[rec.job]
-                for k in rs._array(b, r + fi):
+                got = rs._array(b, r + fi)
+                for k in got:
                     w = self.weapons.by_key.get(k)
                     if w is not None and w.kind < rc.WEAPON_KINDS and not w.signature():
                         self.assertGreaterEqual(j.apt[w.kind], 0, (seed, b.key(r), k))   # no weapon its class cannot use
+                # A and B (owner, 2026-12-17): a magic-only recruit, or one keeping a special weapon, has an item from the draw
+                if rc.best_weapon_kind(j) is None and not j.own and (rec.base and rec.ident in rc.class_idents(False) or any(
+                        k in self.weapons.by_key and self.weapons.by_key[k].signature() for k in got)):
+                    self.assertTrue(any(k in usable for k in got), (seed, b.key(r), got))
+                    given += 1
             for name in maps:
                 data = self.read("Dispos", name)
                 new, counts = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons, name, None, pool)
@@ -284,10 +300,11 @@ class TestClassesInGame(unittest.TestCase):
                             if k in pool.classes:
                                 self.assertTrue(x.get(rc.F_DROP[i]), (seed, name, k))
         self.assertGreater(swapped, 0)
+        self.assertGreater(given, 0)
         self.assertTrue(0 < drops < enemy, (drops, enemy))
         # without the pool: the weapon stays (the old behaviour; the runtime when the pool is not read)
         out, lines, _ = rc.apply_person(self.person, 0, self.jobs, self.weapons)
-        self.assertIn(" 0 unusable weapons swapped", lines[-1])
+        self.assertIn(" 0 items given to magic-only units", lines[-1])
         for i in range(2000):
             k = pool.weighted(SplitMix64(i), rc.MAGIC_ONLY_WEIGHTS)
             self.assertIn(k, usable)
