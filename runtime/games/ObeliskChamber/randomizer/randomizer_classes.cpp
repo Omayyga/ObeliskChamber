@@ -178,6 +178,10 @@ const std::pair<const char*, uint64_t> kBalance[] = {
 constexpr uint32_t kNotDrawnFlags = 0x4 | 0x100 | 0x4000;
 constexpr uint32_t kSignatureFlags = 0x2 | 0x400 | 0x4000;   // special weapons: The Nameless, the lords' and unique ones, their copies
 constexpr uint64_t kDropOdds = 20;
+// A weapon a magic-only unit cannot use becomes a random usable item (owner, 2026-12-17; randomizer/classes.py MAGIC_ONLY_WEIGHTS): the
+// item pool's weighted draw by these per mille (weapons, equipment, consumables, materials, valuables, class items: class items rare)
+constexpr uint32_t kMagicOnlyWeights[6] = {0, 200, 200, 0, 0, 5};
+constexpr uint64_t kMagicOnlyDrop = 30;   // % of the time an enemy drops such an item when it is not a class item (a class item: always)
 constexpr uint8_t kERank = 1;   // the E rank a unit gets in its class's best weapon type when it has none it can use
 // Upgrade levels by story stage (randomizer/classes.py STAGE_ODDS): {level, weight out of 100} per stage 1-5; level 4 is "4 and up"
 const std::vector<std::pair<int, uint64_t>> kStageOdds[] = {
@@ -953,10 +957,11 @@ std::string supply_weapon(uint64_t& s, const std::string& base, int level, uint8
 // randomizer/classes.py new_items(): a special weapon stays, any other becomes the class's own or a random one; one is added when a special
 // weapon stayed and nothing was drawn beside it, or (ensure) when none can be wielded. items: "" for an empty map slot. player: the
 // weapons may end up with the player (no story variant). want: a weapon type the unit must carry (its forced combat arts' type,
-// randomizer_arts.cpp), or -1: the first weapon drawn is of that type, else one of it is added. Returns how many weapons were drawn
-// or added.
+// randomizer_arts.cpp), or -1: the first weapon drawn is of that type, else one of it is added. A weapon that cannot be drawn again (no
+// type the unit can wield) becomes a random usable item (kMagicOnlyWeights) when the item pool is known; its slot goes in `swapped`.
+// Returns how many weapons were drawn or added.
 size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& job, const uint8_t* ranks, const std::vector<size_t>& boons,
-                 bool ensure, bool fixed, uint8_t stage, bool player, int want = -1) {
+                 bool ensure, bool fixed, uint8_t stage, bool player, int want, std::vector<size_t>& swapped) {
     const ClassJob& j = *g_jobs.get(job);
     const std::vector<std::string> items = out;
     size_t changed = 0;
@@ -974,7 +979,10 @@ size_t new_items(uint64_t& s, std::vector<std::string>& out, const std::string& 
         std::string n;
         if (!own.empty()) n = own.front(), own.erase(own.begin());
         else n = draw_weapon(s, job, ranks, boons, stage, player, has_want ? -1 : want);
-        if (n.empty()) continue;
+        if (n.empty()) {
+            if (pool_known()) out[i] = pool_weighted_by(s, kMagicOnlyWeights), swapped.push_back(i);
+            continue;
+        }
         out[i] = n;
         ++changed;
         usable = true;
@@ -1140,7 +1148,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     std::vector<std::string> lines;
     std::string lords;   // the route lords' drawn standings, for the log
     g_class_records.clear();
-    size_t n_recs = 0, n_weapons = 0, n_spells = 0, drawn = 0, bosses = 0;
+    size_t n_recs = 0, n_weapons = 0, n_spells = 0, n_swapped = 0, drawn = 0, bosses = 0;
     const std::vector<std::string> forced_spells = forced_attack_spells();
     // the class plans (randomizer/classes.py plan_draws): each GLID the characters' records name, with its character's draw
     uint32_t f_plan = 0;
@@ -1222,11 +1230,13 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
                 const char* pid = b.string(rec + 8);
                 uint64_t s = seed ^ kClassSalt ^ fnv1a64_str(std::string("items|") + (pid ? pid : ""));
                 std::vector<std::string> now_items = items;
+                std::vector<size_t> swapped;
                 const size_t n = new_items(s, now_items, now, cr.ranks, dr.boons, is_base, false,
-                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)), true);
+                                           weapon_stage(pid ? pid : "", record_stage(pid ? pid : "", ident, is_base)), true, -1, swapped);
                 if (now_items != items) {
                     arrays.push_back({rec + f_items, now_items});
                     n_weapons += n;
+                    n_swapped += swapped.size();
                 }
             }
             cr.job = now, cr.boons = dr.boons, cr.base = is_base;
@@ -1243,8 +1253,8 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     NXLOG_I(kTag, "randomizer: classes: seed %" PRIu64 ": %zu characters, %zu bosses outside the pool", seed, drawn, bosses);
     for (const std::string& l : lines) NXLOG_I(kTag, "randomizer: classes:   %s", l.c_str());
     if (!lords.empty()) NXLOG_I(kTag, "randomizer: classes: route lords start in their standing until their exam: %s", lords.c_str());
-    NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu attack spells forced (fnv1a64 %016" PRIx64 ")",
-            n_recs, n_weapons, n_spells, fnv1a64(out));
+    NXLOG_I(kTag, "randomizer: Person.bin: classes on %zu records, %zu weapons drawn, %zu unusable weapons swapped for items, %zu attack "
+            "spells forced (fnv1a64 %016" PRIx64 ")", n_recs, n_weapons, n_swapped, n_spells, fnv1a64(out));
     *changed = out != d;
     return out;
 }
@@ -1296,9 +1306,9 @@ void edit_growth_plans(const NxModFile* file, void*) {
 }
 
 // ---- Dispos/*.bin (randomizer/classes.py apply_dispos): a late edit, after Person.bin --------------------------------------------------
-std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[4], const std::string& name) {
+std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[6], const std::string& name) {
     const uint8_t stage = map_stage(name);
-    counts[0] = counts[1] = counts[2] = counts[3] = 0;
+    counts[0] = counts[1] = counts[2] = counts[3] = counts[4] = counts[5] = 0;
     Bin b;
     GroupTable t;
     uint32_t f_person = 0, f_army = 0, f_mount = 0, f_x = 0, f_z = 0, f_size = 0, f_items[5] = {}, f_drops[5] = {};
@@ -1330,8 +1340,10 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         for (size_t i : slots) had = had || b.u32(rec + f_drops[i]) != 0;
         const bool player = army == kPlayerArmy || had;   // its weapons may end up with the player
         const auto wi = g_art_kinds.find(pid);   // the weapon type its forced combat arts were drawn in (randomizer_arts.cpp)
+        std::vector<size_t> swapped;
         counts[0] += new_items(s, now, r.job, r.ranks, r.boons, true, true, weapon_stage(pid, stage), player,
-                               wi == g_art_kinds.end() ? -1 : wi->second);
+                               wi == g_art_kinds.end() ? -1 : wi->second, swapped);
+        counts[4] += swapped.size();
         for (size_t k = 0; k < 5; ++k)
             if (now[k] != items[k]) e.set_ptr(rec + f_items[k], now[k]);
         if (army != kPlayerArmy) {
@@ -1341,6 +1353,13 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
             if (!had && first < 5 && splitmix64(s) % kDropOdds == 0 && !g_weapons.get(now[first])->variant()) {
                 e.set_u32(rec + f_drops[first], 1);
                 ++counts[1];
+            }
+            for (size_t i : swapped) {   // the item a magic-only enemy carries instead: a class item always drops, another kMagicOnlyDrop %
+                const bool dropped = b.u32(rec + f_drops[i]) != 0;
+                if (dropped || pool_class_item(now[i]) || splitmix64(s) % 100 < kMagicOnlyDrop) {
+                    if (!dropped) e.set_u32(rec + f_drops[i], 1);
+                    ++counts[5];
+                }
             }
         }
         const char* mount = b.string(rec + f_mount);
@@ -1384,7 +1403,7 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
         }
     }
     counts[3] = changed.size();
-    return counts[0] || counts[1] || counts[2] || counts[3] ? e.build() : d;
+    return counts[0] || counts[1] || counts[2] || counts[3] || counts[4] ? e.build() : d;
 }
 
 // ---- the duels (randomizer/duels.py): the classes and weapons they draw from ----------------------------------------------------------

@@ -767,6 +767,8 @@ bool pool_known() { return g_pool.known; }
 std::string pool_draw(uint64_t& s) { return g_pool.draw(s); }
 std::string pool_chest(uint64_t& s) { return g_pool.chest_draw(s); }
 std::string pool_weighted(uint64_t& s) { return g_pool.weighted(s); }
+std::string pool_weighted_by(uint64_t& s, const uint32_t (&weights)[6]) { return g_pool.weighted(s, weights); }
+bool pool_class_item(const std::string& key) { return std::find(g_pool.classes.begin(), g_pool.classes.end(), key) != g_pool.classes.end(); }
 bool pool_is_key(const std::string& key) { return g_pool.is_key(key); }
 bool pool_material(const std::string& key) { return g_pool.material_set.count(key) != 0; }
 // randomizer/gifts.py draw_anything(): the weighted draw

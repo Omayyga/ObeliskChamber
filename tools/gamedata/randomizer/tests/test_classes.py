@@ -73,22 +73,27 @@ class TestClasses(unittest.TestCase):
             rng = SplitMix64(seed)
             # a sword unit at D: a D sword (its own level: never wooden, never silver, never the lord's own); the lord's own weapon
             # stays
-            out, n = rc.new_items(rng, ["IID_木槍", "IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False, 1)
+            out, n, _ = rc.new_items(rng, ["IID_木槍", "IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False, 1)
             self.assertEqual(out, ["IID_鉄剣", "IID_専用", "IID_傷薬"])
             # a special weapon alone: it stays and a random weapon comes with it (owner: "the random weapon + The Nameless")
-            out, n = rc.new_items(rng, ["IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], False, False, 1)
+            out, n, _ = rc.new_items(rng, ["IID_専用", "IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], False, False, 1)
             self.assertEqual((out, n), (["IID_専用", "IID_傷薬", "IID_鉄剣"], 1))
             # a recruit with no weapon gets one; a map's slots take it in the first empty one
-            out, n = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False, 1)
+            out, n, _ = rc.new_items(rng, ["IID_傷薬"], f.weapons, f.jobs, "JID_剣", ranks, [], True, False, 1)
             self.assertEqual(out, ["IID_傷薬", "IID_鉄剣"])
-            out, n = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_剣", ranks, [], True, True, 1)
+            out, n, _ = rc.new_items(rng, ["IID_傷薬", None, None, None, None], f.weapons, f.jobs, "JID_剣", ranks, [], True, True, 1)
             self.assertEqual(out[1], "IID_鉄剣")
             # the Elephant Rider gets its own weapon
-            out, n = rc.new_items(rng, ["IID_木剣", None, None, None, None], f.weapons, f.jobs, rc.ELEPHANT, ranks, [], True, True, 4)
+            out, n, _ = rc.new_items(rng, ["IID_木剣", None, None, None, None], f.weapons, f.jobs, rc.ELEPHANT, ranks, [], True, True, 4)
             self.assertEqual(out[0], "IID_鼻撃")
             # a unit with no rank in any weapon gets none
-            out, n = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False, 1)
+            out, n, _ = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False, 1)
             self.assertEqual((out, n), (["IID_木剣"], 0))
+            # with the item pool, that weapon becomes a random usable item (owner, 2026-12-17: a magic-only unit)
+            pool = type("P", (), {"classes": [], "weighted": lambda self, r, w: "IID_傷薬" if w == rc.MAGIC_ONLY_WEIGHTS else None})()
+            out, n, swapped = rc.new_items(rng, ["IID_木剣"], f.weapons, f.jobs, "JID_魔", [0] * len(rc.TYPES), [], True, False, 1,
+                                           pool=pool)
+            self.assertEqual((out, n, swapped), (["IID_傷薬"], 0, [0]))
         # upgrades by stage: 1 plain only; 2 up to ＋2 (the copy at or below: ＋1); 3 up to ＋3; 4 anything, ＋4 and up -> ＋5
         seen = {st: set() for st in rc.STAGE_ODDS}
         for seed in range(3000):
@@ -232,6 +237,60 @@ class TestClassesInGame(unittest.TestCase):
                 self.assertEqual(set(count), masters, (ident, female))
                 for k, c in count.items():
                     self.assertTrue(0.6 < c * len(masters) / n < 1.5, (ident, female, rc.class_name(k), c))
+
+    def test_magic_only_items(self):
+        # owner, 2026-12-17: a weapon a magic-only unit (Troubadour, Valkyrium) cannot use becomes a random usable item (equipment, a
+        # consumable, rarely a class item; never a weapon, material or valuable); an enemy's drops always when it is a class item;
+        # without the pool the weapon stays, as before
+        from randomizer import items as ri
+        pool = ri.ItemPool(self.item)
+        usable = {k for c in (1, 2, 5) for g in pool.categories[c] for k in g}
+        swapped = drops = enemy = 0
+        maps = sorted(os.listdir(os.path.join(ROMFS, "GameData", "Dispos")))
+        for seed in range(4):
+            out, lines, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons, False, pool)
+            self.assertIn("unusable weapons swapped for items", lines[-1])
+            b = gb.GameDataBin(out)
+            t = b.table(rc.T_PERSON)
+            fi = t.field(rc.F_ITEMS).off
+            for r in t.records():
+                rec = recs.get(b.key(r))
+                if rec is None:
+                    continue
+                j = self.jobs.by_key[rec.job]
+                for k in rs._array(b, r + fi):
+                    w = self.weapons.by_key.get(k)
+                    if w is not None and w.kind < rc.WEAPON_KINDS and not w.signature():
+                        self.assertGreaterEqual(j.apt[w.kind], 0, (seed, b.key(r), k))   # no weapon its class cannot use
+            for name in maps:
+                data = self.read("Dispos", name)
+                new, counts = rc.apply_dispos(data, seed, recs, self.jobs, self.weapons, name, None, pool)
+                swapped += counts[4]
+                db = gb.GameDataBin(new)
+                dt = db.table("配置")
+                for r in dt.records():
+                    x = db.record(dt, r)
+                    rr = recs.get(x.get("個人"))
+                    if rr is None or rc.best_weapon_kind(self.jobs.by_key[rr.job]) is not None or self.jobs.by_key[rr.job].own:
+                        continue
+                    for i, f in enumerate(rc.F_CARRY):
+                        k = x.get(f)
+                        w = self.weapons.by_key.get(k)
+                        if w is not None and w.kind < rc.WEAPON_KINDS:
+                            self.assertTrue(w.signature(), (seed, name, k))
+                        elif k in usable and x.get("軍", 0) != rc.PLAYER_ARMY:
+                            enemy += 1
+                            drops += bool(x.get(rc.F_DROP[i]))
+                            if k in pool.classes:
+                                self.assertTrue(x.get(rc.F_DROP[i]), (seed, name, k))
+        self.assertGreater(swapped, 0)
+        self.assertTrue(0 < drops < enemy, (drops, enemy))
+        # without the pool: the weapon stays (the old behaviour; the runtime when the pool is not read)
+        out, lines, _ = rc.apply_person(self.person, 0, self.jobs, self.weapons)
+        self.assertIn(" 0 unusable weapons swapped", lines[-1])
+        for i in range(2000):
+            k = pool.weighted(SplitMix64(i), rc.MAGIC_ONLY_WEIGHTS)
+            self.assertIn(k, usable)
 
     def test_balance(self):
         # plan P1f (owner, 2026-12-10): over many characters the Advanced, Master and Divine classes come out about even; every

@@ -525,7 +525,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to edit the duels");
     // the items: Item.bin's pool read as it loads (before the spells' Item.bin edit: the vanilla file), then the HubDispos files'
     // chests and Dungeon.bin's box drops (late edits: they come before Item.bin in path order)
-    if ((items || gifts) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_pool, nullptr))
+    // (classes: a magic-only unit's unusable weapon becomes a random usable item from the pool)
+    if ((items || gifts || g_set.classes) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_pool, nullptr))
         NXLOG_W(kTag, "randomizer: too late to read the item pool: chests, shops, box drops and gifts are left as they are");
     if (g_set.chests && !services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_chests, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit the chests");

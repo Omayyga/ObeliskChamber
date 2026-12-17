@@ -90,10 +90,10 @@ def spells_main(a, person_data, look):
     return edited
 
 
-def maps_main(a, bosses, classes, want=None):
+def maps_main(a, bosses, classes, want=None, pool=None):
     """Every map (Dispos/*.bin): the bosses' spells (bosses: spells.boss_pids, or None) then their weapons (classes: (records, Jobs,
-    Weapons) from classes_main, or None; want: arts.forced_kinds, the weapon types their forced arts need); print each part's line
-    and write --o-dispos."""
+    Weapons) from classes_main, or None; want: arts.forced_kinds, the weapon types their forced arts need; pool: the item pool, for a
+    magic-only unit's unusable weapon); print each part's line and write --o-dispos."""
     from . import spells as rs, classes as rc
     root = os.path.join(a.romfs, "GameData", "Dispos")
     for name in sorted(os.listdir(root)):
@@ -106,7 +106,7 @@ def maps_main(a, bosses, classes, want=None):
                 print(rs.dispos_line("Dispos/" + name, n, out))
                 d, changed = out, True
         if classes is not None:
-            out, counts = rc.apply_dispos(d, a.seed, *classes, name, want)
+            out, counts = rc.apply_dispos(d, a.seed, *classes, name, want, pool)
             if any(counts):
                 print(rc.dispos_line("Dispos/" + name, counts, out))
                 d, changed = out, True
@@ -139,13 +139,17 @@ def classes_main(a, person_data, look):
         with open(a.o_job, "wb") as fh:
             fh.write(job)
     jobs, weapons = rc.Jobs(read("Job.bin")), rc.Weapons(read("Item.bin"))
-    edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi)
+    from . import items as ri
+    pool = ri.ItemPool(read("Item.bin"))   # a magic-only unit's unusable weapon becomes a random usable item
+    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests):
+        print(ri.pool_line(pool))          # the runtime reads the pool once, for every part that uses it
+    edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi, pool)
     print("\n".join(lines))
     want = None
     if a.arts:          # the weapon types the bosses' forced arts are drawn in (the arts edit Person.bin after the classes)
         from . import arts as ra
         want = ra.forced_kinds(edited, a.seed, read("Job.bin"), read("Item.bin"), kasumi)
-    maps_main(a, getattr(a, "spell_bosses", None) if a.spells else None, (records, jobs, weapons), want)
+    maps_main(a, getattr(a, "spell_bosses", None) if a.spells else None, (records, jobs, weapons), want, pool)
     # the class plans (Growth.bin, a late edit in the runtime: after Person.bin, whose looks decide the draws)
     draws, shared = rc.plan_draws(person_data, a.seed, jobs, kasumi)
     growth, line = rc.apply_growth_plans(getattr(a, "growth_data", None) or read("Growth.bin"), draws, shared, jobs)

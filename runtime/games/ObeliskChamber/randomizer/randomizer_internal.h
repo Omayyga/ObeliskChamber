@@ -511,7 +511,8 @@ void read_class_weapons(const uint8_t* d, size_t n);   // edit_item hands it Ite
 std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
 extern bool g_class_records_known;
 // name: the map's file name (SC11_05.bin), for its story stage
-std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[4], const std::string& name);
+// counts: weapons drawn, drops added, mounts removed, slots changed for a 2x2 class, weapons swapped for items, those items dropping
+std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[6], const std::string& name);
 std::vector<std::string> class_idents(bool kasumi);   // the pool, Eshmel, Kumos's slot while the second Eshmel is in
 std::vector<std::string> boss_idents();               // the named bosses outside the pool with an identifier (classes.py BOSS_IDENTS)
 std::vector<std::string> boss_keys();                 // boss_idents, then the one-off boss records by PID (classes.py boss_keys)
@@ -601,6 +602,9 @@ bool pool_known();
 std::string pool_draw(uint64_t& s);                   // a weapon or another item, half and half (ItemPool.draw)
 std::string pool_chest(uint64_t& s);                  // a chest's item (ItemPool.chest_draw: no materials, no valuables)
 std::string pool_weighted(uint64_t& s);               // the weighted draw (ItemPool.weighted)
+// the weighted draw by these per mille (kWeights' order: weapons, equipment, consumables, materials, valuables, class items)
+std::string pool_weighted_by(uint64_t& s, const uint32_t (&weights)[6]);
+bool pool_class_item(const std::string& key);          // one of the pool's class items (ItemPool.classes)
 bool pool_is_key(const std::string& key);             // a key item (ItemPool.is_key)
 bool pool_material(const std::string& key);           // in the materials pool (ItemPool.materials)
 std::string pool_anything(uint64_t& s);               // anything at all: the weighted draw (gifts.py draw_anything)
