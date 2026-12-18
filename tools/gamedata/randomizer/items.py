@@ -39,9 +39,12 @@ The shops (Item.bin `店`, one group per shop): every row keeps its conditions (
 (割引率) and trade counts (交換個数); its item is drawn again by the shop's kind (its group name): weapon shops (WEAPON_SHOP) a weapon,
 item shops (ITEM_SHOP) another item, markets (MARKET) a material, Anna's shop (ANY_SHOPS) and the Vandahl Company in Dagsion and its
 caravans (TRADE_SHOP) anything (a weapon or another item, half and half), the Vandahl rows' asked materials (交換対象) each a material.
+The travelling merchants (MERCHANT, the world map's 13 "<town>商人" shops; owner, 2026-12-18) sell a mix, so each of their rows draws by
+its own vanilla item: a weapon a weapon, another pool item another, a material a material; any other row (their crates: crate
+randomisation decides what a crate opens into) stays as it is.
 Anna's rows alone may sell a class item (owner, 2026-12-14: class items in no other shop): ANNA_CLASS per mille of her rows draw one
 (her rows have a stock of 1; its price from its value tier, the Elephant License its own), the rest draw as above.
-The tavern, the drinks vendor, the licence shop and the travelling merchants stay as they are (any other shop too), and so does every row
+The tavern, the drinks vendor and the licence shop stay as they are (any other shop too), and so does every row
 selling a licence (種類 14, 用途 LICENCE_USE) or a key item (Building Materials), and every row of the Dagsion weapon shop (BASIC_SHOP)
 selling a bronze weapon (BASIC_MARK; owner, 2026-12-02: starting weapons to buy while saving up, in Dagsion only). A drawn weapon is a base form upgraded by the row's
 story stage (classes.py STAGE_ODDS: its part and chapter conditions; none: Part 1 Ch. 1). An item with no real price (Item.bin 値段 at
@@ -97,6 +100,7 @@ F_SHOP_ITEM, F_CONDITIONS, F_TRADE, F_ROW_PRICE, F_STOCK, F_RESTOCK = "アイテ
 WEAPON_SHOP, ITEM_SHOP, MARKET = "_武器屋", "_道具屋", "_市場"
 ANY_SHOPS = ("帝都ダグシオン_アンナの店",)
 TRADE_SHOP = "ヴァンダル商会"
+MERCHANT = "商人"                         # a travelling merchant's shop: "<town>商人"
 PART_MARK, CHAPTER_MARK, FROM_MARK = "部", "章", "以降"
 UNPRICED = 100
 T_TOWN, F_TOWN_TAG, F_TOWN_ITEMS = "ランダム配置", "抽選タグ名", "配置アイテム"
@@ -203,6 +207,7 @@ class ItemPool:
             by(self.valuables, self.use, VALUABLE_USES),
             [self.classes] if self.classes else []]
         self.material_set = set(self.materials)
+        self.other_set = set(self.others)
 
     def box_material(self, rng):
         """A box's material: one of the material groups first (ores, cooked food and gifts, ingredients: a third each; owner,
@@ -232,6 +237,9 @@ class ItemPool:
 
     def is_material(self, key):
         return key in self.material_set
+
+    def is_other(self, key):
+        return key in self.other_set
 
     def is_key(self, key):
         return (self.flags.get(key, 0) & KEY_FLAGS) == KEY_FLAGS
@@ -358,14 +366,28 @@ def chests_line(rel, drawn, kept, out):
 
 # ---- the shops ---------------------------------------------------------------------------------------------------------------------
 def shop_kind(name):
-    """What a shop's rows draw: "weapon", "other", "material", "any" (Anna's), "trade" (the Vandahl Company), or None (as it is)."""
+    """What a shop's rows draw: "weapon", "other", "material", "any" (Anna's), "trade" (the Vandahl Company), "merchant" (a travelling
+    merchant: by each row's own item, merchant_kind()), or None (as it is)."""
     if name.startswith(TRADE_SHOP):
         return "trade"
+    if name.endswith(MERCHANT):
+        return "merchant"
     if name in ANY_SHOPS:
         return "any"
     for mark, kind in ((WEAPON_SHOP, "weapon"), (ITEM_SHOP, "other"), (MARKET, "material")):
         if name.endswith(mark):
             return kind
+    return None
+
+
+def merchant_kind(pool, key):
+    """What a travelling merchant's row draws, by its vanilla item: "weapon", "other", "material", or None (as it is: the crates)."""
+    if pool.is_weapon(key):
+        return "weapon"
+    if pool.is_other(key):
+        return "other"
+    if pool.is_material(key):
+        return "material"
     return None
 
 
@@ -411,15 +433,17 @@ def apply_shops(data, seed, pool):
             old = b.string(r + fi)
             rng = shop_rng(seed, name, n)
             if old is None or old not in pool.kind or pool.is_key(old) or (pool.kind[old] == 14 and pool.use[old] == LICENCE_USE) or \
-                    (name == BASIC_SHOP and BASIC_MARK in old and pool.is_weapon(old)):
+                    (name == BASIC_SHOP and BASIC_MARK in old and pool.is_weapon(old)) or \
+                    (kind == "merchant" and merchant_kind(pool, old) is None):
                 counts["kept"] += 1
                 continue
             stage = row_stage(b.value(r, f_cond))
-            if kind == "weapon":
+            row_kind = merchant_kind(pool, old) if kind == "merchant" else kind
+            if row_kind == "weapon":
                 new = pool.weapons[rng.next() % len(pool.weapons)]
-            elif kind == "other":
+            elif row_kind == "other":
                 new = pool.others[rng.next() % len(pool.others)]
-            elif kind == "material":
+            elif row_kind == "material":
                 new = pool.materials[rng.next() % len(pool.materials)]
             elif kind == "any" and pool.classes and rng.next() % 1000 < ANNA_CLASS:
                 new = pool.classes[rng.next() % len(pool.classes)]
@@ -453,7 +477,7 @@ def shop_lines(shops, counts, out, per_line=20):
     for name, items in shops:
         for i in range(0, len(items), per_line):
             lines.append("randomizer: shops: %s: %s" % (name, ", ".join(items[i:i + per_line])))
-    lines.append("randomizer: Item.bin: shops: %d rows drawn again, %d kept (licences, key items, Dagsion's bronze weapons), %d stock limits, %d prices set, "
+    lines.append("randomizer: Item.bin: shops: %d rows drawn again, %d kept (licences, key items, Dagsion's bronze weapons, merchants' crates), %d stock limits, %d prices set, "
                  "%d trades (fnv1a64 %016x)" % (counts["rows"], counts["kept"], counts["limited"], counts["priced"], counts["trades"],
                                                 fnv1a64(out)))
     return lines

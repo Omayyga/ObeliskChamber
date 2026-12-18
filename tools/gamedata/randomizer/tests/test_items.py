@@ -194,12 +194,12 @@ class TestItems(unittest.TestCase):
                             ("王都メガエラ_市場", [("IID_ヤクの乳", [], [], 0, 2), ("IID_下級資格手形", [], [], 0, 3),
                                               ("IID_復興資材", ["3部"], [], 0, 3)]),
                             ("帝都ダグシオン_酒場", [("IID_ヤクの乳", [], [], 0, 2)]),
-                            ("ブレストン商人", [("IID_木製の剣", [], [], 0, 1)]),
+                            ("ブレストン商人", [("IID_質素な武具箱", [], [], 0, 1)]),
                             ("ヴァンダル商会_001", [("IID_傷薬", [], ["IID_錬成石", "IID_ヤクの乳"], 0, 1)])])
         for seed in range(1, 40):
             out, shops, counts = ri.apply_shops(vanilla, seed, pool)
             before, after = shop_rows(vanilla), shop_rows(out)
-            self.assertEqual(before[3:5], after[3:5])                       # the tavern and a travelling merchant
+            self.assertEqual(before[3:5], after[3:5])                       # the tavern and a travelling merchant's crate
             self.assertEqual(before[2][1][1:], after[2][1][1:])             # a licence and Building Materials
             for (g, rows0), (_, rows1) in zip(before, after):
                 for r0, r1 in zip(rows0, rows1):
@@ -215,7 +215,7 @@ class TestItems(unittest.TestCase):
             for r0, r1 in zip(before[0][1], weapon):                        # silver: priced and, on the unlimited row, stock 1
                 self.assertEqual(r1[3], 22000 if r1[0] == "IID_銀の槍" else 0)
                 self.assertEqual(r1[5], 1 if r1[0] == "IID_銀の槍" else r0[5])
-            self.assertEqual(counts["kept"], 3)
+            self.assertEqual(counts["kept"], 4)
             self.assertEqual(counts["trades"], 1)
             out2 = ri.apply_shops(shop_bin([("王都メガエラ_武器屋", [("IID_青銅の剣", ["1部"], [], 0, 1)])]), seed, pool)
             self.assertEqual(out2[2]["kept"], 0)                             # bronze elsewhere: drawn again
@@ -223,7 +223,40 @@ class TestItems(unittest.TestCase):
         lines = ri.shop_lines([("A", ["x", "y", "z"])], {"rows": 3, "kept": 1, "limited": 0, "priced": 2, "trades": 0}, b"", per_line=2)
         self.assertEqual(lines[:2], ["randomizer: shops: A: x, y", "randomizer: shops: A: z"])
         self.assertTrue(lines[2].startswith("randomizer: Item.bin: shops: 3 rows drawn again, 1 kept (licences, key items, Dagsion's "
-                                            "bronze weapons), 0 stock limits, 2 prices set, 0 trades (fnv1a64 "))
+                                            "bronze weapons, merchants' crates), 0 stock limits, 2 prices set, 0 trades (fnv1a64 "))
+
+    def test_merchants(self):
+        # a travelling merchant's row draws by its own vanilla item; its crates stay (owner, 2026-12-18)
+        pool = ri.ItemPool(item_bin())
+        self.assertEqual([ri.shop_kind(n) for n in ("ブレストン商人", "セント・メリーダ商人", "帝都ダグシオン_武器屋")],
+                         ["merchant", "merchant", "weapon"])
+        self.assertEqual([ri.merchant_kind(pool, k) for k in ("IID_青銅の剣", "IID_傷薬", "IID_鉄の盾", "IID_ヤクの乳", "IID_錬成石",
+                                                              "IID_質素な武具箱", "IID_金塊", "IID_下級資格手形")],
+                         ["weapon", "other", "other", "material", "material", None, None, "other"])   # a licence: kept by every shop
+        rows = [("IID_青銅の剣", ["6章以降"], [], 0, 1), ("IID_傷薬", [], [], 0, 3), ("IID_ヤクの乳", [], [], 0, 5),
+                ("IID_質素な武具箱", [], [], 0, 3), ("IID_下級資格手形", [], [], 0, 1)]
+        seen = set()
+        for seed in range(1, 60):
+            out, shops, counts = ri.apply_shops(shop_bin([("オレンス商人", rows)]), seed, pool)
+            after = shop_rows(out)[0][1]
+            base = after[0][0].rpartition(ri.UPGRADE_MARK)[0] or after[0][0]
+            self.assertIn(base, pool.weapons)
+            self.assertIn(after[1][0], pool.others)
+            self.assertIn(after[2][0], pool.materials)
+            self.assertEqual(after[3][0], "IID_質素な武具箱")                  # the crate stays
+            self.assertEqual(after[4][0], "IID_下級資格手形")                  # a licence stays (every shop)
+            for r0, r1 in zip(shop_rows(shop_bin([("オレンス商人", rows)]))[0][1], after):
+                self.assertEqual((r0[1], r0[4], r0[5]), (r1[1], r1[4], r1[5]))   # conditions, discount, stock
+            self.assertEqual((counts["rows"], counts["kept"]), (3, 2))
+            self.assertEqual(shops, [("オレンス商人", [r[0] for r in after[:3]])])
+            seen.update(r[0] for r in after[:3])
+        self.assertGreater(len(seen), 5)
+        # adding a merchant moves no other shop's draw
+        town = ("王都メガエラ_武器屋", [("IID_青銅の剣", ["1部"], [], 0, 1)])
+        for seed in range(1, 20):
+            alone = shop_rows(ri.apply_shops(shop_bin([town]), seed, pool)[0])[0]
+            both = shop_rows(ri.apply_shops(shop_bin([town, ("オレンス商人", rows)]), seed, pool)[0])[0]
+            self.assertEqual(alone, both)
 
     def test_anna(self):
         # class items in Anna's shop alone (owner, 2026-12-14), ANNA_CLASS per mille of her rows, priced by their value tier
@@ -429,9 +462,15 @@ class TestItemsInGame(unittest.TestCase):
         out, shops, counts = ri.apply_shops(vanilla, 2410912943095351064, self.pool)
         before, after = shop_rows(vanilla), shop_rows(out)
         for (g, rows0), (_, rows1) in zip(before, after):
-            kind = ri.shop_kind(g)
+            shop = ri.shop_kind(g)
             for r0, r1 in zip(rows0, rows1):
                 self.assertEqual((r0[1], r0[4]), (r1[1], r1[4]))
+                kind = shop
+                if kind == "merchant":
+                    kind = ri.merchant_kind(self.pool, r0[0])
+                    if kind is None:
+                        self.assertEqual(r0, r1)
+                        continue
                 if kind is None or self.pool.is_key(r0[0]) or self.pool.use.get(r0[0]) == ri.LICENCE_USE or \
                         (g == ri.BASIC_SHOP and ri.BASIC_MARK in r0[0] and self.pool.is_weapon(r0[0])):
                     self.assertEqual(r0, r1)
@@ -447,6 +486,14 @@ class TestItemsInGame(unittest.TestCase):
                     self.assertEqual(len(r0[2]), len(r1[2]))
                     self.assertTrue(all(m in self.pool.materials for m in r1[2]))
         self.assertEqual(counts["rows"] + counts["kept"], sum(len(r) for g, r in before if ri.shop_kind(g)))
+        # the 13 travelling merchants (2026-12-18): 63 rows, the 14 crates kept, the other 49 drawn again
+        merchants = [(g, r0, r1) for (g, r0), (_, r1) in zip(before, after) if ri.shop_kind(g) == "merchant"]
+        self.assertEqual(len(merchants), 13)
+        pairs = [(a, c) for _, r0, r1 in merchants for a, c in zip(r0, r1)]
+        self.assertEqual(len(pairs), 63)
+        self.assertEqual(sum(a == c for a, c in pairs), 14)
+        self.assertTrue(all(self.pool.use[a[0]] == 17 for a, c in pairs if a == c))
+        self.assertEqual(len([g for g, _ in shops if g.endswith(ri.MERCHANT)]), 11)   # Pandora and Megaira sell only crates
 
     def test_fixed_boxes(self):
         root = os.path.join(ROMFS, "GameData", ri.HUB_DISPOS)

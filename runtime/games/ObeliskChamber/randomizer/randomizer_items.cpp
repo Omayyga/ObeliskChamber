@@ -50,6 +50,8 @@ const char* const kAnyShops[] = {
     "\xe5\xb8\x9d\xe9\x83\xbd\xe3\x83\x80\xe3\x82\xb0\xe3\x82\xb7\xe3\x82\xaa\xe3\x83\xb3_\xe3\x82\xa2\xe3\x83\xb3\xe3\x83\x8a\xe3\x81\xae"
     "\xe5\xba\x97"};                                                                                         // 帝都ダグシオン_アンナの店
 constexpr const char* kTradeShop = "\xe3\x83\xb4\xe3\x82\xa1\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xab\xe5\x95\x86\xe4\xbc\x9a";   // ヴァンダル商会
+// a travelling merchant's shop, "<town>商人": each row draws by its own vanilla item (randomizer/items.py MERCHANT)
+constexpr const char* kMerchant = "\xe5\x95\x86\xe4\xba\xba";                                               // 商人
 constexpr const char* kPartMark = "\xe9\x83\xa8";                                                           // 部
 constexpr const char* kChapterMark = "\xe7\xab\xa0";                                                        // 章
 constexpr const char* kFromMark = "\xe4\xbb\xa5\xe9\x99\x8d";                                               // 以降
@@ -102,7 +104,7 @@ struct ItemPool {
     std::vector<std::vector<std::string>> material_groups;   // the materials by 用途, in kMaterialUses' order (empty ones left out)
     // the weighted draw's categories (kWeights' order), each its non-empty sub-groups
     std::vector<std::vector<std::string>> categories[kCategories];
-    std::unordered_set<std::string> material_set;
+    std::unordered_set<std::string> material_set, other_set;
     std::unordered_map<std::string, ItemInfo> info;
     std::unordered_map<std::string, std::map<int, std::string>> copies;   // each pool weapon's forged copies: level -> key
     bool known = false;
@@ -339,6 +341,7 @@ void edit_item_pool(const NxModFile* file, void*) {
     p.categories[4] = by_values(p.valuables, false, std::vector<uint8_t>(std::begin(kValuableUses), std::end(kValuableUses)));
     if (!p.classes.empty()) p.categories[5] = {p.classes};
     p.material_set.insert(p.materials.begin(), p.materials.end());
+    p.other_set.insert(p.others.begin(), p.others.end());
     p.known = !p.weapons.empty() && !p.others.empty() && !p.materials.empty();
     g_pool = std::move(p);
     NXLOG_I(kTag, "randomizer: items: pool of %zu weapons, %zu other items, %zu materials, %zu valuables and %zu class items",
@@ -477,14 +480,22 @@ bool match_hub_dispos(const std::string& key) {
 
 // ---- the shops ------------------------------------------------------------------------------------------------------------------------
 namespace {
-enum class ShopKind { None, Weapon, Other, Material, Any, Trade };
+enum class ShopKind { None, Weapon, Other, Material, Any, Trade, Merchant };
 // randomizer/items.py shop_kind(): what a shop's rows draw, by its name
 ShopKind shop_kind(const std::string& name) {
     if (name.rfind(kTradeShop, 0) == 0) return ShopKind::Trade;
+    if (ends_in(name, kMerchant)) return ShopKind::Merchant;
     if (std::any_of(std::begin(kAnyShops), std::end(kAnyShops), [&](const char* s) { return name == s; })) return ShopKind::Any;
     if (ends_in(name, kWeaponShop)) return ShopKind::Weapon;
     if (ends_in(name, kItemShop)) return ShopKind::Other;
     if (ends_in(name, kMarket)) return ShopKind::Material;
+    return ShopKind::None;
+}
+// randomizer/items.py merchant_kind(): what a travelling merchant's row draws, by its vanilla item; None: as it is (the crates)
+ShopKind merchant_kind(const std::string& key) {
+    if (g_pool.is_weapon(key)) return ShopKind::Weapon;
+    if (g_pool.other_set.count(key)) return ShopKind::Other;
+    if (g_pool.material_set.count(key)) return ShopKind::Material;
     return ShopKind::None;
 }
 // randomizer/items.py row_stage(): a row's story stage from its part (N部) and chapter (N章, N章以降) conditions; none: Part 1 Ch. 1
@@ -533,13 +544,15 @@ void edit_shops(const NxModFile* file, void*) {
             uint64_t s = seed ^ kShopSalt ^ fnv1a64_str("shop|" + g.name + "|" + std::to_string(n));
             const ItemInfo* oi = o ? g_pool.get(o) : nullptr;
             if (!oi || g_pool.is_key(o) || (oi->kind == kConsumableKind && oi->use == kLicenceUse) ||
-                (g.name == kBasicShop && std::strstr(o, kBasicMark) && oi->kind < kWeaponKinds)) {
+                (g.name == kBasicShop && std::strstr(o, kBasicMark) && oi->kind < kWeaponKinds) ||
+                (kind == ShopKind::Merchant && merchant_kind(o) == ShopKind::None)) {
                 ++kept;
                 continue;
             }
             const uint8_t stage = row_stage(str_array(b, r + f_cond));
+            const ShopKind row_kind = kind == ShopKind::Merchant ? merchant_kind(o) : kind;
             std::string now;
-            switch (kind) {
+            switch (row_kind) {
                 case ShopKind::Weapon: now = g_pool.pick(s, g_pool.weapons); break;
                 case ShopKind::Other: now = g_pool.pick(s, g_pool.others); break;
                 case ShopKind::Material: now = g_pool.pick(s, g_pool.materials); break;
@@ -578,9 +591,8 @@ void edit_shops(const NxModFile* file, void*) {
             NXLOG_I(kTag, "randomizer: shops: %s: %s", name.c_str(), line.c_str());
         }
     NXLOG_I(kTag,
-            "randomizer: Item.bin: shops: %zu rows drawn again, %zu kept (licences, key items, Dagsion's bronze weapons), %zu stock limits, "
-            "%zu prices set, %zu "
-            "trades (fnv1a64 %016" PRIx64 ")",
+            "randomizer: Item.bin: shops: %zu rows drawn again, %zu kept (licences, key items, Dagsion's bronze weapons, merchants' crates), "
+            "%zu stock limits, %zu prices set, %zu trades (fnv1a64 %016" PRIx64 ")",
             rows, kept, limited, priced, trades, fnv1a64(out));
     file->replace(file, out.data(), out.size());
 }
