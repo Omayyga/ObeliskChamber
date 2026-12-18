@@ -39,6 +39,7 @@
 //                            town pickups: HubDispos/*.bin, Item.bin, Dungeon.bin, Hub.bin ([fefw] randomize_chests, randomize_shops,
 //                            randomize_boxdrops, randomize_townitems)
 //   randomizer_subquests.cpp subquest rewards: Subquest.bin ([fefw] randomize_subquests)
+//   randomizer_drops.cpp     enemy drops: the story maps, Person.bin read ([fefw] randomize_enemydrops)
 //   randomizer_assets.cpp    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
 //   randomizer_quotes.cpp    level-up, death, retreat and hub speakers, the second Eshmel's lines: Msg/<language>/Levelup.msbt,
@@ -457,10 +458,11 @@ void randomizer_install() {
     g_set.arts = art_mode();
     g_set.duels = config_get_bool("fefw", "randomize_duels", false);
     g_set.subquests = config_get_bool("fefw", "randomize_subquests", false);
+    g_set.drops = config_get_bool("fefw", "randomize_enemydrops", false);
     const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems || g_set.subquests;
     const bool gifts = g_set.gifts || g_set.mapchests;
     if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal && !items &&
-        !gifts && !g_set.arts && !g_set.duels)
+        !gifts && !g_set.arts && !g_set.duels && !g_set.drops)
         return;
     const std::string seed = trim(config_get_str("fefw", "randomize_seed", "0"));
     char* end = nullptr;
@@ -526,7 +528,9 @@ void randomizer_install() {
     // the items: Item.bin's pool read as it loads (before the spells' Item.bin edit: the vanilla file), then the HubDispos files'
     // chests and Dungeon.bin's box drops (late edits: they come before Item.bin in path order)
     // (classes: a magic-only unit's unusable weapon becomes a random usable item from the pool)
-    if ((items || gifts || g_set.classes) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_pool, nullptr))
+    // (the enemy drops: an enemy's random item)
+    if ((items || gifts || g_set.classes || g_set.drops) &&
+        !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_pool, nullptr))
         NXLOG_W(kTag, "randomizer: too late to read the item pool: chests, shops, box drops and gifts are left as they are");
     if (g_set.chests && !services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_chests, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit the chests");
@@ -538,7 +542,7 @@ void randomizer_install() {
     if (g_set.subquests && !services::modapi::add_runtime_edit("randomizer", &match_subquest, &edit_subquests, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit the subquest rewards");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
-    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels) &&
+    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops) &&
         !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
     // the shops: Item.bin again, after the spells' edit (randomizer/cli.py items_main() edits what spells_main() left)
@@ -546,14 +550,18 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to edit the shops");
     // the lords' own weapons' unbound copies the item draws hand out: Item.bin again, after the shops' edit (randomizer/cli.py
     // unbound_main() edits what items_main() left)
-    if ((items || gifts) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_unbound, nullptr))
+    if ((items || gifts || g_set.drops) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_unbound, nullptr))
         NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
     // Job.bin: the classes' edit, and the growth modifiers and flat bonuses the stats read (and the mounts the combat arts read)
-    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels) &&
+    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops) &&
         !services::modapi::add_runtime_edit("randomizer", &match_job, &edit_job, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
-    // the bosses' map inventories: after Person.bin, which names the bosses (a late edit)
-    if ((g_set.spells || g_set.classes) && !services::modapi::add_runtime_edit("randomizer", &match_dispos, &edit_dispos, nullptr, true))
+    // the enemy drops: Person.bin read as it loads (the named characters, each record's class; before its edits)
+    if (g_set.drops && !services::modapi::add_runtime_edit("randomizer", &match_person, &read_person_drops, nullptr))
+        NXLOG_W(kTag, "randomizer: too late to read Person.bin for the enemy drops");
+    // the bosses' map inventories and the enemies' drops: after Person.bin, which names the bosses (a late edit)
+    if ((g_set.spells || g_set.classes || g_set.drops) &&
+        !services::modapi::add_runtime_edit("randomizer", &match_dispos, &edit_dispos, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to edit the maps' bosses");
     // the story gifts and battle-map chests: the scripts (after Item.bin, Job.bin and Person.bin in path order: Script/ comes after
     // GameData/), Item.bin's outer ranges, and the GameData tables' gifts (late edits: after Person.bin and Growth.bin's other edits)
@@ -573,7 +581,8 @@ void randomizer_install() {
                                                : "") +
                                (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") + (g_set.subquests ? ", subquests" : "") +
                                (g_set.gifts ? ", gifts" : "") + (g_set.mapchests ? ", map chests" : "") +
-                               (g_set.arts ? ", combat arts (" + art_mode_name(g_set.arts) + ")" : "") + (g_set.duels ? ", duels" : "");
+                               (g_set.arts ? ", combat arts (" + art_mode_name(g_set.arts) + ")" : "") + (g_set.duels ? ", duels" : "") +
+                               (g_set.drops ? ", enemy drops" : "");
     if (!g_set.on) {
         const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal && !g_set.gifts && !g_set.arts &&
                          !g_set.duels) ||

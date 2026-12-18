@@ -88,3 +88,12 @@
 110||on|on|on|off|off|off|off|off|off|random|off|on
 145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on
 17943407074539531472|Dit=Esm|on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on
+# enemy drops (randomize_enemydrops, 2026-12-18): alone, with the spells' map pass, with the classes, with the gifts' pool line, with the
+# unit swap, and everything on
+1161||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off|off|on
+1||off|off|off|shuffle|off|off|off|off|off|random|off|off|off|off|off|off|off|off|off|on
+1161||off|off|off|off|off|on|off|off|off|random|off|off|off|off|off|off|off|off|off|on
+10000207053||on|on|off|off|off|on|off|off|off|random|off|off|off|on|off|off|off|off|off|on
+77||on|on|on|off|off|off|off|off|off|random|off|off|off|off|on|off|off|off|off|on
+2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on|on
+145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on|on

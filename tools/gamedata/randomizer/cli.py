@@ -90,15 +90,31 @@ def spells_main(a, person_data, look):
     return edited
 
 
+def drops_context(a, records=None):
+    """--drops: what the enemy drops read (the vanilla Person.bin, Job.bin and Item.bin, the item pool); records: the classes'. Prints
+    the pool line when no other part does (the runtime reads the pool once, for every part that uses it)."""
+    from . import drops as rdr, classes as rc, items as ri
+
+    def read(name):
+        with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
+            return fh.read()
+    pool = ri.ItemPool(read("Item.bin"))
+    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.classes):
+        print(ri.pool_line(pool))
+    return rdr.People(read("Person.bin")), rc.Jobs(read("Job.bin")), rc.Weapons(read("Item.bin")), pool, records
+
+
 def maps_main(a, bosses, classes, want=None, pool=None):
     """Every map (Dispos/*.bin): the bosses' spells (bosses: spells.boss_pids, or None) then their weapons (classes: (records, Jobs,
     Weapons) from classes_main, or None; want: arts.forced_kinds, the weapon types their forced arts need; pool: the item pool, for a
-    magic-only unit's unusable weapon); print each part's line and write --o-dispos."""
-    from . import spells as rs, classes as rc
+    magic-only unit's unusable weapon), then (--drops) the enemies' drops; print each part's line and write --o-dispos."""
+    from . import spells as rs, classes as rc, drops as rdr
+    drops = drops_context(a, classes[0] if classes else None) if a.drops else None
     root = os.path.join(a.romfs, "GameData", "Dispos")
     for name in sorted(os.listdir(root)):
         with open(os.path.join(root, name), "rb") as fh:
             d = fh.read()
+        vanilla = d
         changed = False
         if bosses is not None:
             out, n = rs.apply_dispos(d, a.seed, bosses)
@@ -109,6 +125,11 @@ def maps_main(a, bosses, classes, want=None, pool=None):
             out, counts = rc.apply_dispos(d, a.seed, *classes, name, want, pool)
             if any(counts):
                 print(rc.dispos_line("Dispos/" + name, counts, out))
+                d, changed = out, True
+        if drops is not None:
+            out, counts = rdr.apply_dispos(d, vanilla, a.seed, name, *drops)
+            if any(counts):
+                print(rdr.dispos_line("Dispos/" + name, counts, out))
                 d, changed = out, True
         if changed and a.o_dispos:
             os.makedirs(a.o_dispos, exist_ok=True)
@@ -437,7 +458,7 @@ def main(argv=None):
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
     ap.add_argument("--o-item", help="with --diadems, --spells, --spell-uses or --shops: write the edited Item.bin here")
-    ap.add_argument("--o-dispos", help="with --spells, --classes or --duels: write each edited Dispos/*.bin here")
+    ap.add_argument("--o-dispos", help="with --spells, --classes, --duels or --drops: write each edited Dispos/*.bin here")
     ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
     modes = ["off", "shuffle", "redistribute", "random", "class"]
@@ -456,6 +477,7 @@ def main(argv=None):
     ap.add_argument("--townitems", action="store_true", help="as [fefw] randomize_townitems = on")
     ap.add_argument("--o-hub", help="with --townitems: write the edited Hub.bin here")
     ap.add_argument("--subquests", action="store_true", help="as [fefw] randomize_subquests = on")
+    ap.add_argument("--drops", action="store_true", help="as [fefw] randomize_enemydrops = on")
     ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
     ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
@@ -484,11 +506,13 @@ def main(argv=None):
             edited = arts_main(a, edited, None)
         if a.duels:
             edited = duels_main(a, edited, None, None)
+        if a.drops and not a.spells and not a.classes:
+            maps_main(a, None, None)
         if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests:
             items_main(a)
         if a.gifts or a.mapchests:
             gifts_main(a, edited)
-        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests:
+        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.drops:
             unbound_main(a)
         if a.o:
             with open(a.o, "wb") as fh:
@@ -525,11 +549,13 @@ def main(argv=None):
         edited = arts_main(a, edited, look)
     if a.duels:
         edited = duels_main(a, edited, look, mapping)
+    if a.drops and not a.spells and not a.classes:
+        maps_main(a, None, None)
     if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests:
         items_main(a)
     if a.gifts or a.mapchests:
         gifts_main(a, edited)
-    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests:
+    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.drops:
         unbound_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     if os.path.exists(assets):

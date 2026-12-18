@@ -1419,6 +1419,38 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
     return counts[0] || counts[1] || counts[2] || counts[3] || counts[4] ? e.build() : d;
 }
 
+// ---- the enemy drops (randomizer_drops.cpp, randomizer/drops.py): what they read of the classes' tables -----------------------------
+bool drop_tables_known() { return !g_jobs.list.empty() && g_weapons_known; }
+
+// randomizer/drops.py fighting_slot(): the slot of the weapon a unit of class `job` fights with, its first sword, lance, axe, bow or
+// gauntlets of a type the class can use, or -1
+int drop_fighting_slot(const std::string& job, const std::vector<std::string>& items) {
+    const ClassJob* j = job.empty() ? nullptr : g_jobs.get(job);
+    if (!j) return -1;
+    for (size_t i = 0; i < items.size(); ++i) {
+        const ClassWeapon* w = items[i].empty() ? nullptr : g_weapons.get(items[i]);
+        if (w && w->kind < kWeaponKinds && j->apt[w->kind] >= 0) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// randomizer/drops.py never_drops(): a lord's own weapon (flag 0x4000) or a story variant
+bool drop_never(const std::string& key) {
+    const ClassWeapon* w = g_weapons.get(key);
+    return w && ((w->flags & 0x4000u) || w->variant());
+}
+
+// the class randomize_classes drew for a record (its PID), or "" when it reclassed none
+std::string class_record_job(const std::string& pid) {
+    const auto it = g_class_records.find(pid);
+    return it == g_class_records.end() ? "" : it->second.job;
+}
+
+const std::vector<std::string>& boss_records() {
+    static const std::vector<std::string> v(std::begin(kBossRecords), std::end(kBossRecords));
+    return v;
+}
+
 // ---- the duels (randomizer/duels.py): the classes and weapons they draw from ----------------------------------------------------------
 bool duel_classes_known() { return !g_jobs.list.empty() && g_weapons_known; }
 

@@ -555,7 +555,7 @@ std::vector<unsigned> draw_spell_uses(uint64_t seed) {
 // (Item.bin is edited before Person.bin, which needs them).
 void edit_item(const NxModFile* file, void*) {
     // the classes', the story gifts' and the duels' weapons
-    if (g_set.classes || g_set.gifts || g_set.duels) read_class_weapons(file->data, file->size);
+    if (g_set.classes || g_set.gifts || g_set.duels || g_set.drops) read_class_weapons(file->data, file->size);
     if (g_set.duels) read_duel_items(file->data, file->size);   // the throwing weapons (randomizer_duels.cpp)
     if (!g_set.spells && !g_set.spell_uses) return;
     Bin b;
@@ -654,17 +654,19 @@ std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t
     return *changed ? e.build() : d;
 }
 
-// A map: the bosses' spells (randomize_spells), then their weapons (randomize_classes, randomizer_classes.cpp); the CLI's maps_main()
+// A map: the bosses' spells (randomize_spells), then their weapons (randomize_classes, randomizer_classes.cpp), then the enemies' drops
+// (randomize_enemydrops, randomizer_drops.cpp); the CLI's maps_main()
 void edit_dispos(const NxModFile* file, void*) {
     std::string path = file->path ? file->path : "";
     if (!path.empty() && path[0] == '/') path.erase(0, 1);
     const size_t gd = path.find("GameData/");
     const std::string rel = gd == std::string::npos ? path : path.substr(gd + 9);
-    if ((g_set.spells && !g_spell_bosses_known) || (g_set.classes && !g_class_records_known)) {
+    if ((g_set.spells && !g_spell_bosses_known) || (g_set.classes && !g_class_records_known) || (g_set.drops && !drops_known())) {
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the bosses: left as it is", rel.c_str());
         return;
     }
-    std::vector<uint8_t> out(file->data, file->data + file->size);
+    const std::vector<uint8_t> vanilla(file->data, file->data + file->size);
+    std::vector<uint8_t> out = vanilla;
     bool changed = false;
     if (g_set.spells) {
         size_t n = 0;
@@ -683,6 +685,15 @@ void edit_dispos(const NxModFile* file, void*) {
                 moved += ", " + std::to_string(n[4]) + " items given to magic-only units (" + std::to_string(n[5]) + " dropping)";
             NXLOG_I(kTag, "randomizer: %s: classes: %zu boss weapons drawn, %zu drops added, %zu mounts removed%s (fnv1a64 %016" PRIx64 ")",
                     rel.c_str(), n[0], n[1], n[2], moved.c_str(), fnv1a64(out));
+            changed = true;
+        }
+    }
+    if (g_set.drops) {
+        size_t n[2] = {0, 0};
+        out = apply_dispos_drops(vanilla, out, g_set.seed, rel.substr(rel.rfind('/') + 1), n);
+        if (n[0] || n[1]) {
+            NXLOG_I(kTag, "randomizer: %s: enemy drops: %zu weapons dropping, %zu items given (fnv1a64 %016" PRIx64 ")", rel.c_str(), n[0],
+                    n[1], fnv1a64(out));
             changed = true;
         }
     }

@@ -161,6 +161,7 @@ struct Settings {
     int arts = 0;                 // randomize_arts: 0 off, 1 shuffle, 2 full
     bool duels = false;           // randomize_duels
     bool subquests = false;       // randomize_subquests
+    bool drops = false;           // randomize_enemydrops
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -611,6 +612,19 @@ std::string pool_anything(uint64_t& s);               // anything at all: the we
 std::string pool_weapon_at(uint64_t& s, int level);   // a pool weapon at an upgrade level
 int pool_kind(const std::string& key);                // Item.bin 種類, 255 for no item
 std::string pool_same_group(uint64_t& s, const std::string& key);   // "" when the item is in no pool group
+// randomizer_classes.cpp, for the enemy drops
+bool drop_tables_known();                              // Job.bin and Item.bin's weapons were read
+int drop_fighting_slot(const std::string& job, const std::vector<std::string>& items);   // drops.py fighting_slot(), -1 for none
+bool drop_never(const std::string& key);              // drops.py never_drops(): a lord's own weapon or a story variant
+std::string class_record_job(const std::string& pid);   // the class randomize_classes drew for a record, "" for none
+const std::vector<std::string>& boss_records();       // the one-off named boss records (classes.py BOSS_RECORDS)
+// randomizer_drops.cpp
+void read_person_drops(const NxModFile* file, void*);   // Person.bin as it loads: the named characters, each record's class
+bool drops_known();                                    // read_person_drops() ran
+// a map after the spells' and the classes' edits (`d`; `vanilla`: as the game has it; `name`: its file name); counts: weapons now
+// dropping, items given
+std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, const std::vector<uint8_t>& d, uint64_t seed,
+                                        const std::string& name, size_t counts[2]);
 // randomizer_subquests.cpp
 bool match_subquest(const std::string& key);
 void edit_subquests(const NxModFile* file, void*);     // a late edit of Subquest.bin, after Item.bin (the pool)
