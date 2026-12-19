@@ -226,8 +226,9 @@ class TestPart3(unittest.TestCase):
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
 class TestPart3InGame(unittest.TestCase):
-    """The game's own AssetTable.bin: each of the 44 characters with a Part 3 face of their own gets a tinted copy, shown by a look
-    entry after every one of its Underworld entries; every vanilla "AID_x & SID_冥界兵" entry with a look has the keyword."""
+    """The game's own AssetTable.bin: each of the 44 characters with a Part 3 face of their own gets a tinted copy (and Maria one of
+    Martila's), shown by a look entry after every one of its Underworld entries; every vanilla "AID_x & SID_冥界兵" entry with a look has
+    the keyword."""
 
     def test_part3(self):
         with open(os.path.join(ROMFS, "GameData", "AssetTable.bin"), "rb") as fh:
@@ -259,14 +260,19 @@ class TestPart3InGame(unittest.TestCase):
                           "AID_ファビオ: Part 3 face already Underworld"])
         for i, (alts, look, kws) in enumerate(entries):
             if len(alts) == 1 and len(alts[0]) == 3 and alts[0][1:] == ["SID_冥界兵", "3部"]:
-                last = max(j for j, (a, _, _) in enumerate(entries) if j != i and any(x[:2] == [alts[0][0], "SID_冥界兵"] for x in a))
+                last = max(j for j, (a, l, _) in enumerate(entries)       # after every one that has a look (step 6's motions may follow)
+                           if j != i and l and any(x[:2] == [alts[0][0], "SID_冥界兵"] for x in a))
                 self.assertGreater(i, last, look)
                 self.assertEqual(kws, ["SID_冥界兵"])
             if look and any(len(a) == 2 and a[0].startswith("AID_") and a[1] == "SID_冥界兵" for a in alts):
                 self.assertEqual(kws, ["SID_冥界兵"], look)
-        # the vanilla-undead characters' Underworld looks are not for Part 3: 14 of them (not Fabio's, not Gilkirus's)
+        # the vanilla-undead characters' Underworld looks are not for Part 3: 14 of them (not Fabio's, not Gilkirus's, not Maria's: her
+        # Part 3 look is Martila's, PART3_EXTRA, and her Underworld entry sets no model), the tinted copy Martila's face
         guarded = sorted(look for alts, look, _ in entries if alts and look and all(a[-1] == "!3部" for a in alts) and look.endswith("冥闘士"))
         self.assertEqual(len(guarded), 14)
+        self.assertNotIn("マリア冥闘士", guarded)
+        self.assertEqual(faces["FID_マルティラ冥闘士"][1:], ("105", 1))
+        self.assertIn(([["AID_マーナ", "SID_冥界兵", "3部"]], "マルティラ冥闘士", ["SID_冥界兵"]), entries)
         self.assertNotIn("ファビオ冥闘士", guarded)
         self.assertNotIn("ギルキルス冥闘士", guarded)
         self.assertEqual(anims["レダ３部冥闘士"], ["AB_023bFA_W0"])           # their Underworld Blaze Arts motions follow

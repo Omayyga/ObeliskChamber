@@ -97,3 +97,9 @@
 77||on|on|on|off|off|off|off|off|off|random|off|off|off|off|on|off|off|off|off|on
 2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on|on
 145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on|on
+# Martila (martila.py): Maria's replacement with a Part 3 look (Noctula), the hooded second Eshmel, without one (Troy), Gilkirus (his
+# confused face as his Part 3 look), and everything on
+1234|Mna=Noc|off|on|off|off|off
+1234|Mna=Ksm|hood|on|off|off|off
+77|Mna=Tro|off|on|off|off|off|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on|on
+77|Mna=Gil,Dit=Ksm|on|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on|on

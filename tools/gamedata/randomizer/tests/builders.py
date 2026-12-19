@@ -552,3 +552,114 @@ ROMFS = os.environ.get("FEFW_ROMFS")
 
 
 LOCO = ("IdleStart", "IdleLoop", "IdleDStart", "IdleDLoop", "RunStart", "RunLoop", "WalkLoop", "WalkLLoop", "WalkRLoop")
+
+
+MARTILA_COLUMNS = (("条件", "string[,]", 16, 0x20), ("容姿", "data", 16, 0x30), ("体モデル", "string", 8, 0x40), ("足音", "string", 8, 0x48),
+                   ("鎧(服)材質", "string", 8, 0x50), ("足跡エフェクト", "string[]", 16, 0x58), ("頭モデル", "string", 8, 0x68))
+
+
+def martila_asset_table(entries):
+    """entries: ([[condition strings], ...], look, body model, footsteps, material, head) (None: no value). Returns AssetTable.bin
+    bytes: look entries with the fields martila.apply_assets reads (rows 3, 4, 5...), no footprints."""
+    b = Builder()
+    late = []
+
+    def write_entry(at, row):
+        alts, look, body, sound, material, head = row[1:]
+        late.append((at + 0x20, alts))
+        b.strptr(at + 0x30, look)
+        b.strptr(at + 0x40, body)
+        b.strptr(at + 0x48, sound)
+        b.strptr(at + 0x50, material)
+        struct.pack_into("<I", b.data, at + 0x58, 8 << 16)
+        b.strptr(at + 0x68, head)
+
+    table(b, "アセットテーブル", list(MARTILA_COLUMNS), 0x70, [(None,) + tuple(row) for row in entries], write_entry)
+    for at, alts in late:
+        struct.pack_into("<I", b.data, at, len(alts) | 16 << 16)
+        arr = len(b.data)
+        b.data += bytes(16 * len(alts))
+        struct.pack_into("<Q", b.data, at + 8, arr)
+        b.rel.append(at + 8)
+        for i, alt in enumerate(alts):
+            string_list(b, arr + 16 * i, alt)
+    b.labels.sort()
+    return b.build()
+
+
+def martila_entries(data):
+    """[(alternatives, look, body, footsteps, material, head)] of martila_asset_table's look entries, and their headers."""
+    b = gb.GameDataBin(data)
+    t = b.table("アセットテーブル")
+    off = {f.name: f.off for f in t.fields}
+
+    def strings(at):
+        arr = b.ptr(at + 8)
+        return [] if arr is None else [b.string(arr + 8 * i) for i in range(b.u32(at) & 0xFFFF)]
+
+    out, heads = [], []
+    for rec in t.records():
+        word, arr = b.u32(rec + off["条件"]), b.ptr(rec + off["条件"] + 8)
+        alts = [] if arr is None else [strings(arr + (word >> 16) * k) for k in range(word & 0xFFFF)]
+        out.append((alts, b.string(rec + off["容姿"]), b.string(rec + off["体モデル"]), b.string(rec + off["足音"]),
+                    b.string(rec + off["鎧(服)材質"]), b.string(rec + off["頭モデル"])))
+        heads.append((b.u32(rec + 0x10), b.u32(rec + 0x14)))
+    return out, heads
+
+
+def story_msbt(lines, tail=b"TAILDATA"):
+    """An MSBT file like a story file (1_LED_Battle.msbt): LBL1 (one hash slot), ATR1 with a 28-byte record a line whose fields 12
+    (speaker), 16 (display name), 20 (portrait) and 24 (expression) point to strings in the area after the records ("" first), and
+    TXT2 (filler, `tail`). lines: [(label, speaker, display, portrait)]."""
+    lbl = struct.pack("<III", 1, len(lines), 12)
+    for i, (name, *_) in enumerate(lines):
+        lbl += bytes([len(name.encode())]) + name.encode() + struct.pack("<I", i)
+    rec = 28
+    base = 8 + rec * len(lines)
+    area, at = bytearray(b"\0"), {"": base}
+
+    def string(text):
+        if text not in at:
+            at[text] = base + len(area)
+            area.extend(text.encode() + b"\0")
+        return at[text]
+    recs = bytearray()
+    for _, speaker, display, portrait in lines:
+        recs += struct.pack("<7I", base, base, base, string(speaker), string(display), string(portrait), string("真剣"))
+    atr = struct.pack("<II", len(lines), rec) + bytes(recs) + bytes(area)
+
+    def section(magic, data):
+        out = magic + struct.pack("<I", len(data)) + bytes(8) + data
+        return out + b"\xab" * (-len(out) % 16)
+    body = section(b"LBL1", lbl) + section(b"ATR1", atr) + section(b"TXT2", tail)
+    head = bytearray(b"MsgStdBn\xff\xfe" + bytes(22))
+    struct.pack_into("<H", head, 0xE, 3)
+    struct.pack_into("<I", head, 0x12, 0x20 + len(body))
+    return bytes(head) + body
+
+
+def story_fields(data):
+    """[(speaker, display, portrait, expression)] of story_msbt's lines (read back from the file as it is)."""
+    p = 0x20
+    for _ in range(struct.unpack_from("<H", data, 0xE)[0]):
+        size = struct.unpack_from("<I", data, p + 4)[0]
+        if data[p:p + 4] == b"ATR1":
+            area = data[p + 16:p + 16 + size]
+            count, rec = struct.unpack_from("<II", area, 0)
+
+            def s(v):
+                return area[v:area.index(b"\0", v)].decode()
+            return [tuple(s(struct.unpack_from("<I", area, 8 + k * rec + o)[0]) for o in (12, 16, 20, 24)) for k in range(count)]
+        p = (p + 16 + size + 15) & ~15
+    return None
+
+
+def profile_table(rows):
+    """Profile.bin bytes: one table プロフィール of (key, 偽名) rows, the keys labelled."""
+    b = Builder()
+
+    def write(at, row):
+        b.strptr(at + 0x20, row[1])
+    table(b, "プロフィール", [("偽名", "string", 8, 0x20), ("身長(cm)", "u8", 1, 0x28)], 0x30, rows, write, label_records=True)
+    b.labels.sort()
+    return b.build()

@@ -17,6 +17,8 @@ starting point for Fortuna. tools/gamedata/randomize_units.py runs its command l
     gifts.py     story gifts and battle-map chests: the scripts (asf.py), Facility, Growth, Reward, SideStory.bin
     asf.py       the compiled scripts: their constants table
     assets.py    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
+    martila.py   Martila (Maria's disguise) played by her replacement, and her Part 3 look: AssetTable.bin, Msg/<language>/1_LED_*.msbt and
+                 the other files that name her, Profile.bin
     rigs.py      the portrait rigs: red eyes, the second Eshmel's rigs and their texture
     quotes.py    level-up, death, retreat and hub speakers, the second Eshmel's lines: Msg/<language>/Levelup.msbt, Die.msbt, the hub files
     voices.py    the second Eshmel's voice clips and events: Sound/V_EN.bin, V_JP.bin, Data/Voice/data_sound_V_System_*.elf

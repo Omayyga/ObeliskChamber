@@ -67,6 +67,8 @@ std::unordered_map<std::string, std::string> g_swaps;
 std::unordered_map<std::string, std::string> g_speakers;
 std::string g_kasumi_speaker;
 std::unordered_map<std::string, std::string> g_generals;
+std::string g_martila_aid, g_martila_mpid, g_martila_look;
+bool g_martila_ready = false;
 bool g_mapped = false;
 std::vector<uint8_t> g_person_final;
 
@@ -302,7 +304,10 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
     g_speakers.clear();
     g_kasumi_speaker.clear();
     g_generals.clear();
+    g_martila_aid.clear(), g_martila_mpid.clear();
     for (const auto& [o, rep] : mapping) {
+        if (o->aid == kMahnaAid && o->ident != rep->ident && !rep->aid.empty() && g_martila_aid.empty())   // Maria's replacement (Martila)
+            g_martila_aid = rep->aid, g_martila_mpid = rep->mpid;
         if (o->ident != rep->ident && !o->aid.empty() && !rep->aid.empty()) g_swaps[o->aid] = rep->aid;
         if (o->ident != rep->ident && o->key.rfind("PID_", 0) == 0 && rep->key.rfind("PID_", 0) == 0)
             g_speakers[rep->key.substr(4)] = o->key.substr(4);
@@ -617,6 +622,8 @@ void randomizer_install() {
     }
     if (!services::modapi::add_runtime_edit("randomizer", &match_quotes, &edit_quotes, nullptr, true))
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");
+    if (!services::modapi::add_runtime_edit("randomizer", &match_profile, &edit_profile, nullptr, true))
+        NXLOG_W(kTag, "randomizer: too late to edit Martila's profile");
     const bool ok = services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr) &&
                     services::modapi::add_runtime_edit("randomizer", &match_assets, &edit_assets, nullptr, true);
     NXLOG_I(kTag, "randomizer: on, seed %" PRIu64 "%s%s%s%s%s", g_set.seed, g_set.force.empty() ? "" : ", forced ", g_set.force.c_str(),

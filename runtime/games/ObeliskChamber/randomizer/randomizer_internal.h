@@ -76,6 +76,24 @@ constexpr const char* kGeneralPrefix = "PID_\xe5\x86\xa5\xe5\xb0\x86_";   // PID
 // handed out, but randomize_force may put it on someone (Lin=Kon).
 constexpr const char* kKasumiSlotForm = "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc";
 constexpr const char* kEshmelAid = "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";   // AID_イシュマール
+// AssetTable.bin names the asset and Martila parts share (randomizer_assets.cpp, randomizer_martila.cpp)
+constexpr const char* kTableAssets = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\x88\xe3\x83\x86\xe3\x83\xbc\xe3\x83\x96\xe3\x83\xab";   // アセットテーブル
+constexpr const char* kFieldCond = "\xe6\x9d\xa1\xe4\xbb\xb6";                                       // 条件
+constexpr const char* kFieldLook = "\xe5\xae\xb9\xe5\xa7\xbf";                                       // 容姿
+constexpr const char* kPart3 = "3\xe9\x83\xa8";                     // 3部
+// JID_無職 (no class), デフォルト衣装 (the personal outfit option; the game adds it in cutscenes, the hub and the theatre), デモ, 拠点
+inline const char* const kOutfitGate[] = {"JID_\xe7\x84\xa1\xe8\x81\xb7", "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85",
+                                   "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};
+// the outfit fields that move: 体モデル, 足音, 鎧(服)材質 (strings), 足跡エフェクト (a list)
+inline const char* const kOutfitFields[] = {"\xe4\xbd\x93\xe3\x83\xa2\xe3\x83\x87\xe3\x83\xab", "\xe8\xb6\xb3\xe9\x9f\xb3",
+                                     "\xe9\x8e\xa7(\xe6\x9c\x8d)\xe6\x9d\x90\xe8\xb3\xaa",
+                                     "\xe8\xb6\xb3\xe8\xb7\xa1\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88"};
+constexpr uint32_t kOutfitFieldSizes[] = {8, 8, 8, 16};
+// Martila (randomizer/martila.py): Maria's asset key, her disguise's look and its chapter flag. Martila's look is Mahna's Part 3
+// look (step 7 of edit_assets counts it: randomizer/assets.py PART3_EXTRA)
+constexpr const char* kMahnaAid = "AID_\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\x8a";                         // AID_マーナ
+constexpr const char* kMartilaLook = "\xe3\x83\x9e\xe3\x83\xab\xe3\x83\x86\xe3\x82\xa3\xe3\x83\xa9";         // マルティラ
+constexpr const char* kMartilaFlag = "AID_\xe3\x83\x9e\xe3\x83\xab\xe3\x83\x86\xe3\x82\xa3\xe3\x83\xa9";     // AID_マルティラ
 constexpr const char* kEshmel = "\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";         // イシュマール
 constexpr const char* kEshmelHood =
     "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab\xe3\x83\x95\xe3\x83\xbc\xe3\x83\x89";   // AID_イシュマールフード
@@ -187,6 +205,11 @@ extern std::string g_kasumi_speaker;
 // original character's asset key, for edit_assets step 8
 extern std::unordered_map<std::string, std::string> g_generals;
 extern bool g_mapped;
+// Martila (randomizer/martila.py): the replacement of Maria's slot, its asset key and name ID (empty: none), made by edit_person; the
+// look it plays Martila in (empty: none) and g_martila_ready, set by edit_assets for the late edits of the lines and Profile.bin, which
+// follow AssetTable.bin in path order
+extern std::string g_martila_aid, g_martila_mpid, g_martila_look;
+extern bool g_martila_ready;
 // Person.bin as edit_person left it (every part's edit), for the story gifts' receivers (randomizer_gifts.cpp); empty when not read
 extern std::vector<uint8_t> g_person_final;
 
@@ -459,6 +482,13 @@ KasumiLook draw_kasumi(uint64_t seed, bool hood);
 std::vector<std::vector<std::string>> kasumi_alternatives(const std::vector<std::vector<std::string>>& alts, const KasumiLook& look);
 bool match_person(const std::string& key);
 void edit_person(const NxModFile* file, void*);
+// randomizer_martila.cpp: Martila played by Maria's replacement, and Mahna's Part 3 look (randomizer/martila.py)
+std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::string& rep, size_t* added, std::string* rep_change);
+std::string martila_look(const std::vector<uint8_t>& d, const std::string& aid);
+std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::string& look, int* lines, int* faces);
+bool is_martila_file(const std::string& lower);
+bool match_profile(const std::string& key);
+void edit_profile(const NxModFile* file, void*);
 // A pool character as its base record (vanilla Person.bin) has it: what a replacement hands over (randomizer/units.py Character)
 struct Character {
     std::string ident, key, mpid, aid;   // aid: the model's asset key, AID_カイ

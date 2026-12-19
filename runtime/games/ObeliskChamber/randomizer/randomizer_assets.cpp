@@ -102,10 +102,7 @@ constexpr const char* kTemplateLook = "\xe3\x83\x96\xe3\x83\xac\xe3\x82\xb6\xe5\
 constexpr const char* kTemplateAid = "AID_\xe3\x83\x96\xe3\x83\xac\xe3\x82\xb6";                  // AID_ブレザ
 constexpr const char* kFieldVoice = "\xe3\x83\x9c\xe3\x82\xa4\xe3\x82\xb9";                       // ボイス
 constexpr const char* kUnderworld = "SID_\xe5\x86\xa5\xe7\x95\x8c\xe5\x85\xb5";                     // SID_冥界兵
-constexpr const char* kTableAssets = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\x88\xe3\x83\x86\xe3\x83\xbc\xe3\x83\x96\xe3\x83\xab";   // アセットテーブル
 constexpr const char* kTableFaces = "\xe5\xae\xb9\xe5\xa7\xbf\xe6\x83\x85\xe5\xa0\xb1";                // 容姿情報
-constexpr const char* kFieldCond = "\xe6\x9d\xa1\xe4\xbb\xb6";                                       // 条件
-constexpr const char* kFieldLook = "\xe5\xae\xb9\xe5\xa7\xbf";                                       // 容姿
 constexpr const char* kFieldKeywords = "\xe3\x82\xad\xe3\x83\xbc\xe3\x83\xaf\xe3\x83\xbc\xe3\x83\x89";   // キーワード
 constexpr const char* kFieldFace = "\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xa4\xe3\x82\xb9";                       // フェイス
 constexpr const char* kFieldSkin = "\xe8\x82\x8c\xe3\x82\xab\xe3\x83\xa9\xe3\x83\xbc";                 // 肌カラー
@@ -130,7 +127,6 @@ constexpr const char* kFlagSuffix = "\xe5\x86\xa5\xe5\xb0\x86";     // 冥将 (a
 // speaks with the Underworld voice set (xxx9) where the character has one. The Underworld generals' speaker records (PID_冥将_x, which
 // edit_person made wear x's replacement r): every alternative exactly "PID_冥将_x" also needs AID_x, and new look entries "PID_冥将_x" ->
 // r's Underworld look and "PID_冥将_x & 3部" -> r's Part 3 one (step 8).
-constexpr const char* kPart3 = "3\xe9\x83\xa8";                     // 3部
 // On foot only (randomizer/assets.py FOOT_SETS, which says why): these pool characters' own animation sets hold standing motions with no
 // condition on the class, so on a horse their idle beat the rider's. Each alternative of an entry adding one of them that names the
 // character and has no class term (SID_歩兵, a JID_, デモ, 拠点) gets "SID_歩兵 & !重装移動", as the lords' have. In Python's order.
@@ -188,15 +184,7 @@ const char* const kOutfitLooks[] = {
     "\xe3\x82\xbf\xe3\x83\xac\xe3\x82\xaf",   // タレク
     "\xe3\x82\xa4\xe3\x83\x87\xe3\x82\xa3",   // イディ
 };
-// JID_無職 (no class), デフォルト衣装 (the personal outfit option; the game adds it in cutscenes, the hub and the theatre), デモ, 拠点
-const char* const kOutfitGate[] = {"JID_\xe7\x84\xa1\xe8\x81\xb7", "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85",
-                                   "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};
 constexpr const char* kOutfitDefault = "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85";   // デフォルト衣装
-// the outfit fields that move: 体モデル, 足音, 鎧(服)材質 (strings), 足跡エフェクト (a list)
-const char* const kOutfitFields[] = {"\xe4\xbd\x93\xe3\x83\xa2\xe3\x83\x87\xe3\x83\xab", "\xe8\xb6\xb3\xe9\x9f\xb3",
-                                     "\xe9\x8e\xa7(\xe6\x9c\x8d)\xe6\x9d\x90\xe8\xb3\xaa",
-                                     "\xe8\xb6\xb3\xe8\xb7\xa1\xe3\x82\xa8\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88"};
-constexpr uint32_t kOutfitFieldSizes[] = {8, 8, 8, 16};
 constexpr const char* kFieldAccessories = "\xe3\x82\xa2\xe3\x82\xaf\xe3\x82\xbb\xe3\x82\xb5\xe3\x83\xaa";   // アクセサリ
 constexpr const char* kOutfitNull = "null";
 // The hooded second Eshmel keeps the hood's glowing eyes in a class, without the hooded head's darker face (randomizer/assets.py
@@ -781,6 +769,15 @@ void edit_assets(const NxModFile* file, void*) {
             else it->second = look;
         }
     }
+    // Mahna's Part 3 look is Martila's (kMahnaAid -> kMartilaLook, assets.py PART3_EXTRA) when an entry naming it has "AID_マーナ & <a term>"
+    bool extra = std::none_of(part3.begin(), part3.end(), [](const auto& p) { return p.first == kMahnaAid; });
+    if (extra) {
+        extra = false;
+        for (size_t i = 0; i < entries.size() && !extra; ++i)
+            if (str(entries[i] + f_look) == kMartilaLook)
+                for (const Strings& alt : conds[i]) extra = extra || (alt.size() == 2 && alt[0] == kMahnaAid);
+        if (extra) part3.push_back({kMahnaAid, kMartilaLook});
+    }
     size_t part3_same = 0, part3_models = 0;
     for (const auto& [aid, l3] : part3) {
         const std::string u = underworld_look(aid);
@@ -799,7 +796,8 @@ void edit_assets(const NxModFile* file, void*) {
         new_faces.push_back({src->second, "FID_" + l3 + suffix, 1, !uw_voice.empty() && uw_voice.back() == '9' ? uw_voice : std::string(),
                              std::string()});
         new_looks.push_back({{aid, underworld, part3_term}, l3 + suffix, true});
-        for (size_t i = 0; i < entries.size(); ++i) {
+        // Mahna's Underworld entry sets no model: left as it is (the new entry after it wins the portrait in Part 3)
+        for (size_t i = 0; i < entries.size() && aid != kMahnaAid; ++i) {
             if (!has_alt(i, {aid, underworld})) continue;
             for (Strings& alt : conds_now[i]) alt.push_back("!" + part3_term);
             if (std::find(rebuild.begin(), rebuild.end(), i) == rebuild.end()) rebuild.push_back(i);
@@ -1166,7 +1164,16 @@ void edit_assets(const NxModFile* file, void*) {
     NXLOG_I(kTag, "randomizer: AssetTable.bin: class outfits: %zu looks, %zu animation entries with the personal outfit only, %zu second "
             "Eshmel hood entries, %zu hooded heads in a class, %zu skipped (fnv1a64 %016" PRIx64 ")", outfit_looks, outfit_gated, outfit_hood,
             outfit_eyes, outfit_skipped, fnv1a64(out));
-    if (changes || outfit_looks || outfit_gated || outfit_hood) file->replace(file, out.data(), out.size());
+    // Martila (randomizer/martila.py apply_assets): Mahna's Part 3 look, and her replacement's as Martila
+    size_t martila_added = 0;
+    std::string martila_change;
+    const std::vector<uint8_t> before = out;
+    out = assets_martila(out, g_martila_aid, &martila_added, &martila_change);
+    NXLOG_I(kTag, "randomizer: AssetTable.bin: Martila: %zu Mahna Part 3 look entries, %s (fnv1a64 %016" PRIx64 ")", martila_added,
+            martila_change.empty() ? "no replacement" : martila_change.c_str(), fnv1a64(out));
+    g_martila_look = martila_look(out, g_martila_aid);
+    g_martila_ready = true;
+    if (changes || outfit_looks || outfit_gated || outfit_hood || out != before) file->replace(file, out.data(), out.size());
 }
 
 bool match_assets(const std::string& key) { return key == "/gamedata/assettable.bin"; }

@@ -47,7 +47,14 @@ FLAG_SUFFIX = "冥将"
 # so in Part 3 they wear their Part 3 model and class outfit as every other Part 3 Underworld unit does; the body animation sets it
 # adds (Leda's and Talimun's Underworld Blaze Arts motions) go to the new Part 3 entry instead. The copy speaks with the Underworld voice
 # set (xxx9: FID_カイ冥闘士's Kai9) where the character has one, else with its Part 3 voice.
+# Maria has no Part 3 look in the game: Martila's is hers (martila.py adds the entry "AID_マーナ & 3部", after apply_outfits), so step 7
+# counts it as her Part 3 look whenever the Martila entry is there (PART3_EXTRA: asset key -> look). Her Underworld entry sets no model
+# (only its look, the keyword and her on-foot Underworld motions, which step 6 guards): it stays as it is, the new entry after it wins
+# the portrait in Part 3.
 PART3 = "3部"
+MAHNA_AID = "AID_マーナ"
+MARTILA_LOOK = "マルティラ"
+PART3_EXTRA = {MAHNA_AID: MARTILA_LOOK}
 # The Underworld generals' speaker records (units.GENERAL_PREFIX: PID_冥将_カイ) wear their character's replacement r (Person.bin), and
 # their portrait came from an alternative "PID_冥将_x" in x's look entries (its Underworld entry; Inioni's rampage face): that alternative
 # also needs AID_x (it holds only while the record still wears x), and new look entries "PID_冥将_x" -> r's Underworld look and
@@ -140,7 +147,9 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
        anyone's; an overwrite takes the face too); and in every look entry, beside Eshmel's alternatives, kasumi_alternatives(): the
        entry's condition list is rebuilt at the end of the data, its own alternatives first.
 
-    7. After 4, Part 3 (PART3, which says why): for each AID_x with a look entry "AID_x & 3部" naming a look L3 (the last such) and an
+    7. After 4, Part 3 (PART3, which says why): for each AID_x with a look entry "AID_x & 3部" naming a look L3 (the last such; then
+       those of PART3_EXTRA that have none, when an entry naming L3 has an alternative "AID_x & <another term>": Martila's; their
+       vanilla Underworld entries are left as they are) and an
        Underworld look U (after 1 and 2) whose portrait's face differs from FID_L3's: a new portrait entry FID_L3冥闘士, a copy of
        FID_L3 with 特殊 1, and a new look entry "AID_x & SID_冥界兵 & 3部" -> L3冥闘士 with the keyword; each vanilla look entry with an
        alternative "AID_x & SID_冥界兵" gets "!3部" in every alternative (its condition list rebuilt at the end of the data) and the new
@@ -310,6 +319,9 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
         for alt in conds[r]:
             if look and len(alt) == 2 and alt[0].startswith("AID_") and alt[1] == PART3:
                 part3[alt[0]] = look
+    for aid, l3 in PART3_EXTRA.items():
+        if aid not in part3 and any(b.string(r + f_look) == l3 and len(alt) == 2 and alt[0] == aid for r in entries for alt in conds[r]):
+            part3[aid] = l3
     for aid, l3 in part3.items():
         u = underworld_look(aid)
         src = fids.get("FID_" + l3)
@@ -325,7 +337,7 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
         uw_voice = uw[2] or b.string(uw[0] + f_voice) or ""
         new_faces.append((src, "FID_" + l3 + "冥闘士", 1, uw_voice if uw_voice.endswith("9") else None, None))
         new_looks.append(([aid, UNDERWORLD, PART3], l3 + "冥闘士", True))
-        for i, r in enumerate(entries):
+        for i, r in enumerate(entries if aid not in PART3_EXTRA else ()):
             if [aid, UNDERWORLD] not in conds[r]:
                 continue
             conds_now[r] = [alt + ["!" + PART3] for alt in conds_now[r]]

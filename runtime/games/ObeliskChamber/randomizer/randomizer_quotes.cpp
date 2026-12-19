@@ -358,7 +358,9 @@ bool is_hub_file(const std::string& key) {
     return false;
 }
 
-bool match_quotes(const std::string& key) {
+namespace {
+// "/msg/<language>/levelup.msbt.zst", die.msbt.zst or one of kHubFiles (key: lower case, with the leading slash)
+bool is_quote_file(const std::string& key) {
     std::vector<std::string> tails = {"/levelup.msbt.zst", "/die.msbt.zst"};
     for (const char* name : kHubFiles) tails.push_back(std::string("/") + name + ".msbt.zst");
     for (const std::string& tail : tails)
@@ -367,6 +369,10 @@ bool match_quotes(const std::string& key) {
             return true;
     return false;
 }
+}  // namespace
+
+// the quote files, and the files with Martila's lines (randomizer_martila.cpp)
+bool match_quotes(const std::string& key) { return is_quote_file(key) || (key.size() > 1 && is_martila_file(key.substr(1))); }
 
 void edit_quotes(const NxModFile* file, void*) {
     std::string path = file->path ? file->path : "";
@@ -389,9 +395,22 @@ void edit_quotes(const NxModFile* file, void*) {
     int changed = 0;
     std::string lower = path;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    std::vector<uint8_t> out = rewrite_speakers(msbt, g_speakers, is_hub_file(lower), &changed);
-    NXLOG_I(kTag, "randomizer: %s: %d quote lines name the unit that wears their look", path.c_str(), changed);
-    if (g_set.eshmel && !g_kasumi_speaker.empty()) {
+    const bool quotes = is_quote_file("/" + lower);
+    std::vector<uint8_t> out;
+    if (quotes) {
+        out = rewrite_speakers(msbt, g_speakers, is_hub_file(lower), &changed);
+        NXLOG_I(kTag, "randomizer: %s: %d quote lines name the unit that wears their look", path.c_str(), changed);
+    }
+    if (is_martila_file(lower) && !g_martila_ready && !g_martila_aid.empty())
+        NXLOG_W(kTag, "randomizer: %s: edited before AssetTable.bin: Martila's lines left as they are", path.c_str());
+    if (is_martila_file(lower) && !g_martila_look.empty()) {   // Martila's lines (randomizer/martila.py apply_msbt)
+        int lines = 0, faces = 0;
+        std::vector<uint8_t> more = martila_lines(out.empty() ? msbt : out, g_martila_look, &lines, &faces);
+        NXLOG_I(kTag, "randomizer: %s: Martila: %d lines with the speaker's name, %d portraits %s", path.c_str(), lines, faces,
+                g_martila_look.c_str());
+        if (!more.empty()) out = std::move(more);
+    }
+    if (quotes && g_set.eshmel && !g_kasumi_speaker.empty()) {
         int added = 0;
         std::vector<uint8_t> more =
             copy_lines(out.empty() ? msbt : out, g_kasumi.eshmel_voice(), g_kasumi.voice(), g_kasumi_speaker, &added);

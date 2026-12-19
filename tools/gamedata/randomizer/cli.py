@@ -18,6 +18,9 @@ from .assets import (apply_assets, apply_outfits, assets_line, foot_line, genera
                      kasumi_eye_paths, outfit_line, part3_line)
 from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
+from .martila import MARTILA_FILES, apply_assets as apply_martila_assets, apply_msbt as apply_martila_msbt, apply_profile
+from .martila import assets_line as martila_assets_line, martila_look, msbt_line as martila_msbt_line, profile_line
+from .martila import replacement as martila_replacement
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -438,10 +441,11 @@ def main(argv=None):
                     help="as [fefw] randomize_eshmel: the second Eshmel in the pool (hood: always the easter egg)")
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
+    ap.add_argument("--o-profile", help="write the edited Profile.bin here (Martila's profile, when Maria's slot is replaced)")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
     ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "
-                                    "and the second Eshmel's lines (and with --duels its SubQuest.msbt) here, as <language>_<name>.msbt, "
-                                    "uncompressed")
+                                    "and the second Eshmel's lines, the Martila files (MARTILA_FILES) that changed (and with --duels its "
+                                    "SubQuest.msbt) here, as <language>_<name>.msbt, uncompressed")
     ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips and the "
                                        "voice events (Sound/Data/Voice/data_sound_V_System_*.elf, uncompressed) with hers here")
     ap.add_argument("--o-models", help="with the hooded second Eshmel: write her glowing head's edited file (Character/HD/KsmF01) here, "
@@ -558,6 +562,7 @@ def main(argv=None):
     if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.drops:
         unbound_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
+    martila, martila_face = None, None
     if os.path.exists(assets):
         with open(assets, "rb") as fh:
             vanilla_assets = fh.read()
@@ -568,6 +573,10 @@ def main(argv=None):
         print(assets_line(changes, edited_assets))
         edited_assets, outfits = apply_outfits(edited_assets)       # class outfits, on what the steps above left
         print(outfit_line(outfits, edited_assets))
+        martila = martila_replacement(mapping)                        # Martila: Mahna's Part 3 look, her replacement's as Martila
+        edited_assets, martila_changes = apply_martila_assets(edited_assets, martila.aid if martila else None)
+        print(martila_assets_line(martila_changes, edited_assets))
+        martila_face = martila_look(edited_assets, martila.aid) if martila else None
         if a.o_assets:
             with open(a.o_assets, "wb") as fh:
                 fh.write(edited_assets)
@@ -584,20 +593,37 @@ def main(argv=None):
                 os.makedirs(a.o_models, exist_ok=True)
                 with open(os.path.join(a.o_models, os.path.basename(dst)[:-len(".zst")]), "wb") as fh:
                     fh.write(out)
+    if martila_face is not None:
+        profile = os.path.join(a.romfs, "GameData", "Profile.bin")
+        if os.path.exists(profile):
+            with open(profile, "rb") as fh:
+                edited_profile, changed_profile = apply_profile(fh.read(), martila.mpid)
+            print(profile_line(changed_profile, martila.mpid, edited_profile))
+            if a.o_profile and changed_profile:
+                with open(a.o_profile, "wb") as fh:
+                    fh.write(edited_profile)
     renames = speaker_renames(mapping)
     speaker = kasumi_speaker(mapping) if look else None     # the second Eshmel's lines (her voice code's) name the slot that wears her
     msg_dir = os.path.join(a.romfs, "Msg")
     for lang in sorted(os.listdir(msg_dir)) if os.path.isdir(msg_dir) else []:
-        for name in QUOTE_FILES + HUB_FILES:
+        for name in QUOTE_FILES + HUB_FILES + [n for n in MARTILA_FILES if n not in QUOTE_FILES + HUB_FILES]:
             path = os.path.join(msg_dir, lang, name + ".msbt.zst")
-            if not os.path.exists(path):
+            quotes = name in QUOTE_FILES + HUB_FILES
+            if not os.path.exists(path) or not (quotes or martila_face is not None):
                 continue
             import inspect_romfs
             with open(path, "rb") as fh:
                 msbt = inspect_romfs.unzstd(fh.read())
-            edited_msbt, n_lines = rewrite_speakers(msbt, renames, name in HUB_FILES)
-            print("randomizer: Msg/%s/%s.msbt.zst: %d quote lines name the unit that wears their look" % (lang, name, n_lines))
-            if speaker is not None:
+            edited_msbt = msbt
+            if quotes:
+                edited_msbt, n_lines = rewrite_speakers(msbt, renames, name in HUB_FILES)
+                print("randomizer: Msg/%s/%s.msbt.zst: %d quote lines name the unit that wears their look" % (lang, name, n_lines))
+            if martila_face is not None and name in MARTILA_FILES:
+                edited_msbt, n_lines, n_faces = apply_martila_msbt(edited_msbt, martila_face)
+                print(martila_msbt_line("Msg/%s/%s.msbt.zst" % (lang, name), n_lines, n_faces, martila_face))
+                if not quotes and not n_lines:
+                    continue
+            if speaker is not None and quotes:
                 edited_msbt, n_lines = copy_lines(edited_msbt, look.eshmel_voice(), look.voice(), speaker)
                 if n_lines:
                     print("randomizer: Msg/%s/%s.msbt.zst: %d lines of %s copied as %s, said by %s"
