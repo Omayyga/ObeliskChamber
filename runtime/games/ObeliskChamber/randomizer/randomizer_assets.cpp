@@ -184,6 +184,14 @@ const char* const kOutfitLooks[] = {
     "\xe3\x82\xbf\xe3\x83\xac\xe3\x82\xaf",   // タレク
     "\xe3\x82\xa4\xe3\x83\x87\xe3\x82\xa3",   // イディ
 };
+// Four pool looks that wear class outfits already but whose own on-foot sets (kFootSets) held in every class (randomizer/assets.py
+// FOOT_DEFAULT_LOOKS, which says why): their sets get kOutfitDefault as the kOutfitLooks' do; their outfits stay where they are
+const char* const kFootDefaultLooks[] = {
+    "\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\x8a",                           // マーナ (Maria)
+    "\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x88\xe3\x83\xbc\xe3\x83\xab",   // カストール (Castor)
+    "\xe3\x82\xb0\xe3\x83\xa9\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa6\xe3\x82\xb9",   // グラディウス (Gladius)
+    "\xe3\x82\xbc\xe3\x83\xb3\xe3\x82\xbc\xe3\x83\xab",               // ゼンゼル (Zenzel)
+};
 constexpr const char* kOutfitDefault = "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85";   // デフォルト衣装
 constexpr const char* kFieldAccessories = "\xe3\x82\xa2\xe3\x82\xaf\xe3\x82\xbb\xe3\x82\xb5\xe3\x83\xaa";   // アクセサリ
 constexpr const char* kOutfitNull = "null";
@@ -212,7 +220,8 @@ namespace {
 // entry R (the first with an alternative "AID_x" alone and a body model) gets a new entry O right after it (a copy of the first entry
 // with only a condition and animations: R's alternatives each times kOutfitGate, R's outfit fields, R's accessories but "null(...)"
 // ones, R's AB_ sets); R loses the outfit fields and gets new lists (accessories as "null(<point>)", animations without AB_); the
-// entries with only a condition and animations that add one of kFootSets' sets of x get kOutfitDefault in each alternative naming x
+// entries with only a condition and animations that add one of kFootSets' sets of x (each x, then each of kFootDefaultLooks) get
+// kOutfitDefault in each alternative naming x
 // with no kOutfitGate term; and in each entry with an alternative naming kEshmelHood, each alternative naming kKasumiAid with no
 // kOutfitGate term becomes that alternative times kOutfitGate, in its place; when it sets a head model, a new entry E after it (the
 // template) has those alternatives with every kOutfitGate term negated and its kOutfitEyes. New lists at the end of the data, O after R
@@ -309,10 +318,16 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
     }
     std::stable_sort(outfits.begin(), outfits.end(), [](const Outfit& x, const Outfit& y) { return x.own < y.own; });
     std::vector<std::pair<uint64_t, std::vector<Strings>>> gated;   // entry, its alternatives: its condition list, rebuilt
-    for (const Outfit& o : outfits) {
+    std::vector<std::string> foot_aids;   // the outfits' looks, then kFootDefaultLooks (but one already among them)
+    for (const Outfit& o : outfits) foot_aids.push_back(o.aid);
+    for (const char* stem : kFootDefaultLooks) {
+        const std::string aid = std::string("AID_") + stem;
+        if (std::none_of(outfits.begin(), outfits.end(), [&](const Outfit& o) { return o.aid == aid; })) foot_aids.push_back(aid);
+    }
+    for (const std::string& aid : foot_aids) {
         const std::vector<std::string>* sets = nullptr;
         for (const FootSets& f : kFootSets)
-            if (o.aid == f.aid) sets = &f.sets;
+            if (aid == f.aid) sets = &f.sets;
         if (!sets) continue;
         for (size_t i = 0; i < entries.size(); ++i) {
             bool foot = false;
@@ -322,7 +337,7 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
             std::vector<Strings> now_alts;
             for (const Strings& alt : conds[i]) {
                 Strings a = alt;
-                if (std::find(a.begin(), a.end(), o.aid) != a.end() && std::none_of(a.begin(), a.end(), is_gate)) a.push_back(kOutfitDefault);
+                if (std::find(a.begin(), a.end(), aid) != a.end() && std::none_of(a.begin(), a.end(), is_gate)) a.push_back(kOutfitDefault);
                 now_alts.push_back(a);
             }
             if (now_alts != conds[i]) gated.push_back({entries[i], now_alts}), ++*gated_n;

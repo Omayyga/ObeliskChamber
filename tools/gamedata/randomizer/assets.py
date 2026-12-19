@@ -100,6 +100,11 @@ OUTFIT_LOOKS = """
     ヴァンダル マハマドゥ コーエン ハンノ ハンニバル
     ハリソン ヤヌアリウス ウイニキウス ヤシン ネロ ウィリー タレク イディ
 """.split()
+# Four playable-looking pool characters wear class outfits already, but their own on-foot animation sets (FOOT_SETS) held in every
+# class, replacing the class's motions: Maria's undead sword idle over the Trickster's (owner's video, 2026-12-19), Castor's lance
+# attacks, Gladius's sword idle, Zenzel's magic attacks. Their sets get デフォルト衣装 too, as those of OUTFIT_LOOKS do (their outfits
+# stay where they are): in a class they use the class's motions, their own with no class, in cutscenes, the hub, the personal outfit.
+FOOT_DEFAULT_LOOKS = ["マーナ", "カストール", "グラディウス", "ゼンゼル"]
 OUTFIT_GATE = ("JID_無職", "デフォルト衣装", "デモ", "拠点")
 OUTFIT_FIELDS = ("体モデル", "足音", "鎧(服)材質", "足跡エフェクト")
 OUTFIT_DEFAULT = "デフォルト衣装"
@@ -624,7 +629,7 @@ def assets_line(changes, edited):
     return "randomizer: AssetTable.bin: %d changes (fnv1a64 %016x)" % (len(changes), fnv1a64(edited))
 
 
-def apply_outfits(data, looks=OUTFIT_LOOKS):
+def apply_outfits(data, looks=OUTFIT_LOOKS, foot=FOOT_DEFAULT_LOOKS):
     """AssetTable.bin (as apply_assets left it) with class outfits for `looks` (OUTFIT_LOOKS, which says why), and a list of what
     changed. The runtime does the same in assets_outfits(), step for step, so the bytes must match.
 
@@ -636,6 +641,7 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
         accessories with each "<name>(<point>)" as "null(<point>)", its animations without the AB_ sets;
       - each entry with only a condition and animations that adds one of FOOT_SETS[AID_x] gets OUTFIT_DEFAULT in each alternative that
         names AID_x and has none of OUTFIT_GATE (its condition list rebuilt at the end of the data).
+    Then the same for each AID_x of `foot` (FOOT_DEFAULT_LOOKS, which says why), whose outfits stay as they are.
     And each entry with an alternative naming ESHMEL_HOOD: each alternative naming KASUMI_AID with none of OUTFIT_GATE becomes that
     alternative times OUTFIT_GATE, in its place (its condition list rebuilt at the end of the data, after the others); when the entry
     sets the head HD_<KASUMI_EYE_SOURCE>f (the hood entry of her hairstyle), a new look entry E right after it (a copy of the same
@@ -689,7 +695,8 @@ def apply_outfits(data, looks=OUTFIT_LOOKS):
     outfits.sort(key=lambda o: o[0])
     gated = []          # (entry, [alternatives]): its condition list, rebuilt at the end of the data
     eyes = []           # (the hood entry, [E's alternatives])
-    for own, aid, *_ in outfits:
+    foot_aids = [o[1] for o in outfits] + ["AID_" + stem for stem in foot if "AID_" + stem not in {o[1] for o in outfits}]
+    for aid in foot_aids:
         sets = FOOT_SETS.get(aid, [])
         for i, r in enumerate(entries):
             foot = [s for s in strings(r + f_anim) if s in sets]

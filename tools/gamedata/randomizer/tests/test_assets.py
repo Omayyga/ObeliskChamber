@@ -420,6 +420,19 @@ class TestOutfits(unittest.TestCase):
                          "randomizer: AssetTable.bin: class outfits: 3 looks, 1 animation entries with the personal outfit only, 0 second "
                          "Eshmel hood entries, 0 hooded heads in a class, 0 skipped")
 
+    def test_foot_only(self):
+        """FOOT_DEFAULT_LOOKS: Maria's own on-foot sets get the personal outfit gate, her outfit stays where it is."""
+        entries = [self.ENTRIES[0],
+                   ([["AID_マーナ"]], [], None, None, None, [], []),                                              # her own: no body
+                   ([["AID_マーナ", "SID_冥界兵", "SID_歩兵", "!重装移動"], ["AID_マーナ", "デモ"]], ["AB_104bFA_W#"], None, None, None,
+                    [], []),
+                   ([["AID_マーナ", g] for g in self.G], ["AB_104FA_W#"], "CD_104", None, None, [], [])]          # gated already
+        out, changes = ra.apply_outfits(outfit_asset_table(entries), looks=[], foot=["マーナ"])
+        got, _ = outfit_entries(out)
+        self.assertEqual(got[2][0], [["AID_マーナ", "SID_冥界兵", "SID_歩兵", "!重装移動", "デフォルト衣装"], ["AID_マーナ", "デモ"]])
+        self.assertEqual([got[0], got[1], got[3]], [entries[0], entries[1], entries[3]])
+        self.assertEqual(changes, ["look entry 2: AB_104bFA_W# with the personal outfit only"])
+
     def test_nothing_to_do(self):
         data = outfit_asset_table(self.ENTRIES)
         out, changes = ra.apply_outfits(data, looks=["ザーコネ", "ハリソン"])     # no body in its own entry; none at all
@@ -445,7 +458,7 @@ class TestOutfits(unittest.TestCase):
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
 class TestOutfitsInGame(unittest.TestCase):
-    """The game's AssetTable.bin after apply_assets: only the 28 own entries, the 3 animation entries and the 28 new entries change;
+    """The game's AssetTable.bin after apply_assets: only the 28 own entries, the 7 animation entries and the 28 new entries change;
     in a class each look wears a class outfit, with the personal outfit (cutscenes, the hub, no class) its own as before."""
 
     @classmethod
@@ -468,9 +481,10 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(len(after), len(before) + len(ra.OUTFIT_LOOKS))
         self.assertEqual(heads, [(0x10000 | i, h) for i, (_, h) in enumerate(heads)])
         self.assertEqual(ra.outfit_line(self.changes, self.after).split(" (fnv1a64")[0],
-                         "randomizer: AssetTable.bin: class outfits: 28 looks, 3 animation entries with the personal outfit only, 0 second "
+                         "randomizer: AssetTable.bin: class outfits: 28 looks, 7 animation entries with the personal outfit only, 0 second "
                          "Eshmel hood entries, 0 hooded heads in a class, 0 skipped")
         owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
+        gated_looks = owns | {"AID_" + n for n in ra.FOOT_DEFAULT_LOOKS}
         j = changed = gated = 0
         for i, e in enumerate(after):
             if any(len(alt) == 2 and alt[0] in owns and alt[1] in ra.OUTFIT_GATE for alt in e[0]) and e[2]:
@@ -492,8 +506,10 @@ class TestOutfitsInGame(unittest.TestCase):
             else:
                 gated += 1
                 self.assertEqual((e[1:]), old[1:])
-                self.assertEqual(e[0], [alt + ["デフォルト衣装"] if any(t in owns for t in alt) else alt for alt in old[0]])
-        self.assertEqual((j, changed, gated), (len(before), 28, 3))
+                self.assertEqual(e[0], [alt + ["デフォルト衣装"] if any(t in gated_looks for t in alt) and
+                                        not any(g in alt for g in ra.OUTFIT_GATE) else alt for alt in old[0]])
+        # 3 of OUTFIT_LOOKS', 4 of FOOT_DEFAULT_LOOKS' (Maria's living and Underworld sets, Castor's, Zenzel's; Gladius's has it already)
+        self.assertEqual((j, changed, gated), (len(before), 28, 7))
 
     def test_hood(self):
         """With the hooded second Eshmel, her alternatives in Eshmel's two hood entries (the hood with its head, the hooded body) get
