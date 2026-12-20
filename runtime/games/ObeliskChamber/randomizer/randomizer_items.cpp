@@ -805,6 +805,30 @@ std::string pool_same_group(uint64_t& s, const std::string& key) {
         if (std::find(g->begin(), g->end(), key) != g->end()) return g_pool.pick(s, *g);
     return "";
 }
+// ---- what the crates draw from (randomizer_crates.cpp; randomizer/crates.py) ----------------------------------------------------------
+const std::vector<std::string>& pool_weapons() { return g_pool.weapons; }
+const std::vector<std::string>& pool_others() { return g_pool.others; }
+const std::vector<std::string>& pool_materials() { return g_pool.materials; }
+int pool_use(const std::string& key) {   // Item.bin 用途, 255 for no item
+    const ItemInfo* i = g_pool.get(key);
+    return i ? i->use : 255;
+}
+int pool_rank(const std::string& key) {   // its highest rank need (ItemPool.rank), 0 for no item
+    const ItemInfo* i = g_pool.get(key);
+    return i ? i->rank : 0;
+}
+// a legendary, relic or lord's own weapon (kStrongFlags) or one with no real price (randomizer/crates.py crate_band())
+bool pool_special(const std::string& key) {
+    const ItemInfo* i = g_pool.get(key);
+    return i && ((i->flags & kStrongFlags) || i->price <= kUnpriced);
+}
+// a pool weapon's forged copy at `level`, "" for none (ItemPool.copies)
+std::string pool_copy(const std::string& key, int level) {
+    const auto c = g_pool.copies.find(key);
+    if (c == g_pool.copies.end()) return "";
+    const auto k = c->second.find(level);
+    return k == c->second.end() ? "" : k->second;
+}
 // ---- Item.bin: the lords' own weapons' unbound copies (randomizer/items.py apply_unbound) --------------------------------------------
 // An unbound copy of every lord's own weapon (kLordFlag) after the last item, in file order: the same record but its key, kLordFlag
 // cleared and its forge target (錬成先), when a lord's own, the next copy. After the spells' and the shops' edits of Item.bin.

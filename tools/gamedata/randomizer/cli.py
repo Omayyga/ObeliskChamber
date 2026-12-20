@@ -102,7 +102,7 @@ def drops_context(a, records=None):
         with open(os.path.join(a.romfs, "GameData", name), "rb") as fh:
             return fh.read()
     pool = ri.ItemPool(read("Item.bin"))
-    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.classes):
+    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates or a.gifts or a.mapchests or a.classes):
         print(ri.pool_line(pool))
     return rdr.People(read("Person.bin")), rc.Jobs(read("Job.bin")), rc.Weapons(read("Item.bin")), pool, records
 
@@ -165,7 +165,7 @@ def classes_main(a, person_data, look):
     jobs, weapons = rc.Jobs(read("Job.bin")), rc.Weapons(read("Item.bin"))
     from . import items as ri
     pool = ri.ItemPool(read("Item.bin"))   # a magic-only unit's unusable weapon becomes a random usable item
-    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests):
+    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates or a.gifts or a.mapchests):
         print(ri.pool_line(pool))          # the runtime reads the pool once, for every part that uses it
     edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi, pool)
     print("\n".join(lines))
@@ -303,8 +303,8 @@ def stats_main(a, person_data, look):
 
 
 def items_main(a):
-    """--chests / --shops / --boxdrops / --townitems / --subquests: print the item pool, then each part's lines (as the runtime logs
-    them)."""
+    """--chests / --shops / --boxdrops / --townitems / --subquests / --crates: print the item pool, then each part's lines (as the runtime
+    logs them)."""
     from . import items as ri
     with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
         pool = ri.ItemPool(fh.read())
@@ -319,6 +319,18 @@ def items_main(a):
         out, shops, counts = ri.apply_shops(item, a.seed, pool)
         print("\n".join(ri.shop_lines(shops, counts, out)))
         a.item_data = out                # the lords' own weapons' unbound copies are added to it (unbound_main)
+        if a.o_item:
+            with open(a.o_item, "wb") as fh:
+                fh.write(out)
+    if a.crates:                         # Item.bin again, after the shops' edit (the runtime's edit_crates)
+        from . import crates as rcr
+        item = getattr(a, "item_data", None)
+        if item is None:
+            with open(os.path.join(a.romfs, "GameData", "Item.bin"), "rb") as fh:
+                item = fh.read()
+        out, crates = rcr.apply_crates(item, a.seed, pool)
+        print("\n".join(rcr.crate_lines(crates, out)))
+        a.item_data = out
         if a.o_item:
             with open(a.o_item, "wb") as fh:
                 fh.write(out)
@@ -399,7 +411,7 @@ def gifts_main(a, person_data):
             return fh.read()
     item = read("Item.bin")
     g = rg.Gifts(ri.ItemPool(item), rc.Weapons(item), rc.Jobs(read("Job.bin")), person_data, item, a.classes)
-    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests):
+    if not (a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates):
         print(ri.pool_line(g.pool))     # the runtime reads the pool once, for every part that uses it
     for path, entries in rg.script_paths(a.mapchests, a.gifts):
         src = os.path.join(a.romfs, path + rg.SCRIPT_ZST)
@@ -461,7 +473,7 @@ def main(argv=None):
     ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
-    ap.add_argument("--o-item", help="with --diadems, --spells, --spell-uses or --shops: write the edited Item.bin here")
+    ap.add_argument("--o-item", help="with --diadems, --spells, --spell-uses, --shops or --crates: write the edited Item.bin here")
     ap.add_argument("--o-dispos", help="with --spells, --classes, --duels or --drops: write each edited Dispos/*.bin here")
     ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
@@ -482,6 +494,7 @@ def main(argv=None):
     ap.add_argument("--o-hub", help="with --townitems: write the edited Hub.bin here")
     ap.add_argument("--subquests", action="store_true", help="as [fefw] randomize_subquests = on")
     ap.add_argument("--drops", action="store_true", help="as [fefw] randomize_enemydrops = on")
+    ap.add_argument("--crates", action="store_true", help="as [fefw] randomize_crates = on (writes --o-item)")
     ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
     ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
@@ -512,11 +525,11 @@ def main(argv=None):
             edited = duels_main(a, edited, None, None)
         if a.drops and not a.spells and not a.classes:
             maps_main(a, None, None)
-        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests:
+        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates:
             items_main(a)
         if a.gifts or a.mapchests:
             gifts_main(a, edited)
-        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.drops:
+        if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates or a.gifts or a.mapchests or a.drops:
             unbound_main(a)
         if a.o:
             with open(a.o, "wb") as fh:
@@ -555,11 +568,11 @@ def main(argv=None):
         edited = duels_main(a, edited, look, mapping)
     if a.drops and not a.spells and not a.classes:
         maps_main(a, None, None)
-    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests:
+    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates:
         items_main(a)
     if a.gifts or a.mapchests:
         gifts_main(a, edited)
-    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.gifts or a.mapchests or a.drops:
+    if a.chests or a.shops or a.boxdrops or a.townitems or a.subquests or a.crates or a.gifts or a.mapchests or a.drops:
         unbound_main(a)
     assets = os.path.join(a.romfs, "GameData", "AssetTable.bin")
     martila, martila_face = None, None

@@ -39,6 +39,7 @@
 //                            town pickups: HubDispos/*.bin, Item.bin, Dungeon.bin, Hub.bin ([fefw] randomize_chests, randomize_shops,
 //                            randomize_boxdrops, randomize_townitems)
 //   randomizer_subquests.cpp subquest rewards: Subquest.bin ([fefw] randomize_subquests)
+//   randomizer_crates.cpp    what each crate opens into: Item.bin ([fefw] randomize_crates)
 //   randomizer_drops.cpp     enemy drops: the story maps, Person.bin read ([fefw] randomize_enemydrops)
 //   randomizer_assets.cpp    living and Underworld forms, cutscene portraits, the foot idle: AssetTable.bin
 //   randomizer_rigs.cpp      the portrait rigs: red eyes, the second Eshmel's rig and its Underworld texture
@@ -464,7 +465,8 @@ void randomizer_install() {
     g_set.duels = config_get_bool("fefw", "randomize_duels", false);
     g_set.subquests = config_get_bool("fefw", "randomize_subquests", false);
     g_set.drops = config_get_bool("fefw", "randomize_enemydrops", false);
-    const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems || g_set.subquests;
+    g_set.crates = config_get_bool("fefw", "randomize_crates", false);
+    const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems || g_set.subquests || g_set.crates;
     const bool gifts = g_set.gifts || g_set.mapchests;
     if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal && !items &&
         !gifts && !g_set.arts && !g_set.duels && !g_set.drops)
@@ -553,6 +555,9 @@ void randomizer_install() {
     // the shops: Item.bin again, after the spells' edit (randomizer/cli.py items_main() edits what spells_main() left)
     if (g_set.shops && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_shops, nullptr))
         NXLOG_W(kTag, "randomizer: too late to edit the shops");
+    // the crates: Item.bin again, after the shops' edit (randomizer/cli.py items_main() edits what the shops left)
+    if (g_set.crates && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_crates, nullptr))
+        NXLOG_W(kTag, "randomizer: too late to edit the crates");
     // the lords' own weapons' unbound copies the item draws hand out: Item.bin again, after the shops' edit (randomizer/cli.py
     // unbound_main() edits what items_main() left)
     if ((items || gifts || g_set.drops) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_unbound, nullptr))
@@ -584,7 +589,7 @@ void randomizer_install() {
                                (g_set.personal ? std::string(", personal skills (") + personal_mode_name(g_set.personal) + ", fit " +
                                                      (g_set.personal_fit ? "class" : "random") + ")"
                                                : "") +
-                               (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") + (g_set.subquests ? ", subquests" : "") +
+                               (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") + (g_set.subquests ? ", subquests" : "") + (g_set.crates ? ", crates" : "") +
                                (g_set.gifts ? ", gifts" : "") + (g_set.mapchests ? ", map chests" : "") +
                                (g_set.arts ? ", combat arts (" + art_mode_name(g_set.arts) + ")" : "") + (g_set.duels ? ", duels" : "") +
                                (g_set.drops ? ", enemy drops" : "");

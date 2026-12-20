@@ -180,6 +180,7 @@ struct Settings {
     bool duels = false;           // randomize_duels
     bool subquests = false;       // randomize_subquests
     bool drops = false;           // randomize_enemydrops
+    bool crates = false;          // randomize_crates
 };
 // randomize_stats / randomize_growths modes (randomizer/stats.py MODES)
 constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRandom = 3, kStatsClass = 4;
@@ -642,6 +643,15 @@ std::string pool_anything(uint64_t& s);               // anything at all: the we
 std::string pool_weapon_at(uint64_t& s, int level);   // a pool weapon at an upgrade level
 int pool_kind(const std::string& key);                // Item.bin 種類, 255 for no item
 std::string pool_same_group(uint64_t& s, const std::string& key);   // "" when the item is in no pool group
+const std::vector<std::string>& pool_weapons();       // the pool's lists, in file order (ItemPool.weapons, others, materials)
+const std::vector<std::string>& pool_others();
+const std::vector<std::string>& pool_materials();
+int pool_use(const std::string& key);                 // Item.bin 用途, 255 for no item
+int pool_rank(const std::string& key);                // its highest rank need, 0 for no item
+bool pool_special(const std::string& key);            // a legendary, relic, lord's own or unpriced (Dark) weapon
+std::string pool_copy(const std::string& key, int level);   // a pool weapon's forged copy, "" for none
+// ---- crates (randomizer_crates.cpp) ----------------------------------------------------------------------------------------------------
+void edit_crates(const NxModFile* file, void*);       // Item.bin's crate groups (抽選), after the shops' edit
 // randomizer_classes.cpp, for the enemy drops
 bool drop_tables_known();                              // Job.bin and Item.bin's weapons were read
 int drop_fighting_slot(const std::string& job, const std::vector<std::string>& items);   // drops.py fighting_slot(), -1 for none
