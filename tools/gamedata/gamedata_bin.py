@@ -73,7 +73,10 @@ class GameDataBin:
         self.d = data
         self.data_size = dsz
         self.strings = strings
+        self.bad_tables = []        # tables() leaves these out: their records or fields do not fit the file
         self.ptrs = set(struct.unpack_from("<%dQ" % nptr, data, rel))
+        if any(p > dsz - 8 for p in self.ptrs):
+            raise FormatError("a pointer lies outside the data")
         self.labels = []
         for i in range(nlab):
             at, name = struct.unpack_from("<II", data, rel + 8 * nptr + 8 * i)
@@ -87,8 +90,8 @@ class GameDataBin:
         return struct.unpack_from("<Q", self.d, HEADER + off)[0]
 
     def cstr(self, file_off):
-        end = self.d.index(b"\0", file_off)
-        return self.d[file_off:end].decode("utf-8", "replace")
+        end = self.d.find(b"\0", file_off)
+        return self.d[file_off:end].decode("utf-8", "replace") if end >= 0 else ""
 
     def ptr(self, off):
         """The data offset a pointer field holds, or None when the field is not a pointer (null)."""
@@ -99,11 +102,14 @@ class GameDataBin:
         t = self.ptr(off)
         if t is None:
             return None
-        if HEADER + t >= self.strings:
+        if self.strings <= HEADER + t < len(self.d):
             return self.cstr(HEADER + t)
         return "->0x%x" % t
 
     # ---- tables ------------------------------------------------------------------------------------------------------------------------
+    def has(self, off, size):
+        return off + size <= self.data_size     # inside the data
+
     def schema(self, at, count):
         out = []
         for i in range(count):
@@ -120,25 +126,35 @@ class GameDataBin:
                 continue
             depth = self.u32(desc + 4)
             rec_size, nfields = struct.unpack_from("<II", self.d, HEADER + desc + 16)
-            fields = self.schema(self.ptr(desc + 24) or 0, nfields)
+            schema = self.u64(desc + 24)
+            fields = self.schema(schema, nfields) if self.has(schema, 0x20 * nfields) else None
             count = self.u32(at + 0x10) >> 16
             first = self.ptr(at + 0x28)
             groups = []
-            if first is not None and depth == 1:
+            fits = fields is not None and all(f.off + f.size <= rec_size for f in fields)
+            if fits and first is not None:
+                fits = rec_size >= 0x20 and self.has(first, (0x30 if depth == 2 else rec_size) * count)
+            if fits and first is not None and depth == 1:
                 groups.append((None, [first + rec_size * i for i in range(count)]))
-            elif first is not None and depth == 2:
+            elif fits and first is not None and depth == 2:
                 for g in range(count):
                     go = first + 0x30 * g
                     n = self.u32(go + 0x10) >> 16
                     child = self.ptr(go + 0x20)
+                    fits = fits and (child is None or self.has(child, rec_size * n))
                     groups.append((self.string(go + 8), [child + rec_size * i for i in range(n)] if child is not None else []))
-            out.append(Table(name, depth, rec_size, fields, groups))
+            if fits:
+                out.append(Table(name, depth, rec_size, fields, groups))
+            else:
+                self.bad_tables.append(name)
         return out
 
     def table(self, name):
         for t in self.tables():
             if t.name == name:
                 return t
+        if name in self.bad_tables:
+            raise FormatError("table %s: its records or fields do not fit the file" % name)
         raise KeyError(name)
 
     # ---- values ------------------------------------------------------------------------------------------------------------------------

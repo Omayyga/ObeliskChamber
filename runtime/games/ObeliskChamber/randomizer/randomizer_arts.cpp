@@ -792,13 +792,13 @@ void edit_tutorial_script(const NxModFile* file, void*) {
     const std::string path = std::string(kTutorialScript) + ".zst";
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> d(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(d.data(), d.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        g_damage = "does not decompress";
         return;
     }
     size_t n = 0;

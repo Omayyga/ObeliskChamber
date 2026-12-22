@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -218,8 +219,12 @@ extern std::vector<uint8_t> g_person_final;
 // Offsets are data offsets (from 0x20), as the file's pointers are. Every read is bounds-checked: a file that does not look right is left alone.
 class Bin {
 public:
-    bool open(const uint8_t* d, size_t n) {
+    // why, when given: what is wrong with a file it refuses
+    bool open(const uint8_t* d, size_t n, const char** why = nullptr) {
+        const char* none = nullptr;
+        const char*& bad = why ? *why : none;
         d_ = d, n_ = n;
+        bad = "its header does not match its size";
         if (n < kHeader) return false;
         const uint32_t size = rd32(0), dsz = rd32(4), nptr = rd32(8), nlab = rd32(12);
         const uint64_t rel = kHeader + uint64_t(dsz), strings = rel + 8ull * nptr + 8ull * nlab;
@@ -227,7 +232,11 @@ public:
         dsz_ = dsz;
         strings_ = static_cast<size_t>(strings);
         ptrs_.resize(nptr);
-        for (uint32_t i = 0; i < nptr; ++i) std::memcpy(&ptrs_[i], d + rel + 8ull * i, 8);
+        bad = "a pointer lies outside its data";
+        for (uint32_t i = 0; i < nptr; ++i) {
+            std::memcpy(&ptrs_[i], d + rel + 8ull * i, 8);
+            if (!has(ptrs_[i], 8)) return false;   // Grow writes at every pointer: none may be outside
+        }
         std::sort(ptrs_.begin(), ptrs_.end());
         labels_.clear();
         for (uint32_t i = 0; i < nlab; ++i) {
@@ -236,7 +245,7 @@ public:
         }
         return true;
     }
-    bool has(uint64_t off, size_t len) const { return off + len <= dsz_; }   // inside the data
+    bool has(uint64_t off, size_t len) const { return off <= dsz_ && len <= dsz_ - off; }   // inside the data
     uint32_t u32(uint64_t off) const { return has(off, 4) ? rd32(kHeader + static_cast<size_t>(off)) : 0; }
     uint64_t u64(uint64_t off) const {
         uint64_t v = 0;
@@ -283,6 +292,12 @@ struct Table {
     uint64_t rec(uint32_t i) const { return first + uint64_t(rec_size) * i; }
 };
 
+// The schema is in the data and every field in its record
+bool schema_fits(const Bin& b, const Table& t);
+// Why the file an edit is on cannot be used (not laid out as its kind, or a table that does not fit it); empty: nothing wrong. run_part
+// clears it before the edit and logs it after: "nothing to do in this file" is not damage and must not set it.
+extern std::string g_damage;
+std::vector<uint8_t> damaged(const std::string& why);   // sets it; empty, as the edits return a file they leave
 bool find_table(const Bin& b, const char* name, Table* t);
 // A field's offset in the record, when the schema has it with this size
 bool find_field(const Bin& b, const Table& t, const char* name, uint32_t size, uint32_t* off);
@@ -476,6 +491,10 @@ uint64_t splitmix64(uint64_t& s);
 uint64_t fnv1a64(const std::vector<uint8_t>& d);
 // The file with these pointer fields pointing at strings, appended to its pool when new (Grow)
 std::vector<uint8_t> with_strings(const std::vector<uint8_t>& d, const std::vector<std::pair<uint64_t, std::string>>& fields);
+
+// Every edit is registered with this (add_runtime_edit's match, fn and late): a damaged GameData file is logged once with the features
+// that wanted it, and an error in fn is logged and leaves the file without that edit. what: the features fn is for.
+bool add_edit(bool (*match)(const std::string& key), void (*fn)(const NxModFile* file, void*), std::set<std::string> what, bool late = false);
 
 // ---- what one part calls in another --------------------------------------------------------------------------------------------------
 // randomizer.cpp: the unit swap and the second Eshmel

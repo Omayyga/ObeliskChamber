@@ -9,6 +9,7 @@ namespace nxrt::services::modapi {
 struct Edit {
     bool (*match)(const std::string&);
     void (*fn)(const NxModFile*, void*);
+    void* user;
     bool late;
 };
 inline std::vector<Edit>& edits() {
@@ -19,9 +20,9 @@ inline std::vector<std::pair<std::string, std::string>>& copies() {
     static std::vector<std::pair<std::string, std::string>> v;
     return v;
 }
-inline bool add_runtime_edit(const char*, bool (*match)(const std::string& key), void (*fn)(const NxModFile* file, void* user), void*,
+inline bool add_runtime_edit(const char*, bool (*match)(const std::string& key), void (*fn)(const NxModFile* file, void* user), void* user,
                              bool late = false) {
-    edits().push_back({match, fn, late});
+    edits().push_back({match, fn, user, late});
     return true;
 }
 inline bool add_runtime_copy(const char*, const std::string& src, const std::string& dst) {

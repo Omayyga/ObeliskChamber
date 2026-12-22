@@ -241,6 +241,8 @@ def copy_lines(data, src_voice, dst_voice, speaker):
     for j in range(k):
         f = 8 + (count + j) * rec + SPEAKER_FIELD
         v = struct.unpack_from("<I", area, f)[0]
+        if 0xFFFFFFFF > v >= len(area):
+            return data, 0
         if v == 0 or v == 0xFFFFFFFF or area[v] == 0:
             continue
         if raw not in starts:

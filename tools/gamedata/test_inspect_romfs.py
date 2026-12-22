@@ -41,6 +41,19 @@ def msbt(labels_texts):
     return hdr + secs
 
 
+class ZstdTest(unittest.TestCase):
+    def test_cut_short(self):
+        try:
+            import zstandard
+        except ImportError:
+            self.skipTest("no zstandard package")
+        data = os.urandom(300000)
+        packed = zstandard.ZstdCompressor().compress(data)
+        self.assertEqual(ir.unzstd(packed), data)
+        with self.assertRaises(ValueError):
+            ir.unzstd(packed[:len(packed) // 2])
+
+
 class MsgpackTest(unittest.TestCase):
     def test_map_of_units(self):
         # {"units": [{"id": "PID_A", "lv": 3, "hp": 300, "x": -2, "f": 1.5, "on": true, "bin": b"\x01"}]}

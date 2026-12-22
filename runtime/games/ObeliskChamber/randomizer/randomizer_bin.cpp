@@ -4,6 +4,20 @@
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
+std::string g_damage;
+
+std::vector<uint8_t> damaged(const std::string& why) {
+    g_damage = why;
+    return {};
+}
+
+bool schema_fits(const Bin& b, const Table& t) {
+    if (!b.has(t.schema, 0x20ull * t.nfields)) return false;
+    for (uint32_t i = 0; i < t.nfields; ++i)
+        if (uint64_t(b.u32(t.schema + 0x20ull * i + 24)) + b.u32(t.schema + 0x20ull * i + 28) > t.rec_size) return false;
+    return true;
+}
+
 bool find_table(const Bin& b, const char* name, Table* t) {
     for (const Bin::Label& l : b.labels()) {
         if (std::strcmp(l.name, name) != 0 || l.at < 0x20) continue;
@@ -16,7 +30,9 @@ bool find_table(const Bin& b, const char* name, Table* t) {
         t->count = b.u32(l.at + 0x10) >> 16;
         t->first = b.u64(l.at + 0x28);
         t->obj = l.at;
-        return t->rec_size >= 0x20 && b.has(t->first, uint64_t(t->rec_size) * t->count) && b.has(t->schema, 0x20ull * t->nfields);
+        if (t->rec_size >= 0x20 && b.has(t->first, uint64_t(t->rec_size) * t->count) && schema_fits(b, *t)) return true;
+        g_damage = std::string("its table ") + name + " does not fit it";
+        return false;
     }
     return false;
 }

@@ -357,9 +357,11 @@ std::vector<uint8_t> apply_chests(const std::vector<uint8_t>& d, uint64_t seed, 
     Bin b;
     GroupTable t;
     uint32_t f_type = 0, f_args = 0;
-    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableObject, &t) || !find_field(b, t, kFieldType, 1, &f_type) ||
-        !find_field(b, t, kFieldArgs, 16, &f_args))
+    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableObject, &t)) return d;   // some have no objects
+    if (!find_field(b, t, kFieldType, 1, &f_type) || !find_field(b, t, kFieldArgs, 16, &f_args)) {
+        NXLOG_W(kTag, "randomizer: %s: not the object table the randomizer knows: its chests are left as they are", name.c_str());
         return d;
+    }
     const std::vector<uint64_t> recs = t.records();
     std::unordered_map<uint64_t, size_t> users;
     for (const uint64_t r : recs)
@@ -430,9 +432,11 @@ void edit_fixed_boxes(const NxModFile* file, void*) {
     Bin b;
     GroupTable t;
     uint32_t f_type = 0, f_args = 0;
-    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableObject, &t) || !find_field(b, t, kFieldType, 1, &f_type) ||
-        !find_field(b, t, kFieldArgs, 16, &f_args))
+    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableObject, &t)) return;   // some have no objects
+    if (!find_field(b, t, kFieldType, 1, &f_type) || !find_field(b, t, kFieldArgs, 16, &f_args)) {
+        NXLOG_W(kTag, "randomizer: %s: not the object table the randomizer knows: its fixed boxes are left as they are", rel.c_str());
         return;
+    }
     std::vector<std::pair<uint64_t, std::vector<std::string>>> boxes;
     size_t n = 0;
     for (const uint64_t r : t.records()) {

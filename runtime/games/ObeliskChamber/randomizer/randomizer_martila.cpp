@@ -221,27 +221,27 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         if (at + 4 <= d.size()) std::memcpy(&v, d.data() + at, 4);
         return v;
     };
-    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn", 8) != 0 || d[8] != 0xFF || d[9] != 0xFE || d[0xC] != 0) return {};
+    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn", 8) != 0 || d[8] != 0xFF || d[9] != 0xFE || d[0xC] != 0) return damaged("not laid out as a message file");
     const uint16_t nsec = static_cast<uint16_t>(d[0xE] | d[0xF] << 8);
     size_t p = 0x20, at = 0, size = 0;
     bool found = false;
     for (uint16_t i = 0; i < nsec; ++i) {
-        if (p + 16 > d.size()) return {};
+        if (p + 16 > d.size()) return damaged("not laid out as a message file");
         const uint32_t sz = rd32(p + 4);
         if (std::memcmp(d.data() + p, "ATR1", 4) == 0) at = p, size = sz, found = true;
         p = (p + 16 + sz + 15) & ~size_t(15);
     }
-    if (!found || at + 16 + size > d.size()) return {};
+    if (!found || at + 16 + size > d.size()) return damaged("not laid out as a message file");
     std::vector<uint8_t> area(d.begin() + static_cast<std::ptrdiff_t>(at + 16), d.begin() + static_cast<std::ptrdiff_t>(at + 16 + size));
-    if (area.size() < 8) return {};
+    if (area.size() < 8) return damaged("not laid out as a message file");
     uint32_t count = 0, rec = 0;
     std::memcpy(&count, area.data(), 4), std::memcpy(&rec, area.data() + 4, 4);
     const size_t recs_end = 8 + size_t(count) * rec;
-    if (rec < kPortraitField + 4 || recs_end > area.size()) return {};
+    if (rec < kPortraitField + 4 || recs_end > area.size()) return damaged("not laid out as a message file");
     std::map<std::string, size_t> starts;
     for (size_t i = recs_end; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), 0);
-        if (z == area.end()) return {};
+        if (z == area.end()) return damaged("not laid out as a message file");
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), static_cast<size_t>(z - area.begin()) - i), i);
         i = static_cast<size_t>(z - area.begin()) + 1;
     }

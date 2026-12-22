@@ -1,14 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tests of the GameData container reader and grower (gamedata_bin.py, gamedata_edit.py) and the seeded generator."""
+import contextlib
+import io
 import os
+import struct
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
 import inspect_romfs as ir  # noqa: E402
-from randomizer import common as rc  # noqa: E402
+from randomizer import cli, common as rc  # noqa: E402
 from randomizer.tests.builders import PERSON_FIELDS, REC, ROWS, person  # noqa: E402
 
 
@@ -39,10 +43,50 @@ class TestGameDataBin(unittest.TestCase):
         self.assertIsNone(gb.parse(self.data[:-1]))
         self.assertIsNone(gb.parse(b"MsgStdBn"))
 
+    def test_pointer_outside_the_data(self):
+        dsz = self.b.data_size
+        for at, ok in ((dsz - 8, True), (dsz - 7, False), (2 ** 64 - 1, False)):
+            d = bytearray(self.data)
+            struct.pack_into("<Q", d, gb.HEADER + dsz, at)     # the first of the pointer list
+            self.assertEqual(gb.parse(bytes(d)) is not None, ok, at)
+
+    def test_table_outside_the_data(self):
+        obj = next(at for at, name in self.b.labels if name == "個人")
+        schema = self.b.ptr(obj - 0x20 + 24)
+        for at in (schema + 28, obj - 0x20 + 20, obj + 0x10):      # a field's offset, the number of fields, the number of records
+            d = bytearray(self.data)
+            struct.pack_into("<I", d, gb.HEADER + at, 0xFFFFFFF0)
+            b = gb.parse(bytes(d))
+            self.assertEqual(b.tables(), [])
+            with self.assertRaises(gb.FormatError):
+                b.table("個人")
+
     def test_inspect_dump(self):
         self.assertEqual(ir.kind(self.data), "gamedata")
         out = ir.decode(self.data)
         self.assertEqual(out["$gamedata"]["個人"][2]["名前"], "MPID_Troja")
+
+
+class TestDamagedFiles(unittest.TestCase):
+    """The command line names a damaged file of the dump."""
+
+    def dump(self, folder, person_bin):
+        os.makedirs(os.path.join(folder, "GameData", "Gmap"))
+        for name, data in (("Person.bin", person_bin), ("Good.bin", person(ROWS)), (os.path.join("Gmap", "Data.bin"), b"no table file")):
+            with open(os.path.join(folder, "GameData", name), "wb") as fh:
+                fh.write(data)
+
+    def test_named(self):
+        good = person(ROWS)
+        with tempfile.TemporaryDirectory() as folder:
+            self.dump(folder, good)
+            self.assertEqual(cli.damaged_files(folder), [])
+        with tempfile.TemporaryDirectory() as folder:
+            self.dump(folder, good[:-9])
+            self.assertEqual(cli.damaged_files(folder), ["GameData/Person.bin: header sizes do not match the file"])
+            with contextlib.redirect_stdout(io.TextIOWrapper(io.BytesIO())), self.assertRaises(SystemExit) as stopped:
+                cli.main([folder, "--seed", "1", "--no-units"])
+            self.assertIn("GameData/Person.bin: header sizes", str(stopped.exception))
 
 
 class TestSplitMix(unittest.TestCase):

@@ -1231,7 +1231,7 @@ void add_kasumi_eyes() {
     for (const char* kind : {"bfres", "matb"})
         ok = services::modapi::add_runtime_copy("randomizer", "/" + kasumi_eye_path(kKasumiEyeSource, kind),
                                                 "/" + kasumi_eye_path(kKasumiEyeCopy, kind)) && ok;
-    ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_eyes, &edit_kasumi_eyes, nullptr) && ok;
+    ok = add_edit(&match_kasumi_eyes, &edit_kasumi_eyes, {"the second Eshmel"}) && ok;
     if (!ok) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's glowing head");
 }
 
@@ -1243,19 +1243,22 @@ void edit_kasumi_eyes(const NxModFile* file, void*) {
     const std::string path = kasumi_eye_path(kKasumiEyeCopy, "matb");
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> data(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(data.data(), data.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        g_damage = "does not decompress";
         return;
     }
     const size_t n = kasumi_eye_material(data);
     NXLOG_I(kTag, "randomizer: %s: a copy of HD_%s, %zu eye values (fnv1a64 %016" PRIx64 ")", path.c_str(), kKasumiEyeSource, n,
             fnv1a64(data));
-    if (!n) return;
+    if (!n) {
+        g_damage = "none of the eye values are there";
+        return;
+    }
     std::vector<uint8_t> comp(ZSTD_compressBound(data.size()));
     const size_t csize = ZSTD_compress(comp.data(), comp.size(), data.data(), data.size(), 3);
     if (ZSTD_isError(csize)) {

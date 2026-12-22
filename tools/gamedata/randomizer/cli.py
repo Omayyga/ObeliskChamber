@@ -444,6 +444,40 @@ def gifts_main(a, person_data):
                 fh.write(out)
 
 
+def damaged_files(romfs):
+    """["<path>: <what is wrong>"] of the dump's files this command may read that cannot be read: the GameData tables, and the
+    compressed scripts, messages, portraits and voice events that do not decompress."""
+    import gamedata_bin
+    import inspect_romfs
+    out = []
+    for sub in ("GameData", "Script", "Msg", os.path.join("UI", "Face"), os.path.join("Sound", "Data", "Voice")):
+        for folder, _, names in os.walk(os.path.join(romfs, sub)):
+            for name in sorted(names):
+                if not name.endswith(".bin" if sub == "GameData" else ".zst"):
+                    continue
+                if sub == "GameData" and os.path.relpath(folder, os.path.join(romfs, sub)) not in (".", "Dispos", "HubDispos"):
+                    continue            # GameData/Gmap/Data.bin is no table file, and is not read
+                path = os.path.join(folder, name)
+                with open(path, "rb") as fh:
+                    data = fh.read()
+                why = None
+                try:
+                    if sub == "GameData":
+                        b = gamedata_bin.GameDataBin(data)
+                        b.tables()
+                        if b.bad_tables:
+                            why = "table %s does not fit the file" % ", ".join(b.bad_tables)
+                    elif data[:4] != inspect_romfs.ZSTD_MAGIC:
+                        why = "not a zstd frame"
+                    else:
+                        inspect_romfs.unzstd(data)
+                except Exception as e:      # whatever the reader or the decompressor raises
+                    why = str(e) or type(e).__name__
+                if why:
+                    out.append("%s: %s" % (os.path.relpath(path, romfs).replace(os.sep, "/"), why))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("romfs", help="the RomFS folder (with GameData/Person.bin)")
@@ -504,6 +538,17 @@ def main(argv=None):
     ap.add_argument("-v", action="store_true", help="list every record changed")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
+    try:
+        return run(a)
+    except Exception as e:
+        bad = damaged_files(a.romfs)     # only now: it reads the whole of those folders
+        if not bad:
+            raise
+        sys.exit("randomizer: stopped (%s: %s), damaged files in the dump:\n%s" % (type(e).__name__, e, "\n".join("  " + x for x in bad)))
+
+
+def run(a):
+    """What main() does with its arguments."""
     with open(os.path.join(a.romfs, "GameData", "Person.bin"), "rb") as fh:
         data = fh.read()
     person = Person(data)

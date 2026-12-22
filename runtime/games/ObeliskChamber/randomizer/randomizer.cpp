@@ -431,6 +431,53 @@ uint64_t new_seed() {
     uint64_t s = (uint64_t(rd()) << 32) ^ rd() ^ uint64_t(std::chrono::steady_clock::now().time_since_epoch().count());
     return s ? s : 1;
 }
+
+struct Part {
+    bool (*match)(const std::string& key);
+    void (*fn)(const NxModFile* file, void*);
+    std::set<std::string> what;
+};
+std::deque<Part> g_parts;   // a deque: the runtime keeps a pointer to each
+
+std::string list(const std::set<std::string>& what) {
+    std::string out;
+    for (const std::string& w : what) out += (out.empty() ? "" : ", ") + w;
+    return out;
+}
+
+void run_part(const NxModFile* file, void* user) {
+    const Part& part = *static_cast<const Part*>(user);
+    const std::string key = lower_nospace(file->path);
+    static std::set<std::string> seen;
+    const char* why = nullptr;
+    if (key.rfind("/gamedata/", 0) == 0 && seen.insert(key).second && !Bin().open(file->data, file->size, &why)) {
+        std::set<std::string> what;
+        for (const Part& p : g_parts)
+            if (p.match(key)) what.insert(p.what.begin(), p.what.end());
+        NXLOG_W(kTag, "randomizer: %s: DAMAGED FILE (%s): not randomized from it: %s", file->path, why, list(what).c_str());
+    }
+    g_damage.clear();
+    try {
+        part.fn(file, nullptr);
+    } catch (const std::exception& e) {
+        NXLOG_E(kTag, "randomizer: %s: ERROR (%s): the file is left without this edit: %s", file->path, e.what(), list(part.what).c_str());
+    }
+    if (!g_damage.empty())
+        NXLOG_W(kTag, "randomizer: %s: DAMAGED FILE (%s): not randomized from it: %s", file->path, g_damage.c_str(), list(part.what).c_str());
+}
+
+bool add_edit(bool (*match)(const std::string& key), void (*fn)(const NxModFile* file, void*), std::set<std::string> what, bool late) {
+    g_parts.push_back({match, fn, std::move(what)});
+    return services::modapi::add_runtime_edit("randomizer", match, &run_part, &g_parts.back(), late);
+}
+
+// The names of the features that are on
+std::set<std::string> some(std::initializer_list<std::pair<bool, const char*>> features) {
+    std::set<std::string> out;
+    for (const auto& [on, name] : features)
+        if (on) out.insert(name);
+    return out;
+}
 }  // namespace nxrt::games::ObeliskChamber::randomizer
 
 namespace nxrt::games::ObeliskChamber {
@@ -502,84 +549,87 @@ void randomizer_install() {
         if (g_set.eshmel) idents.push_back(kKasumiSlot);
         g_treasure = draw_treasure(g_set.seed);
         g_diadems = draw_diadems(g_set.seed, idents, g_treasure);
-        if (!services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill, nullptr))
+        if (!add_edit(&match_skill, &edit_skill, {"Diadems"}))
             NXLOG_W(kTag, "randomizer: too late to edit Skill.bin for the Diadems");
         // the relics' Diadem: the first Item.bin edit (randomizer/cli.py diadems_main() edits it before the spells and the shops)
-        if (!services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_diadems, nullptr))
+        if (!add_edit(&match_item, &edit_item_diadems, {"Diadems"}))
             NXLOG_W(kTag, "randomizer: too late to edit Item.bin for the Drake's treasures");
     }
     if ((g_set.diadems || g_set.spells || g_set.classes) &&
-        !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth, nullptr))
+        !add_edit(&match_growth, &edit_growth, some({{g_set.diadems, "Diadems"}, {g_set.spells != 0, "spells"}, {g_set.classes, "classes"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin");
     // the classes' plans: after Person.bin, whose looks decide the draws (a late edit, so all of Growth.bin's edits come late)
-    if (g_set.classes && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_plans, nullptr, true))
+    if (g_set.classes && !add_edit(&match_growth, &edit_growth_plans, {"classes"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's class plans");
     // the personal skills' lists: after Person.bin, whose draws they hold (a late edit, after the class plans)
-    if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_personal, nullptr, true))
+    if (g_set.personal && !add_edit(&match_growth, &edit_growth_personal, {"personal skills"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's personal skills");
     // the combat arts' lists: after Person.bin, whose edit makes the plan (a late edit, after the personal skills')
-    if (g_set.arts && !services::modapi::add_runtime_edit("randomizer", &match_growth, &edit_growth_arts, nullptr, true))
+    if (g_set.arts && !add_edit(&match_growth, &edit_growth_arts, {"combat arts"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit Growth.bin's combat arts");
     // Smyrnos's boost tutorial: enough magic echo shards for any art (randomizer_arts.cpp)
-    if (g_set.arts && !services::modapi::add_runtime_edit("randomizer", &match_tutorial_script, &edit_tutorial_script, nullptr))
+    if (g_set.arts && !add_edit(&match_tutorial_script, &edit_tutorial_script, {"combat arts"}))
         NXLOG_W(kTag, "randomizer: too late to edit the boost tutorial");
     // Skill.bin: the single skills' personal copies (after the Diadems' display-only ones, registered above)
-    if (g_set.personal && !services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill_personal, nullptr))
+    if (g_set.personal && !add_edit(&match_skill, &edit_skill_personal, {"personal skills"}))
         NXLOG_W(kTag, "randomizer: too late to edit Skill.bin's personal skills");
     // the duels: Skill.bin's hidden arts (after the personal copies), the duel maps and SubQuest.msbt (late edits: after Person.bin's
     // draws)
-    if (g_set.duels && !(services::modapi::add_runtime_edit("randomizer", &match_skill, &edit_skill_duels, nullptr) &&
-                         services::modapi::add_runtime_edit("randomizer", &match_duel_map, &edit_duel_map, nullptr, true) &&
-                         services::modapi::add_runtime_edit("randomizer", &match_duel_msg, &edit_duel_msg, nullptr, true)))
+    if (g_set.duels && !(add_edit(&match_skill, &edit_skill_duels, {"duels"}) &&
+                         add_edit(&match_duel_map, &edit_duel_map, {"duels"}, true) &&
+                         add_edit(&match_duel_msg, &edit_duel_msg, {"duels"}, true)))
         NXLOG_W(kTag, "randomizer: too late to edit the duels");
     // the items: Item.bin's pool read as it loads (before the spells' Item.bin edit: the vanilla file), then the HubDispos files'
     // chests and Dungeon.bin's box drops (late edits: they come before Item.bin in path order)
     // (classes: a magic-only unit's unusable weapon becomes a random usable item from the pool)
     // (the enemy drops: an enemy's random item)
     if ((items || gifts || g_set.classes || g_set.drops) &&
-        !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_pool, nullptr))
+        !add_edit(&match_item, &edit_item_pool, {"item draws"}))
         NXLOG_W(kTag, "randomizer: too late to read the item pool: chests, shops, box drops and gifts are left as they are");
-    if (g_set.chests && !services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_chests, nullptr, true))
+    if (g_set.chests && !add_edit(&match_hub_dispos, &edit_chests, {"chests"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit the chests");
-    if (g_set.boxdrops && !(services::modapi::add_runtime_edit("randomizer", &match_dungeon, &edit_boxes, nullptr, true) &&
-                            services::modapi::add_runtime_edit("randomizer", &match_hub_dispos, &edit_fixed_boxes, nullptr, true)))
+    if (g_set.boxdrops && !(add_edit(&match_dungeon, &edit_boxes, {"box drops"}, true) &&
+                            add_edit(&match_hub_dispos, &edit_fixed_boxes, {"box drops"}, true)))
         NXLOG_W(kTag, "randomizer: too late to edit the box drops");
-    if (g_set.townitems && !services::modapi::add_runtime_edit("randomizer", &match_hub, &edit_town_items, nullptr, true))
+    if (g_set.townitems && !add_edit(&match_hub, &edit_town_items, {"town pickups"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit the town pickups");
-    if (g_set.subquests && !services::modapi::add_runtime_edit("randomizer", &match_subquest, &edit_subquests, nullptr, true))
+    if (g_set.subquests && !add_edit(&match_subquest, &edit_subquests, {"subquests"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit the subquest rewards");
     // Item.bin: the spells' edit, and the weapons the classes read (Item.bin and Job.bin come before Person.bin, in path order)
     if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops) &&
-        !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item, nullptr))
+        !add_edit(&match_item, &edit_item, some({{g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
     // the shops: Item.bin again, after the spells' edit (randomizer/cli.py items_main() edits what spells_main() left)
-    if (g_set.shops && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_shops, nullptr))
+    if (g_set.shops && !add_edit(&match_item, &edit_shops, {"shops"}))
         NXLOG_W(kTag, "randomizer: too late to edit the shops");
     // the crates: Item.bin again, after the shops' edit (randomizer/cli.py items_main() edits what the shops left)
-    if (g_set.crates && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_crates, nullptr))
+    if (g_set.crates && !add_edit(&match_item, &edit_crates, {"crates"}))
         NXLOG_W(kTag, "randomizer: too late to edit the crates");
     // the lords' own weapons' unbound copies the item draws hand out: Item.bin again, after the shops' edit (randomizer/cli.py
     // unbound_main() edits what items_main() left)
-    if ((items || gifts || g_set.drops) && !services::modapi::add_runtime_edit("randomizer", &match_item, &edit_item_unbound, nullptr))
+    if ((items || gifts || g_set.drops) && !add_edit(&match_item, &edit_item_unbound, {"item draws"}))
         NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
     // Job.bin: the classes' edit, and the growth modifiers and flat bonuses the stats read (and the mounts the combat arts read)
     if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops) &&
-        !services::modapi::add_runtime_edit("randomizer", &match_job, &edit_job, nullptr))
+        !add_edit(&match_job, &edit_job, some({{g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
     // the enemy drops: Person.bin read as it loads (the named characters, each record's class; before its edits)
-    if (g_set.drops && !services::modapi::add_runtime_edit("randomizer", &match_person, &read_person_drops, nullptr))
+    if (g_set.drops && !add_edit(&match_person, &read_person_drops, {"enemy drops"}))
         NXLOG_W(kTag, "randomizer: too late to read Person.bin for the enemy drops");
     // the bosses' map inventories and the enemies' drops: after Person.bin, which names the bosses (a late edit)
     if ((g_set.spells || g_set.classes || g_set.drops) &&
-        !services::modapi::add_runtime_edit("randomizer", &match_dispos, &edit_dispos, nullptr, true))
+        !add_edit(&match_dispos, &edit_dispos, some({{g_set.spells != 0, "spells"}, {g_set.classes, "classes"}, {g_set.drops, "enemy drops"}}), true))
         NXLOG_W(kTag, "randomizer: too late to edit the maps' bosses");
     // the story gifts and battle-map chests: the scripts (after Item.bin, Job.bin and Person.bin in path order: Script/ comes after
     // GameData/), Item.bin's outer ranges, and the GameData tables' gifts (late edits: after Person.bin and Growth.bin's other edits)
-    if (gifts && !services::modapi::add_runtime_edit("randomizer", &match_gift_script, &edit_gift_script, nullptr))
+    if (gifts && !add_edit(&match_gift_script, &edit_gift_script, some({{g_set.gifts, "gifts"}, {g_set.mapchests, "map chests"}})))
         NXLOG_W(kTag, "randomizer: too late to edit the scripts' gifts and battle-map chests");
-    if (g_set.gifts && !(services::modapi::add_runtime_edit("randomizer", &match_item, &edit_gift_items, nullptr) &&
-                         services::modapi::add_runtime_edit("randomizer", &match_gift_table, &edit_gift_table, nullptr, true)))
+    if (g_set.gifts && !(add_edit(&match_item, &edit_gift_items, {"gifts"}) &&
+                         add_edit(&match_gift_table, &edit_gift_table, {"gifts"}, true)))
         NXLOG_W(kTag, "randomizer: too late to edit the story gifts' tables");
+    const std::set<std::string> person =
+        some({{g_set.on, "units"}, {g_set.diadems, "Diadems"}, {g_set.spells != 0, "spells"}, {g_set.classes, "classes"}, {stats, "stats"},
+              {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}});
     const std::string extras = std::string(g_set.diadems ? ", Diadems" : "") +
                                (g_set.spells ? ", spells (" + spell_mode_name(g_set.spells) + ")" : "") +
                                (g_set.spell_uses ? ", spell cast limits" : "") + (g_set.classes ? ", classes" : "") +
@@ -596,13 +646,13 @@ void randomizer_install() {
     if (!g_set.on) {
         const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal && !g_set.gifts && !g_set.arts &&
                          !g_set.duels) ||
-                        services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr);
+                        add_edit(&match_person, &edit_person, person);
         NXLOG_I(kTag, "randomizer: units off, seed %" PRIu64 "%s%s", g_set.seed, extras.c_str(),
                 ok ? " (the GameData files are edited as they load)" : ": too late to edit the files, applies at the next start");
         return;
     }
     msg_names_install();   // Katarina's name (a name ID but no text) and the second Eshmel's, Eshmel and Kasumi (ObeliskChamber_msg.cpp)
-    if (!services::modapi::add_runtime_edit("randomizer", &match_eye_rig, &edit_eye_rig, nullptr))
+    if (!add_edit(&match_eye_rig, &edit_eye_rig, {"units"}))
         NXLOG_W(kTag, "randomizer: too late to rename the portrait rigs' eye slots");
     if (g_set.eshmel) {
         // the second Eshmel's portrait rigs: copies of 015's or 016's four files in UI/Face/900 and 901 (Underworld),
@@ -613,24 +663,24 @@ void randomizer_install() {
             for (const char* kind : kRigFiles)
                 ok = services::modapi::add_runtime_copy("randomizer", "/UI/Face/" + src + "/" + src + "." + kind,
                                                         "/UI/Face/" + dst + "/" + dst + "." + kind) && ok;
-        ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_rig, &edit_kasumi_rig, nullptr) && ok;
-        ok = services::modapi::add_runtime_edit("randomizer", &match_kasumi_late, &edit_kasumi_rig, nullptr, true) && ok;
+        ok = add_edit(&match_kasumi_rig, &edit_kasumi_rig, {"the second Eshmel"}) && ok;
+        ok = add_edit(&match_kasumi_late, &edit_kasumi_rig, {"the second Eshmel"}, true) && ok;
         if (!ok) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's portrait rig");
         // the hooded draw's glowing head in a class: a copy of her plain head (randomizer_assets.cpp kasumi_eye_*)
         if (g_kasumi.hood) add_kasumi_eyes();
         // her own voice code's clips: Eshmel's of her sex (Sound/V_EN.bin, V_JP.bin)
-        if (!services::modapi::add_runtime_edit("randomizer", &match_voices, &edit_voices, nullptr))
+        if (!add_edit(&match_voices, &edit_voices, {"the second Eshmel"}))
             NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice clips");
         // and her voice events: Eshmel's of her sex, under her code (Sound/Data/Voice/data_sound_V_System_*.elf.zst)
-        if (!services::modapi::add_runtime_edit("randomizer", &match_voice_events, &edit_voice_events, nullptr))
+        if (!add_edit(&match_voice_events, &edit_voice_events, {"the second Eshmel"}))
             NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice events");
     }
-    if (!services::modapi::add_runtime_edit("randomizer", &match_quotes, &edit_quotes, nullptr, true))
+    if (!add_edit(&match_quotes, &edit_quotes, {"units"}, true))
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");
-    if (!services::modapi::add_runtime_edit("randomizer", &match_profile, &edit_profile, nullptr, true))
+    if (!add_edit(&match_profile, &edit_profile, {"units"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit Martila's profile");
-    const bool ok = services::modapi::add_runtime_edit("randomizer", &match_person, &edit_person, nullptr) &&
-                    services::modapi::add_runtime_edit("randomizer", &match_assets, &edit_assets, nullptr, true);
+    const bool ok = add_edit(&match_person, &edit_person, person) &&
+                    add_edit(&match_assets, &edit_assets, {"units"}, true);
     NXLOG_I(kTag, "randomizer: on, seed %" PRIu64 "%s%s%s%s%s", g_set.seed, g_set.force.empty() ? "" : ", forced ", g_set.force.c_str(),
             g_set.eshmel == 2 ? ", second Eshmel (hood)" : g_set.eshmel ? ", second Eshmel" : "", extras.c_str(),
             ok ? " (GameData/Person.bin and AssetTable.bin are edited as they load)" : ": too late to edit the files, applies at the next start");

@@ -85,6 +85,7 @@ SEQ_SIZE, VOICE_SIZE = 0x230, 0x210
 SEQ_KEYS, SEQ_NAME, SEQ_CLIPS, SEQ_COUNT = (0x00, 0x10, 0x30), 0x28, 0x220, 0x228
 VOICE_EVENT, VOICE_NAME, VOICE_CLIP = 0x00, 0x18, 0x20
 R_ABS64 = 257
+MAX_ALIGN = 0x1000        # a section's largest believable alignment (the game's have 8 at most)
 ELF_HEAD, SHDR, SYM, RELA = 0x40, 64, 24, 24
 
 
@@ -108,7 +109,7 @@ def _elf(data):
         return None
     hdrs = [list(struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * SHDR)) for i in range(num)]
     for h in hdrs:
-        if h[1] != 8 and h[4] + h[5] > len(data):         # NOBITS has no bytes
+        if h[1] != 8 and h[4] + h[5] > len(data) or h[8] > MAX_ALIGN:         # NOBITS has no bytes
             return None
     names = hdrs[strndx]
     secs = {}
@@ -124,7 +125,7 @@ def _elf(data):
     di, ri, si, yi = (secs[n] for n in need)
     rela, sym = hdrs[ri], hdrs[yi]
     if rela[1] != 4 or rela[7] != di or rela[6] != yi or rela[9] != RELA or rela[5] % RELA or sym[9] != SYM or sym[5] % SYM \
-            or sym[6] >= num:
+            or sym[6] >= num or any(hdrs[i][1] == 8 for i in (di, si, yi, sym[6])):
         return None
     return {"hdrs": hdrs, "shoff": shoff, "data": di, "rela": ri, "ro": si, "sym": yi, "str": sym[6]}
 

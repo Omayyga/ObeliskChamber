@@ -71,7 +71,7 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         return t;
     };
     take(8);   // hash
-    if (string().rfind("4.1.", 0) != 0) return {};
+    if (string().rfind("4.1.", 0) != 0) return damaged("not a Spine 4.1 skeleton");
     take(16);  // x, y, width, height
     const bool nonessential = ok && p < d.size() && d[p] != 0;
     take(1);
@@ -103,7 +103,7 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         varint();   // attachment
         varint();   // blend mode
     }
-    if (!ok) return {};
+    if (!ok) return damaged("not a Spine 4.1 skeleton");
     std::vector<std::string> names;
     for (const Slot& s : slots) names.push_back(lower(s.name));
     struct Rename {
@@ -153,13 +153,13 @@ void edit_eye_rig(const NxModFile* file, void*) {
     const char* n = eye_rig(key);
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (!n || size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", file->path);
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> skel(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(skel.data(), skel.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", file->path);
+        g_damage = "does not decompress";
         return;
     }
     std::vector<std::pair<std::string, std::string>> renames;
@@ -791,7 +791,7 @@ std::map<int64_t, int> bake_blocks(int64_t width, int64_t height, const std::map
         for (int k = 0; k < 4; ++k)
             for (int64_t row = 4 * by; row < std::min(4 * by + 4, height); ++row) {
                 const int64_t s = row * width + 4 * bx, e = std::min(s + 4, (row + 1) * width);
-                cnt[k] += std::count(maps[k].begin() + s, maps[k].begin() + e, uint8_t(1));
+                for (int64_t p = s; p < e; ++p) cnt[k] += maps[k][static_cast<size_t>(p)];   // std::count here never ends with g++ 16 -O2
             }
         int best = 0;
         for (int k = 1; k < 3; ++k)
@@ -960,7 +960,8 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
             std::string why;
             std::vector<uint8_t> baked = bake_texture(out, *atlas, *skel, colours, skins, &why);
             *note += (baked.empty() ? "; not baked: " : "; ") + why;
-            if (!baked.empty()) out.swap(baked);
+            if (baked.empty()) g_damage = why;
+            else out.swap(baked);
         }
         return out;
     }
@@ -1079,13 +1080,13 @@ void edit_kasumi_rig(const NxModFile* file, void*) {
     if (zst) {
         const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
         if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-            NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", file->path);
+            g_damage = "not a zstd frame with its size";
             return;
         }
         data.assign(static_cast<size_t>(size), 0);
         const size_t got = ZSTD_decompress(data.data(), data.size(), file->data, static_cast<size_t>(file->size));
         if (ZSTD_isError(got) || got != size) {
-            NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", file->path);
+            g_damage = "does not decompress";
             return;
         }
     }
@@ -1106,6 +1107,7 @@ void edit_kasumi_rig(const NxModFile* file, void*) {
     std::vector<uint8_t> out = kasumi_rig_file(kind, data, g_kasumi.rig(), dst, uw && kind == "skel.zst", *colours,
                                                baked ? &g_kasumi_uw_atlas : nullptr, baked ? &g_kasumi_uw_skel : nullptr, &skins, &note);
     NXLOG_I(kTag, "randomizer: UI/Face/%s/%s.%s: from %s: %s", dst.c_str(), dst.c_str(), kind.c_str(), g_kasumi.rig().c_str(), note.c_str());
+    if (out.empty()) g_damage = note;
     if (out.empty()) return;
     if (zst) {
         std::vector<uint8_t> comp(ZSTD_compressBound(out.size()));

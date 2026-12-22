@@ -58,30 +58,30 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         std::memcpy(&v, b.data() + at, 4);
         return v;
     };
-    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn\xff\xfe", 10) != 0 || d[0xC] != 0) return {};
+    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn\xff\xfe", 10) != 0 || d[0xC] != 0) return damaged("not laid out as a message file");
     uint16_t nsec = 0;
     std::memcpy(&nsec, d.data() + 0xE, 2);
     size_t p = 0x20, at = 0, size = 0, lat = 0, lsize = 0;
     bool found = false, lfound = false;
     for (uint16_t i = 0; i < nsec; ++i) {
-        if (p + 16 > d.size()) return {};
+        if (p + 16 > d.size()) return damaged("not laid out as a message file");
         const uint32_t n = u32(d, p + 4);
         if (std::memcmp(d.data() + p, "ATR1", 4) == 0) at = p, size = n, found = true;
         else if (std::memcmp(d.data() + p, "LBL1", 4) == 0) lat = p, lsize = n, lfound = true;
         p = (p + 16 + n + 15) & ~size_t(15);
     }
-    if (!found || !lfound || at + 16 + size > d.size() || lat + 16 + lsize > d.size()) return {};
+    if (!found || !lfound || at + 16 + size > d.size() || lat + 16 + lsize > d.size()) return damaged("not laid out as a message file");
     std::vector<uint32_t> quotes;   // the indices of the lines whose label is a quote's
     {
         const std::vector<uint8_t> lb(d.begin() + static_cast<std::ptrdiff_t>(lat + 16), d.begin() + static_cast<std::ptrdiff_t>(lat + 16 + lsize));
-        if (lb.size() < 4) return {};
+        if (lb.size() < 4) return damaged("not laid out as a message file");
         const uint64_t slots = u32(lb, 0);
-        if (4 + 8 * slots > lb.size()) return {};
+        if (4 + 8 * slots > lb.size()) return damaged("not laid out as a message file");
         for (uint64_t i = 0; i < slots; ++i) {
             const uint32_t n = u32(lb, static_cast<size_t>(4 + 8 * i));
             size_t q = u32(lb, static_cast<size_t>(8 + 8 * i));
             for (uint32_t k = 0; k < n; ++k) {
-                if (q >= lb.size() || q + 1 + lb[q] + 4 > lb.size()) return {};
+                if (q >= lb.size() || q + 1 + lb[q] + 4 > lb.size()) return damaged("not laid out as a message file");
                 const std::string name(reinterpret_cast<const char*>(lb.data() + q + 1), lb[q]);
                 if (is_quote_label(name)) quotes.push_back(u32(lb, q + 1 + lb[q]));
                 q += 1 + lb[q] + 4;
@@ -90,13 +90,13 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         std::sort(quotes.begin(), quotes.end());
     }
     std::vector<uint8_t> area(d.begin() + static_cast<std::ptrdiff_t>(at + 16), d.begin() + static_cast<std::ptrdiff_t>(at + 16 + size));
-    if (area.size() < 8) return {};
+    if (area.size() < 8) return damaged("not laid out as a message file");
     const uint64_t count = u32(area, 0), rec = u32(area, 4), recs_end = 8 + count * rec;
-    if (rec < kSpeakerField + 4 || recs_end > area.size()) return {};
+    if (rec < kSpeakerField + 4 || recs_end > area.size()) return damaged("not laid out as a message file");
     std::unordered_map<std::string, size_t> starts;   // text -> its first offset in the string area
     for (size_t i = recs_end; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), uint8_t(0));
-        if (z == area.end()) return {};
+        if (z == area.end()) return damaged("not laid out as a message file");
         const size_t end = static_cast<size_t>(z - area.begin());
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), end - i), i);
         i = end + 1;
@@ -107,7 +107,7 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         if (v == 0 || v == 0xFFFFFFFFu || (!every && !std::binary_search(quotes.begin(), quotes.end(), static_cast<uint32_t>(k)))) continue;
         if (v < recs_end || v >= area.size() || (v > recs_end && area[v - 1] != 0)) {
             *changed = 0;
-            return {};
+            return damaged("not laid out as a message file");
         }
         const auto z = std::find(area.begin() + v, area.end(), uint8_t(0));
         const std::string old(reinterpret_cast<const char*>(area.data() + v), static_cast<size_t>(z - area.begin()) - v);
@@ -172,7 +172,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         return v;
     };
     auto put32 = [](std::vector<uint8_t>& b, size_t at, uint32_t v) { std::memcpy(b.data() + at, &v, 4); };
-    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn\xff\xfe", 10) != 0 || d[0xC] != 0) return {};
+    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn\xff\xfe", 10) != 0 || d[0xC] != 0) return damaged("not laid out as a message file");
     struct Section {
         std::string magic;
         std::vector<uint8_t> body, rest;
@@ -182,9 +182,9 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
     std::memcpy(&nsec, d.data() + 0xE, 2);
     size_t p = 0x20;
     for (uint16_t i = 0; i < nsec; ++i) {
-        if (p + 16 > d.size()) return {};
+        if (p + 16 > d.size()) return damaged("not laid out as a message file");
         const size_t n = u32(d, p + 4);
-        if (p + 16 + n > d.size()) return {};
+        if (p + 16 + n > d.size()) return damaged("not laid out as a message file");
         Section s;
         s.magic.assign(reinterpret_cast<const char*>(d.data() + p), 4);
         s.rest.assign(d.begin() + static_cast<std::ptrdiff_t>(p + 8), d.begin() + static_cast<std::ptrdiff_t>(p + 16));
@@ -192,34 +192,34 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         secs.push_back(std::move(s));
         p = (p + 16 + n + 15) & ~size_t(15);
     }
-    if (p != d.size()) return {};
+    if (p != d.size()) return damaged("not laid out as a message file");
     auto find = [&](const char* magic) -> Section* {
         for (Section& s : secs)
             if (s.magic == magic) return &s;
         return nullptr;
     };
     Section *lbs = find("LBL1"), *atos = find("ATO1"), *atrs = find("ATR1"), *tsys = find("TSY1"), *txts = find("TXT2"), *aocms = find("AOCM");
-    if (!lbs || !atos || !atrs || !tsys || !txts || !aocms) return {};
+    if (!lbs || !atos || !atrs || !tsys || !txts || !aocms) return damaged("not laid out as a message file");
     const std::vector<uint8_t> &lb = lbs->body, &ato = atos->body, &atr = atrs->body, &tsy = tsys->body, &txt = txts->body, &aocm = aocms->body;
-    if (lb.size() < 4 || atr.size() < 8 || txt.size() < 4 || aocm.size() < 2) return {};
+    if (lb.size() < 4 || atr.size() < 8 || txt.size() < 4 || aocm.size() < 2) return damaged("not laid out as a message file");
     const uint64_t count = u32(atr, 0), rec = u32(atr, 4), recs_end = 8 + count * rec;
     uint16_t acount = 0;
     std::memcpy(&acount, aocm.data(), 2);
     if (recs_end > atr.size() || tsy.size() != 4 * count || u32(txt, 0) != count || 4 + 4 * count > txt.size() || acount != count ||
         aocm.size() != 2 + count || ato.size() % 4)
-        return {};
+        return damaged("not laid out as a message file");
     std::vector<uint32_t> offs;
     for (size_t i = 0; i < ato.size(); i += 4)
         if (u32(ato, i) != 0xFFFFFFFFu) offs.push_back(u32(ato, i));
     std::sort(offs.begin(), offs.end());
     offs.erase(std::unique(offs.begin(), offs.end()), offs.end());
-    if (offs.empty() || offs.back() >= rec || rec < kSpeakerField + 4) return {};
+    if (offs.empty() || offs.back() >= rec || rec < kSpeakerField + 4) return damaged("not laid out as a message file");
     std::vector<uint32_t> fields;   // the string offsets
     for (size_t i = 0; i < offs.size(); ++i)
         if ((i + 1 < offs.size() ? offs[i + 1] : rec) - offs[i] == 4) fields.push_back(offs[i]);
-    if (std::find(fields.begin(), fields.end(), kSpeakerField) == fields.end()) return {};
+    if (std::find(fields.begin(), fields.end(), kSpeakerField) == fields.end()) return damaged("not laid out as a message file");
     const uint64_t slots = u32(lb, 0);
-    if (slots == 0 || 4 + 8 * slots > lb.size()) return {};
+    if (slots == 0 || 4 + 8 * slots > lb.size()) return damaged("not laid out as a message file");
     std::vector<std::vector<std::pair<std::string, uint32_t>>> buckets(static_cast<size_t>(slots));
     std::unordered_set<std::string> names;
     std::vector<std::pair<uint32_t, std::string>> copies;   // (source line, new label)
@@ -227,7 +227,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         const uint32_t n = u32(lb, static_cast<size_t>(4 + 8 * i));
         size_t q = u32(lb, static_cast<size_t>(8 + 8 * i));
         for (uint32_t k = 0; k < n; ++k) {
-            if (q >= lb.size() || q + 1 + lb[q] + 4 > lb.size()) return {};
+            if (q >= lb.size() || q + 1 + lb[q] + 4 > lb.size()) return damaged("not laid out as a message file");
             const std::string name(reinterpret_cast<const char*>(lb.data() + q + 1), lb[q]);
             const uint32_t index = u32(lb, q + 1 + lb[q]);
             buckets[static_cast<size_t>(i)].push_back({name, index});
@@ -243,12 +243,14 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
     }
     std::sort(copies.begin(), copies.end());
     if (copies.empty()) return {};
-    for (const auto& [index, label] : copies)
-        if (names.count(label) || label.size() > 255 || index >= count) return {};
+    for (const auto& [index, label] : copies) {
+        if (index >= count) return damaged("not laid out as a message file");
+        if (names.count(label) || label.size() > 255) return {};
+    }
     std::vector<uint32_t> toff(static_cast<size_t>(count));
     for (size_t i = 0; i < toff.size(); ++i) {
         toff[i] = u32(txt, 4 + 4 * i);
-        if (toff[i] < 4 + 4 * count || toff[i] >= txt.size()) return {};
+        if (toff[i] < 4 + 4 * count || toff[i] >= txt.size()) return damaged("not laid out as a message file");
     }
     const size_t k = copies.size();
     // ATR1: every record's strings move by the k records added; the copies' speaker
@@ -262,7 +264,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
     std::unordered_map<std::string, size_t> starts;   // text -> its first offset in the string area
     for (size_t i = static_cast<size_t>(recs_end) + shift; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), uint8_t(0));
-        if (z == area.end()) return {};
+        if (z == area.end()) return damaged("not laid out as a message file");
         const size_t end = static_cast<size_t>(z - area.begin());
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), end - i), i);
         i = end + 1;
@@ -278,7 +280,9 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
     for (size_t j = 0; j < k; ++j) {
         const size_t f = static_cast<size_t>(8 + (count + j) * rec + kSpeakerField);
         const uint32_t v = u32(area, f);
-        if (v == 0 || v == 0xFFFFFFFFu || area[v] == 0) continue;
+        if (v == 0 || v == 0xFFFFFFFFu) continue;
+        if (v >= area.size()) return damaged("not laid out as a message file");
+        if (area[v] == 0) continue;
         auto s = starts.find(speaker);
         if (s == starts.end()) {
             s = starts.emplace(speaker, area.size()).first;
@@ -383,13 +387,13 @@ void edit_quotes(const NxModFile* file, void*) {
     }
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> msbt(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(msbt.data(), msbt.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        g_damage = "does not decompress";
         return;
     }
     int changed = 0;

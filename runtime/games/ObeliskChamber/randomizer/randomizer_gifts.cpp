@@ -301,7 +301,11 @@ std::string path_of(const NxModFile* file) {
 std::vector<uint8_t> asf_set_count(const std::vector<uint8_t>& d, const std::string& text, uint32_t old, uint32_t now, size_t* n) {
     *n = 0;
     Constants c;
-    const int k = find_constants(d, &c) ? c.index(text) : -1;
+    if (!find_constants(d, &c)) {
+        g_damage = "its constants do not read";
+        return d;
+    }
+    const int k = c.index(text);
     if (k < 0) return d;
     std::vector<uint8_t> load{kLoadConstant};
     put_varint(load, static_cast<uint32_t>(2 * k));
@@ -362,19 +366,20 @@ void edit_gift_script(const NxModFile* file, void*) {
     know_receivers();
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> d(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(d.data(), d.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        g_damage = "does not decompress";
         return;
     }
     const std::string bare_path = path.size() > 4 ? path.substr(0, path.size() - 4) : path;   // without .zst
     const std::string name = bare_path.substr(bare_path.rfind('/') + 1);
     Constants c;
     const bool found = find_constants(d, &c);
+    if (!found) g_damage = "its constants do not read";
     std::map<int, std::string> changes;
     std::string line;
     for (const ScriptGift& g : kScripts) {

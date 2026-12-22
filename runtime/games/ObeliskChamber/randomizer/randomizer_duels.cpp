@@ -390,11 +390,13 @@ void edit_duel_map(const NxModFile* file, void*) {
     Bin b;
     GroupTable t;
     uint32_t f_person = 0, f_items[5] = {};
-    if (x == g_duels.end() || !b.open(file->data, file->size) || !find_any_table(b, kTablePlace, &t) ||
-        !find_field(b, t, kTablePerson, 16, &f_person))
+    if (x == g_duels.end() || !b.open(file->data, file->size)) return;
+    bool known = find_any_table(b, kTablePlace, &t) && find_field(b, t, kTablePerson, 16, &f_person);
+    for (size_t k = 0; known && k < 5; ++k) known = find_field(b, t, kFieldCarry[k], 16, &f_items[k]);
+    if (!known) {
+        NXLOG_W(kTag, "randomizer: %s: not the placement table the randomizer knows: the duelist's weapon is left as it is", path.c_str());
         return;
-    for (size_t k = 0; k < 5; ++k)
-        if (!find_field(b, t, kFieldCarry[k], 16, &f_items[k])) return;
+    }
     Grow e(file->data, file->size);
     size_t n = 0;
     for (const uint64_t rec : t.records()) {
@@ -423,27 +425,27 @@ std::vector<uint8_t> rename_duelists(const std::vector<uint8_t>& d, int* changed
         if (at + 4 <= d.size()) std::memcpy(&v, d.data() + at, 4);
         return v;
     };
-    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn", 8) != 0 || d[8] != 0xFF || d[9] != 0xFE || d[0xC] != 0) return {};
+    if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn", 8) != 0 || d[8] != 0xFF || d[9] != 0xFE || d[0xC] != 0) return damaged("not laid out as a message file");
     const uint16_t nsec = static_cast<uint16_t>(d[0xE] | d[0xF] << 8);
     size_t p = 0x20, at = 0, size = 0;
     bool found = false;
     for (uint16_t i = 0; i < nsec; ++i) {
-        if (p + 16 > d.size()) return {};
+        if (p + 16 > d.size()) return damaged("not laid out as a message file");
         const uint32_t sz = rd32(p + 4);
         if (std::memcmp(d.data() + p, "ATR1", 4) == 0) at = p, size = sz, found = true;
         p = (p + 16 + sz + 15) & ~size_t(15);
     }
-    if (!found || at + 16 + size > d.size()) return {};
+    if (!found || at + 16 + size > d.size()) return damaged("not laid out as a message file");
     std::vector<uint8_t> area(d.begin() + static_cast<std::ptrdiff_t>(at + 16), d.begin() + static_cast<std::ptrdiff_t>(at + 16 + size));
-    if (area.size() < 8) return {};
+    if (area.size() < 8) return damaged("not laid out as a message file");
     uint32_t count = 0, rec = 0;
     std::memcpy(&count, area.data(), 4), std::memcpy(&rec, area.data() + 4, 4);
     const size_t recs_end = 8 + size_t(count) * rec;
-    if (rec < 65 + 4 || recs_end > area.size()) return {};
+    if (rec < 65 + 4 || recs_end > area.size()) return damaged("not laid out as a message file");
     std::map<std::string, size_t> starts;
     for (size_t i = recs_end; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), 0);
-        if (z == area.end()) return {};
+        if (z == area.end()) return damaged("not laid out as a message file");
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), static_cast<size_t>(z - area.begin()) - i), i);
         i = static_cast<size_t>(z - area.begin()) + 1;
     }
@@ -513,13 +515,13 @@ void edit_duel_msg(const NxModFile* file, void*) {
     }
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> msbt(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(msbt.data(), msbt.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: does not decompress: left as it is", path.c_str());
+        g_damage = "does not decompress";
         return;
     }
     int changed = 0;

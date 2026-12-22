@@ -3,7 +3,7 @@
 # "randomize_"; one left out is off, personal_fit random), in <out root>/<n>:
 #   py/, py.log   every output of the Python command line (tools/gamedata/randomize_units.py) and what it prints
 #   cc/files/, cc.log   every file the runtime's edits replaced (the oracle) and its log
-# Exit 1 when a run of either fails (it is named, and its log says why).
+# First the oracle's own check (damaged files, errors: main.cpp self_check). Exit 1 when it or a run of either fails (it is named, and its log says why).
 # FEFW_ROMFS is the RomFS dump. JOBS: how many settings run at once (three quarters of the CPU's threads when not set).
 HERE=$(cd "$(dirname "$0")" && pwd)
 USAGE="usage: run_set.sh <oracle> <out root> < settings.txt"
@@ -11,6 +11,7 @@ R="${FEFW_ROMFS:?set FEFW_ROMFS to the RomFS dump}"
 
 if [ "$1" != --one ]; then      # every setting, numbered, each in its own run of this script
   CC="${1:?$USAGE}"; ROOT="${2:?$USAGE}"
+  "$CC" --check "$R" > /dev/null || { echo "run_set.sh: the oracle's own check FAILED"; exit 1; }
   JOBS="${JOBS:-$(( ($(nproc) * 3 + 3) / 4 ))}"
   awk 'NF && !/^#/ { print ++n " " $0 }' | xargs -r -d '\n' -P "$JOBS" -n 1 bash "$HERE/run_set.sh" --one "$CC" "$ROOT" ||
     { echo "run_set.sh: some settings FAILED"; exit 1; }

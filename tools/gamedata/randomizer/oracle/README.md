@@ -17,6 +17,8 @@ tools/gamedata/randomizer/oracle/same_as.sh /tmp/runs-before /tmp/runs          
   them and stops at one it does not know, so a misspelt setting fails instead of testing something else.
 - `build.sh` compiles, and `run_set.sh` runs, as many at once as three quarters of the CPU's threads (`JOBS=4 run_set.sh ...`: 4).
   `run_set.sh` names a setting whose Python or C++ run fails, and exits 1. The 106 settings' outputs take about 6 GB.
+- `run_set.sh` first runs `oracle --check $FEFW_ROMFS`: damaged files are refused and named, and an error in one edit is caught. In a
+  normal run any `ERROR` line fails the setting, so a caught error cannot pass unseen.
 - `stub/`: stand-ins for the runtime headers the randomizer includes (the ini keys come from `main.cpp`'s arguments, the log goes to
   stdout, the edits and copies are recorded for `main.cpp` to run).
 - `compare_py_cc.py` compares the runtime's files with the Python outputs (decompressed where the runtime keeps zstd) and checks every

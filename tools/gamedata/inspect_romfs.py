@@ -41,7 +41,10 @@ def unzstd(data):
         zstandard = None
     if zstandard is not None:
         with zstandard.ZstdDecompressor().stream_reader(data) as r:
-            return r.read()
+            out = r.read()
+        if zstandard.frame_content_size(data) not in (-1, len(out)):     # stream_reader takes a frame cut short for its end
+            raise ValueError("zstd data cut short")
+        return out
     exe = shutil.which("zstd")
     if exe:
         return subprocess.run([exe, "-d", "-c", "-q"], input=data, stdout=subprocess.PIPE, check=True).stdout

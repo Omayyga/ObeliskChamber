@@ -34,7 +34,7 @@ std::string upper(const std::string& s) {
 
 std::vector<uint8_t> add_voice(const std::vector<uint8_t>& d, const std::string& src_voice, const std::string& dst_voice, int* added) {
     *added = 0;
-    if (d.size() < 5 || d[0] != kVoiceHead || d[d.size() - 4] || d[d.size() - 3] || d[d.size() - 2] || d[d.size() - 1]) return {};
+    if (d.size() < 5 || d[0] != kVoiceHead || d[d.size() - 4] || d[d.size() - 3] || d[d.size() - 2] || d[d.size() - 1]) return damaged("not laid out as a voice list");
     auto text = [&](size_t from, size_t to) {
         std::string s(to - from, '\0');
         for (size_t i = from; i < to; ++i) s[i - from] = static_cast<char>(~d[i] & 0xFF);
@@ -45,10 +45,10 @@ std::vector<uint8_t> add_voice(const std::vector<uint8_t>& d, const std::string&
     for (size_t i = 1; i < end;) {
         const size_t a = static_cast<size_t>(std::find(d.begin() + static_cast<std::ptrdiff_t>(i), d.begin() + static_cast<std::ptrdiff_t>(end),
                                                        uint8_t(0)) - d.begin());
-        if (a >= end) return {};
+        if (a >= end) return damaged("not laid out as a voice list");
         const size_t b = static_cast<size_t>(std::find(d.begin() + static_cast<std::ptrdiff_t>(a + 1), d.begin() + static_cast<std::ptrdiff_t>(end),
                                                        uint8_t(0)) - d.begin());
-        if (b >= end || b + 2 >= end || d[b + 2] != 0) return {};
+        if (b >= end || b + 2 >= end || d[b + 2] != 0) return damaged("not laid out as a voice list");
         recs.push_back({text(i, a), text(a + 1, b), d[b + 1]});
         i = b + 3;
     }
@@ -132,6 +132,7 @@ constexpr uint64_t kSeqKeys[] = {0x00, 0x10, 0x30};
 constexpr uint64_t kSeqName = 0x28, kSeqClips = 0x220, kSeqCount = 0x228;
 constexpr uint64_t kVoiceEvent = 0x00, kVoiceName = 0x18, kVoiceClip = 0x20;
 constexpr uint64_t kRAbs64 = 257;
+constexpr uint64_t kMaxAlign = 0x1000;   // a section's largest believable alignment (the game's have 8 at most)
 constexpr size_t kElfHead = 0x40, kShdr = 64, kSym = 24, kRela = 24;
 
 uint32_t crc32_bytes(const std::string& s) {
@@ -208,29 +209,29 @@ std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string
                                 int* voices_n) {
     *events_n = *voices_n = 0;
     // the ELF: little-endian ELF64, relocatable, with .data, .rela.data (on .data, with .symtab), .rodata.str1.1 and .symtab
-    if (d.size() < kElfHead || std::memcmp(d.data(), "\x7f" "ELF\x02\x01", 6) != 0 || rd<uint16_t>(d.data() + 0x10) != 1) return {};
+    if (d.size() < kElfHead || std::memcmp(d.data(), "\x7f" "ELF\x02\x01", 6) != 0 || rd<uint16_t>(d.data() + 0x10) != 1) return damaged("not laid out as a voice event file");
     const uint64_t shoff = rd<uint64_t>(d.data() + 0x28);
     const uint16_t entsize = rd<uint16_t>(d.data() + 0x3A), num = rd<uint16_t>(d.data() + 0x3C), strndx = rd<uint16_t>(d.data() + 0x3E);
-    if (entsize != kShdr || num == 0 || strndx >= num || shoff + uint64_t(num) * kShdr > d.size()) return {};
+    if (entsize != kShdr || num == 0 || strndx >= num || shoff > d.size() || uint64_t(num) * kShdr > d.size() - shoff) return damaged("not laid out as a voice event file");
     std::vector<Shdr> hdrs;
     for (uint16_t i = 0; i < num; ++i) hdrs.push_back(read_shdr(d.data() + shoff + uint64_t(i) * kShdr));
     for (const Shdr& h : hdrs)
-        if (h.type != 8 && h.off + h.size > d.size()) return {};
+        if ((h.type != 8 && (h.off > d.size() || h.size > d.size() - h.off)) || h.align > kMaxAlign) return damaged("not laid out as a voice event file");
     std::map<std::string, size_t> secs;
     for (size_t i = 0; i < hdrs.size(); ++i) {
         const uint64_t o = hdrs[strndx].off + hdrs[i].name;
-        if (o >= d.size()) return {};
+        if (o >= d.size()) return damaged("not laid out as a voice event file");
         const auto end = std::find(d.begin() + static_cast<std::ptrdiff_t>(o), d.end(), uint8_t(0));
-        if (end == d.end()) return {};
+        if (end == d.end()) return damaged("not laid out as a voice event file");
         secs.emplace(std::string(d.begin() + static_cast<std::ptrdiff_t>(o), end), i);
     }
     for (const char* n : {".data", ".rela.data", ".rodata.str1.1", ".symtab"})
-        if (!secs.count(n)) return {};
+        if (!secs.count(n)) return damaged("not laid out as a voice event file");
     const size_t di = secs[".data"], ri = secs[".rela.data"], si = secs[".rodata.str1.1"], yi = secs[".symtab"];
     const Shdr &dh = hdrs[di], &rh = hdrs[ri], &oh = hdrs[si], &yh = hdrs[yi];
     if (rh.type != 4 || rh.info != di || rh.link != yi || rh.entsize != kRela || rh.size % kRela || yh.entsize != kSym || yh.size % kSym ||
-        yh.link >= num)
-        return {};
+        yh.link >= num || dh.type == 8 || oh.type == 8 || yh.type == 8 || hdrs[yh.link].type == 8)   // 8: a section with no bytes
+        return damaged("not laid out as a voice event file");
     const Shdr& th = hdrs[yh.link];
     std::vector<uint8_t> D(d.begin() + static_cast<std::ptrdiff_t>(dh.off), d.begin() + static_cast<std::ptrdiff_t>(dh.off + dh.size));
     std::vector<uint8_t> RO(d.begin() + static_cast<std::ptrdiff_t>(oh.off), d.begin() + static_cast<std::ptrdiff_t>(oh.off + oh.size));
@@ -264,7 +265,7 @@ std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string
     std::unordered_map<size_t, uint64_t> sec_sym;   // section -> its first section symbol
     for (size_t i = syms.size(); i-- > 0;)
         if ((syms[i].info & 0xF) == 3) sec_sym[syms[i].shndx] = i;
-    if (!sec_sym.count(di) || !sec_sym.count(si)) return {};
+    if (!sec_sym.count(di) || !sec_sym.count(si)) return damaged("not laid out as a voice event file");
     const uint64_t dsym = sec_sym[di], rsym = sec_sym[si];
     auto target = [&](uint64_t off, uint64_t sym, int64_t* add) {
         const auto it = at.find(off);
@@ -293,9 +294,9 @@ std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string
         for (const Sym& s : syms)
             if (s.shndx == di && sym_name(s) == names[l]) ++hits, head = s.value;
         int64_t base = 0;
-        if (hits != 1 || head + 16 > D.size() || !target(head, dsym, &base) || base < 0) return {};
+        if (hits != 1 || head > D.size() || D.size() - head < 16 || !target(head, dsym, &base) || base < 0) return damaged("not laid out as a voice event file");
         const uint64_t count = u64(head + 8);
-        if (count > D.size() || uint64_t(base) + count * sizes[l] > D.size()) return {};
+        if (count > D.size() || uint64_t(base) + count * sizes[l] > D.size()) return damaged("not laid out as a voice event file");
         lists[l] = {head, uint64_t(base), count};
     }
     const uint64_t sbase = lists[0].base, scount = lists[0].count, vbase = lists[1].base, vcount = lists[1].count;
@@ -475,13 +476,13 @@ void edit_voice_events(const NxModFile* file, void*) {
     const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (256ull << 20)) {
-        NXLOG_W(kTag, "randomizer: %s: not a zstd frame with its size: left as it is", path.c_str());
+        g_damage = "not a zstd frame with its size";
         return;
     }
     std::vector<uint8_t> elf(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(elf.data(), elf.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
-        NXLOG_W(kTag, "randomizer: %s: zstd failed: left as it is", path.c_str());
+        g_damage = "does not decompress";
         return;
     }
     int events_n = 0, voices_n = 0;

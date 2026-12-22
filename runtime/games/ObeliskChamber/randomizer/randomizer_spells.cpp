@@ -299,7 +299,10 @@ bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
         t->obj = l.at, t->count = b.u32(l.at + 0x10) >> 16;
         t->first = b.is_ptr(l.at + 0x28) ? b.u64(l.at + 0x28) : 0;
         t->groups.clear();
-        if (!b.is_ptr(l.at + 0x28) || t->rec_size < 0x20) return true;
+        g_damage = std::string("its table ") + name + " does not fit it";   // until it is found to fit
+        if (!schema_fits(b, *t)) return false;
+        if (!b.is_ptr(l.at + 0x28) || t->rec_size < 0x20) return g_damage.clear(), true;
+        if (!b.has(t->first, uint64_t(t->depth == 2 ? 0x30 : t->rec_size) * t->count)) return false;
         if (t->depth == 1) {
             t->groups.push_back({"", t->first, t->count, true});
         } else if (t->depth == 2) {
@@ -314,6 +317,7 @@ bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
                 t->groups.push_back(gr);
             }
         }
+        g_damage.clear();
         return true;
     }
     return false;
@@ -666,6 +670,14 @@ void edit_dispos(const NxModFile* file, void*) {
         return;
     }
     const std::vector<uint8_t> vanilla(file->data, file->data + file->size);
+    Bin b;
+    GroupTable t;
+    uint32_t f_person = 0;
+    if (b.open(vanilla.data(), vanilla.size()) &&
+        (!find_any_table(b, kTablePlace, &t) || !find_field(b, t, kTablePerson, 16, &f_person))) {
+        NXLOG_W(kTag, "randomizer: %s: not the placement table the randomizer knows: its enemies are left as they are", rel.c_str());
+        return;
+    }
     std::vector<uint8_t> out = vanilla;
     bool changed = false;
     if (g_set.spells) {
