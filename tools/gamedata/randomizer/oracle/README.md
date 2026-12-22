@@ -12,9 +12,13 @@ python3 -I tools/gamedata/randomizer/oracle/compare_py_cc.py /tmp/runs/*        
 tools/gamedata/randomizer/oracle/same_as.sh /tmp/runs-before /tmp/runs                          # nothing changed since /tmp/runs-before
 ```
 
-- `settings.txt`: one setting a line, `seed|force|eshmel|units|diadems|spells|uses|classes|stats|growths|personal|fit|chests|shops|boxdrops|gifts|mapchests|townitems|arts|duels|subquests|drops|crates`
-  (the last sixteen may be left out: off, and fit random), as the `[fefw]` keys take them.
+- `settings.txt`: one setting a line, as `<name>=<value>` pairs (`seed=42 units=on spells=full`). The names and values are the
+  `[fefw] randomize_*` keys' own, without `randomize_`; one left out is off (`personal_fit`: random). `main.cpp` (`kSettings`) lists
+  them and stops at one it does not know, so a misspelt setting fails instead of testing something else.
+- `build.sh` compiles, and `run_set.sh` runs, as many at once as three quarters of the CPU's threads (`JOBS=4 run_set.sh ...`: 4).
+  `run_set.sh` names a setting whose Python or C++ run fails, and exits 1. The 106 settings' outputs take about 6 GB.
 - `stub/`: stand-ins for the runtime headers the randomizer includes (the ini keys come from `main.cpp`'s arguments, the log goes to
   stdout, the edits and copies are recorded for `main.cpp` to run).
 - `compare_py_cc.py` compares the runtime's files with the Python outputs (decompressed where the runtime keeps zstd) and checks every
-  runtime log line is one Python prints too (a few lines only the runtime prints are left out).
+  runtime log line is one Python prints too (a few lines only the runtime prints are left out). A file the runtime edited and
+  Python did not write is an error, unless it is the game's own file again (an edit that drew what was there already).

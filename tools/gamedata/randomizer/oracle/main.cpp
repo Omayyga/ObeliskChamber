@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The randomizer's runtime edits, run on a RomFS dump the way the RomFS image build runs them (services/fs_romfs.cpp): the copies
 // first, then every matching file in path order, the late edits' files last. Usage:
-//   oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests> [<townitems> [<arts> [<duels> [<subquests> [<drops> [<crates>]]]]]]]]]]]]
+//   oracle <romfs> <outdir> seed=<n> [<name>=<value> ...]     (kSettings has the names and values; one left out has its default)
 // Every file an edit replaced is written to <outdir>/<its path>; the log goes to stdout.
 #include <algorithm>
 #include <cctype>
@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 
 #include "ObeliskChamber_game.h"
 #include "nxrt/config.h"
@@ -36,29 +37,59 @@ std::vector<uint8_t> read(const fs::path& p) {
     std::ifstream in(p, std::ios::binary);
     return std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {});
 }
+
+// The settings, by their [fefw] keys without "randomize_": the default first, then the other values ("" first: any value)
+const std::map<std::string, std::vector<std::string>> kSettings = {
+    {"seed", {""}}, {"force", {""}},
+    {"eshmel", {"off", "on", "hood"}}, {"units", {"off", "on"}}, {"diadems", {"off", "on"}},
+    {"spells", {"off", "shuffle", "full"}}, {"spell_uses", {"off", "on"}}, {"classes", {"off", "on"}},
+    {"stats", {"off", "shuffle", "redistribute", "random", "class"}}, {"growths", {"off", "shuffle", "redistribute", "random", "class"}},
+    {"personal", {"off", "shuffle", "random"}}, {"personal_fit", {"random", "class"}},
+    {"chests", {"off", "on"}}, {"shops", {"off", "on"}}, {"boxdrops", {"off", "on"}}, {"gifts", {"off", "on"}}, {"mapchests", {"off", "on"}},
+    {"townitems", {"off", "on"}}, {"arts", {"off", "shuffle", "full"}}, {"duels", {"off", "on"}}, {"subquests", {"off", "on"}},
+    {"enemydrops", {"off", "on"}}, {"crates", {"off", "on"}},
+};
+// The ini keys from the arguments; false (and why, on stderr) on a name or value that is not there, or a name given twice: a misspelt
+// setting must not run as something else
+bool read_settings(int argc, char** argv, std::map<std::string, std::string>* out) {
+    for (const auto& [name, values] : kSettings) (*out)[name] = values[0];
+    std::set<std::string> given;
+    for (int i = 0; i < argc; ++i) {
+        const std::string arg = argv[i], name = arg.substr(0, arg.find('='));
+        const auto known = kSettings.find(name);
+        if (known == kSettings.end() || arg.size() == name.size()) {
+            std::fprintf(stderr, "oracle: \"%s\" is not a <name>=<value> setting\n", arg.c_str());
+            return false;
+        }
+        const std::string value = arg.substr(name.size() + 1);
+        const std::vector<std::string>& values = known->second;
+        if (!values[0].empty() && std::find(values.begin(), values.end(), value) == values.end()) {
+            std::fprintf(stderr, "oracle: %s has no value \"%s\"\n", name.c_str(), value.c_str());
+            return false;
+        }
+        if (!given.insert(name).second) {
+            std::fprintf(stderr, "oracle: %s is given twice\n", name.c_str());
+            return false;
+        }
+        (*out)[name] = value;
+    }
+    const std::string& seed = (*out)["seed"];
+    if (seed.empty() || seed.find_first_not_of("0123456789") != std::string::npos) {
+        std::fprintf(stderr, "oracle: no seed=<n>\n");
+        return false;
+    }
+    return true;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 10) {
-        std::fprintf(stderr, "usage: oracle <romfs> <seed> <force> <eshmel> <outdir> <units> <diadems> <spells> <uses> [<classes> [<stats> <growths> [<personal> <fit> [<chests> [<shops> <boxdrops> [<gifts> <mapchests> [<townitems> [<arts> [<duels> [<subquests> [<drops> [<crates>]]]]]]]]]]]]\n");
+    std::map<std::string, std::string> settings;
+    if (argc < 4 || !read_settings(argc - 3, argv + 3, &settings)) {
+        std::fprintf(stderr, "usage: oracle <romfs> <outdir> seed=<n> [<name>=<value> ...]\n");
         return 2;
     }
-    const fs::path romfs = argv[1], outdir = argv[5];
-    auto& c = nxrt::cfg();
-    c["randomize_seed"] = argv[2], c["randomize_force"] = argv[3], c["randomize_eshmel"] = argv[4];
-    c["randomize_units"] = argv[6], c["randomize_diadems"] = argv[7], c["randomize_spells"] = argv[8], c["randomize_spell_uses"] = argv[9];
-    c["randomize_classes"] = argc > 10 ? argv[10] : "off";
-    c["randomize_stats"] = argc > 11 ? argv[11] : "off", c["randomize_growths"] = argc > 12 ? argv[12] : "off";
-    c["randomize_personal"] = argc > 13 ? argv[13] : "off", c["randomize_personal_fit"] = argc > 14 ? argv[14] : "random";
-    c["randomize_chests"] = argc > 15 ? argv[15] : "off";
-    c["randomize_shops"] = argc > 16 ? argv[16] : "off", c["randomize_boxdrops"] = argc > 17 ? argv[17] : "off";
-    c["randomize_gifts"] = argc > 18 ? argv[18] : "off", c["randomize_mapchests"] = argc > 19 ? argv[19] : "off";
-    c["randomize_townitems"] = argc > 20 ? argv[20] : "off";
-    c["randomize_arts"] = argc > 21 ? argv[21] : "off";
-    c["randomize_duels"] = argc > 22 ? argv[22] : "off";
-    c["randomize_subquests"] = argc > 23 ? argv[23] : "off";
-    c["randomize_enemydrops"] = argc > 24 ? argv[24] : "off";
-    c["randomize_crates"] = argc > 25 ? argv[25] : "off";
+    const fs::path romfs = argv[1], outdir = argv[2];
+    for (const auto& [name, value] : settings) nxrt::cfg()["randomize_" + name] = value;
     nxrt::games::ObeliskChamber::randomizer_install();
     const auto& edits = nxrt::services::modapi::edits();
     // the image's files (path -> source on disk): the folders the randomizer edits, then the copies

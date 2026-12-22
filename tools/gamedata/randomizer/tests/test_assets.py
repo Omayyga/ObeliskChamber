@@ -343,23 +343,36 @@ class TestFootSetsInGame(unittest.TestCase):
             r = a.record(t, rec)
             cls.sets[a.key(rec)] = {m for m, v in r.items() if m not in ("$key", "兵種名") and v not in (None, "", 0)}
 
+    def motions(self, s):
+        """{(weapon slot, motion): s} for every motion set s has"""
+        out = {}
+        for w in range(8):
+            name = s[:-1] + str(w) if s.endswith("#") else s
+            if name[-1] == str(w):
+                out.update({(w, m): s for m in self.sets.get(name, ())})
+        return out
+
+    def prepared(self, data):
+        """The look entries as resolve() reads them (worked out once, not in each of its thousands of calls): each condition as the terms
+        it needs and the terms it must not have, and the motions the entry's sets give."""
+        out = []
+        for alts, anims, _ in look_entries(data):
+            won = {}
+            for s in anims:
+                won.update(self.motions(s))
+            out.append(([({t for t in alt if not t.startswith("!")}, {t[1:] for t in alt if t.startswith("!")}) for alt in alts], won))
+        return out
+
     def resolve(self, entries, ctx):
         won = {}
-        for alts, anims, _ in entries:
-            if not any(all((t[1:] not in ctx) if t.startswith("!") else (t in ctx) for t in alt) for alt in alts):
-                continue
-            for s in anims:
-                for w in range(8):
-                    name = s[:-1] + str(w) if s.endswith("#") else s
-                    if name[-1] != str(w):
-                        continue
-                    for m in self.sets.get(name, ()):
-                        won[(w, m)] = s
+        for alts, motions in entries:
+            if any(need <= ctx and unwanted.isdisjoint(ctx) for need, unwanted in alts):
+                won.update(motions)
         return won
 
     def test_motions(self):
         import random
-        vanilla, edited = look_entries(self.vanilla), look_entries(self.edited)
+        vanilla, edited = self.prepared(self.vanilla), self.prepared(self.edited)
         terms = ["SID_歩兵", "重装移動", "騎馬移動", "デフォルト衣装", "デモ", "拠点", "JID_無職", "短斧", "ロンスカ", "ロンスカデフォ",
                  "ダンジョン", "SID_冥界兵", "剣", "槍", "黒魔", "AID_ラクシャ", "AID_イリアナ", "AID_マリア冥将"]
         rnd = random.Random(1)

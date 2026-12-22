@@ -1,113 +1,113 @@
-1||off|on|off|off|off
-1||off|on|on|off|off
-777||off|off|off|shuffle|on
-777||off|off|off|full|off
-5||off|off|off|off|on
-5||off|off|on|off|off
-3||on|on|on|shuffle|on
-42||on|on|on|full|on
-88||on|on|off|shuffle|off
-6676896312784197342|Kou=Ksm|hood|on|on|shuffle|on
-777|Kai=Kasumi,Lin=Sol|on|on|on|full|off
-832958234852|Lin=Ksm|hood|on|off|full|on
-1|Lin=Kon|on|on|on|shuffle|off
-12345||off|off|on|full|on
-12014832595964741610||on|on|on|full|on
-777||off|off|off|off|off|on
-3||on|on|on|shuffle|on|on
-42||on|on|on|full|off|on
-88||off|on|off|off|on|on
-6676896312784197342|Kou=Ksm|hood|on|on|shuffle|on|on
-1|Lin=Kon|on|on|off|off|off|on
-12014832595964741610||on|on|on|full|on|on
-16534242239806912425|Kou=Ksm|hood|on|on|shuffle|on|on
-11846090058017782493|Kou=Ish,Lin=Sol|hood|on|on|shuffle|on|on
-1||off|off|off|off|off|off|shuffle|off
-1||off|off|off|off|off|off|off|redistribute
-777||off|off|off|off|off|off|random|random
-777||off|off|off|off|off|off|class|class
-42||on|on|on|full|on|on|class|class
-11846090058017782493|Kou=Ish,Lin=Sol|hood|on|on|shuffle|on|on|class|random
-6676896312784197342|Kou=Ksm|hood|on|on|shuffle|on|off|redistribute|class
-12014832595964741610||on|on|on|full|on|on|shuffle|class
-2744346836398770908|Kou=Ksm|hood|on|on|shuffle|on|on|class|class
-1||off|off|off|off|off|off|off|off|shuffle|random
-777||off|off|off|off|off|off|off|off|random|class
-42||on|on|on|full|on|on|class|class|shuffle|class
-2744346836398770908|Kou=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class
-11846090058017782493|Kou=Ish,Lin=Sol|hood|on|on|shuffle|on|on|class|random|random|random
-5||off|off|off|off|off|on|off|off|shuffle|class
-2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class
-7||off|off|off|off|off|on|shuffle|shuffle
-7||off|off|off|off|off|off|off|off|off|random|on
-2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on
-1||off|on|off|off|off|off|off|off|off|random|on
-12345||off|off|off|full|on|on|off|off|off|random|on
-7||off|off|off|off|off|off|off|off|off|random|off|on|on
-2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on
-12345||off|off|off|full|on|on|off|off|off|random|on|on|off
-1||off|on|off|off|off|off|off|off|off|random|off|off|on
-99||off|off|off|off|on|off|off|off|off|random|off|on|off
-2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on
-7||off|off|off|off|off|off|off|off|off|random|off|off|off|on|off
-7||off|off|off|off|off|off|off|off|off|random|off|off|off|off|on
-12345||off|on|off|off|off|on|off|off|off|random|off|off|off|on|on
-1||off|off|off|full|on|on|class|class|random|class|on|on|on|on|off
-2410912943095351064||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
-7||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|on
-17353055651477478407||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
-31337|Han=Kai|off|on|off|off|off|on|random|shuffle
-4242|Han=Ksm|on|on|off|off|off|on|redistribute|class
-99||off|off|off|off|off|on|class|class
-5150||off|off|off|off|off|off|class|random
-65||off|off|off|off|off|on
-16802579915346099121||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on
-1234||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|shuffle
-4321||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|full
-42||off|off|off|off|off|on|off|off|off|random|off|off|off|off|off|off|full
-777||on|on|off|shuffle|off|on|class|class|shuffle|class|off|off|off|off|off|off|shuffle
-4242|Han=Ksm|on|on|off|off|off|on|redistribute|class|random|random|off|off|off|off|off|off|full
-16802579915346099121||on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|shuffle
-1||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|on
-777||off|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|on
-1234||off|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|shuffle|on
-4321||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|full|on
-42||off|off|off|off|off|on|off|off|off|random|off|off|off|off|off|off|full|on
-8||on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|shuffle|on
-6676896312784197342|Dit=Ksm|on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|full|on
-17943407074539531472|Dit=Esm|on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on
-16802579915346099121||hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|shuffle|on
-5|Fot=Ksm,Ale=Fot|on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off
-2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on
+seed=1 units=on
+seed=1 units=on diadems=on
+seed=777 spells=shuffle spell_uses=on
+seed=777 spells=full
+seed=5 spell_uses=on
+seed=5 diadems=on
+seed=3 eshmel=on units=on diadems=on spells=shuffle spell_uses=on
+seed=42 eshmel=on units=on diadems=on spells=full spell_uses=on
+seed=88 eshmel=on units=on spells=shuffle
+seed=6676896312784197342 force=Kou=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on
+seed=777 force=Kai=Kasumi,Lin=Sol eshmel=on units=on diadems=on spells=full
+seed=832958234852 force=Lin=Ksm eshmel=hood units=on spells=full spell_uses=on
+seed=1 force=Lin=Kon eshmel=on units=on diadems=on spells=shuffle
+seed=12345 diadems=on spells=full spell_uses=on
+seed=12014832595964741610 eshmel=on units=on diadems=on spells=full spell_uses=on
+seed=777 classes=on
+seed=3 eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on
+seed=42 eshmel=on units=on diadems=on spells=full classes=on
+seed=88 units=on spell_uses=on classes=on
+seed=6676896312784197342 force=Kou=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on
+seed=1 force=Lin=Kon eshmel=on units=on classes=on
+seed=12014832595964741610 eshmel=on units=on diadems=on spells=full spell_uses=on classes=on
+seed=16534242239806912425 force=Kou=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on
+seed=11846090058017782493 force=Kou=Ish,Lin=Sol eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on
+seed=1 stats=shuffle
+seed=1 growths=redistribute
+seed=777 stats=random growths=random
+seed=777 stats=class growths=class
+seed=42 eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class
+seed=11846090058017782493 force=Kou=Ish,Lin=Sol eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=random
+seed=6676896312784197342 force=Kou=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on stats=redistribute growths=class
+seed=12014832595964741610 eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=shuffle growths=class
+seed=2744346836398770908 force=Kou=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class
+seed=1 personal=shuffle
+seed=777 personal=random personal_fit=class
+seed=42 eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class
+seed=2744346836398770908 force=Kou=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class
+seed=11846090058017782493 force=Kou=Ish,Lin=Sol eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=random personal=random
+seed=5 classes=on personal=shuffle personal_fit=class
+seed=2410912943095351064 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class
+seed=7 classes=on stats=shuffle growths=shuffle
+seed=7 chests=on
+seed=2410912943095351064 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on
+seed=1 units=on chests=on
+seed=12345 spells=full spell_uses=on classes=on chests=on
+seed=7 shops=on boxdrops=on
+seed=2410912943095351064 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on
+seed=12345 spells=full spell_uses=on classes=on chests=on shops=on
+seed=1 units=on boxdrops=on
+seed=99 spell_uses=on shops=on
+seed=2410912943095351064 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on
+seed=7 gifts=on
+seed=7 mapchests=on
+seed=12345 units=on classes=on gifts=on mapchests=on
+seed=1 spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on
+seed=2410912943095351064 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on
+seed=7 townitems=on
+seed=17353055651477478407 eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on
+seed=31337 force=Han=Kai units=on classes=on stats=random growths=shuffle
+seed=4242 force=Han=Ksm eshmel=on units=on classes=on stats=redistribute growths=class
+seed=99 classes=on stats=class growths=class
+seed=5150 stats=class growths=random
+seed=65 classes=on
+seed=16802579915346099121 eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on
+seed=1234 arts=shuffle
+seed=4321 arts=full
+seed=42 classes=on arts=full
+seed=777 eshmel=on units=on spells=shuffle classes=on stats=class growths=class personal=shuffle personal_fit=class arts=shuffle
+seed=4242 force=Han=Ksm eshmel=on units=on classes=on stats=redistribute growths=class personal=random arts=full
+seed=16802579915346099121 eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle
+seed=1 duels=on
+seed=777 units=on duels=on
+seed=1234 units=on arts=shuffle duels=on
+seed=4321 arts=full duels=on
+seed=42 classes=on arts=full duels=on
+seed=8 eshmel=on units=on arts=shuffle duels=on
+seed=6676896312784197342 force=Dit=Ksm eshmel=on units=on arts=full duels=on
+seed=17943407074539531472 force=Dit=Esm eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on
+seed=16802579915346099121 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on
+seed=5 force=Fot=Ksm,Ale=Fot eshmel=on units=on
+seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on
 # subquest rewards (2026-12-14): alone, with the shops, with every item part, the owner's full setting
-42||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off|on
-9||off|off|off|off|off|off|off|off|off|random|off|on|off|off|off|off|off|off|on
-77||off|off|off|off|off|off|off|off|off|random|on|on|on|on|on|on|off|off|on
-2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on
-155||off|off|on|off|off
-110||on|on|on|off|off|off|off|off|off|random|off|on
-145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on
-17943407074539531472|Dit=Esm|on|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on
+seed=42 subquests=on
+seed=9 shops=on subquests=on
+seed=77 chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on subquests=on
+seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on
+seed=155 diadems=on
+seed=110 eshmel=on units=on diadems=on shops=on
+seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on
+seed=17943407074539531472 force=Dit=Esm eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on
 # enemy drops (randomize_enemydrops, 2026-12-18): alone, with the spells' map pass, with the classes, with the gifts' pool line, with the
 # unit swap, and everything on
-1161||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off|off|on
-1||off|off|off|shuffle|off|off|off|off|off|random|off|off|off|off|off|off|off|off|off|on
-1161||off|off|off|off|off|on|off|off|off|random|off|off|off|off|off|off|off|off|off|on
-10000207053||on|on|off|off|off|on|off|off|off|random|off|off|off|on|off|off|off|off|off|on
-77||on|on|on|off|off|off|off|off|off|random|off|off|off|off|on|off|off|off|off|on
-2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on|on
-145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on|on
+seed=1161 enemydrops=on
+seed=1 spells=shuffle enemydrops=on
+seed=1161 classes=on enemydrops=on
+seed=10000207053 eshmel=on units=on classes=on gifts=on enemydrops=on
+seed=77 eshmel=on units=on diadems=on mapchests=on enemydrops=on
+seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on
+seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on
 # Martila (martila.py): Maria's replacement with a Part 3 look (Noctula), the hooded second Eshmel, without one (Troy), Gilkirus (his
 # confused face as his Part 3 look), and everything on
-1234|Mna=Noc|off|on|off|off|off
-1234|Mna=Ksm|hood|on|off|off|off
-77|Mna=Tro|off|on|off|off|off|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on|on
-77|Mna=Gil,Dit=Ksm|on|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on|on
+seed=1234 force=Mna=Noc units=on
+seed=1234 force=Mna=Ksm eshmel=hood units=on
+seed=77 force=Mna=Tro units=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on
+seed=77 force=Mna=Gil,Dit=Ksm eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on
 # crates (randomize_crates, 2026-12-20): alone, with the shops (Item.bin edited before), with the spells and classes (Item.bin edited
 # before that), with the unit swap and the subquests, and everything on
-1161||off|off|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off|off|off|on
-10000207053||off|off|off|off|off|off|off|off|off|random|off|on|off|off|off|off|off|off|off|off|on
-77||off|off|on|full|on|on|off|off|off|random|off|on|off|off|off|off|off|off|off|off|on
-2025965193944473957|Dit=Esm|on|on|off|off|off|off|off|off|off|random|off|off|off|off|off|off|off|off|on|off|on
-2025965193944473957|Dit=Ksm|hood|on|on|shuffle|on|on|class|class|shuffle|class|on|on|on|on|on|on|full|on|on|on|on
-145||hood|on|on|full|on|on|class|class|random|class|on|on|on|on|on|on|shuffle|on|on|on|on
+seed=1161 crates=on
+seed=10000207053 shops=on crates=on
+seed=77 diadems=on spells=full spell_uses=on classes=on shops=on crates=on
+seed=2025965193944473957 force=Dit=Esm eshmel=on units=on subquests=on crates=on
+seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on crates=on
+seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on crates=on

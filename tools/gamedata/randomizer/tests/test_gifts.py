@@ -4,6 +4,7 @@ import os
 import struct
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 from randomizer import asf, gifts as rg  # noqa: E402
@@ -158,11 +159,14 @@ class TestGiftsInGame(unittest.TestCase):
         item, person = self.read("Item.bin"), self.read("Person.bin")
         jobs, weapons = rc.Jobs(self.read("Job.bin")), rc.Weapons(item)
         hit = 0
+        # the scripts are the same for every seed: each one's constants table is parsed once (nearly all of this test's time)
+        tables = {d: asf.constants(d) for d in self.scripts.values()}
         for seed in range(1, 40):
             edited, _, _ = rc.apply_person(person, seed, jobs, weapons)
             for g in (self.g, rg.Gifts(ri.ItemPool(item), weapons, jobs, edited, item)):
                 for path, entries in rg.script_paths(False, True):
-                    _, done = rg.apply_script(self.scripts[path], seed, g, path, entries)
+                    with mock.patch.object(asf, "constants", tables.__getitem__):
+                        _, done = rg.apply_script(self.scripts[path], seed, g, path, entries)
                     for text, new, mode, who, _ in done:
                         if mode != rg.GIFT or g.pool.kind[rg.full_key(text)[0]] >= rg.WEAPON_KINDS:
                             continue

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """compare_py_cc.py <run dir>...: for each run of run_set.sh, the C++ edits' files against the Python CLI's outputs (decompressed where
-the runtime keeps zstd) and the C++ log's randomizer lines against Python's. Exit 1 on any difference."""
+the runtime keeps zstd) and the C++ log's randomizer lines against Python's. A file only the C++ edits wrote must be the game's own
+(an edit that drew what was there already). Exit 1 on any difference."""
 import os
 import sys
 
@@ -38,11 +39,31 @@ def pairs(run):
     return [(p, os.path.join(cc, rel), rel) for p, rel in out if os.path.exists(p)]
 
 
+def cc_only(run, compared):
+    """The files the C++ edits wrote and Python did not (so never compared), and are not just the game's own file again."""
+    cc = os.path.join(run, "cc", "files")
+    out = []
+    for folder, _, names in os.walk(cc):
+        for n in names:
+            path = os.path.join(folder, n)
+            rel = os.path.relpath(path, cc).replace(os.sep, "/")
+            own = os.path.join(ROMFS, rel)
+            if rel not in compared and not (os.path.exists(own) and load(path) == load(own)):
+                out.append(rel)
+    return sorted(out)
+
+
 def main(runs):
+    if not os.path.isdir(ROMFS):
+        sys.exit("set FEFW_ROMFS to the RomFS dump")
     bad = 0
     for run in runs:
         n = 0
-        for p, c, rel in pairs(run):
+        todo = pairs(run)
+        for rel in cc_only(run, {rel for _, _, rel in todo}):
+            print("%s: %s: the C++ edits changed it, Python wrote none" % (run, rel))
+            bad += 1
+        for p, c, rel in todo:
             src = c if os.path.exists(c) else None
             if src is None and rel.startswith("UI/Face/90"):
                 print("%s: %s: the C++ edits made no %s" % (run, rel, rel))
