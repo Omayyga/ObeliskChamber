@@ -36,7 +36,7 @@ import gamedata_bin
 import gamedata_edit
 
 from . import asf
-from .common import SplitMix64, fnv1a64
+from .common import F_AID, F_CLASS, F_EARLY, F_IDENT, F_ITEMS, F_REUSE, T_ITEM, T_PERSON, SplitMix64, fnv1a64
 from .classes import COMMONER, E_RANK, PERSON_RANKS, SPECIAL, TYPES, WEAPON_KINDS, best_weapon_kind, pick_weapon, typed_field
 from .spells import _array, write_arrays
 
@@ -86,9 +86,7 @@ SCRIPTS = [
     ("Script/hub/Hub_000_SEO.bin", "下級資格手形", ANY, None),
 ]
 
-T_PERSON, F_IDENT, F_CLASS, F_AID, F_REUSE, F_ITEMS = "個人", "識別子", "兵種", "アセットフラグ", "アセット流用", "初期アイテム"
-F_EARLY = "前期デフォルト兵種"
-T_ITEM, F_RANGE = "アイテム", "外射程"
+F_RANGE = "外射程"
 SIDE_STORY, T_SIDE_STORY, F_SIDE_ITEMS = "SideStory.bin", "外伝", "アイテム"
 REWARD, T_NOTICE, T_RENOWN, F_TARGETS, F_REWARD_ITEMS = "Reward.bin", "通知", "名声", "報酬対象", "報酬アイテム"
 FACILITY, T_LESSON, T_TEMPLE, F_LESSON_ITEM, F_TEMPLE_ITEMS = "Facility.bin", "稽古", "神殿", "報酬アイテム", "獲得アイテム"

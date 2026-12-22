@@ -33,7 +33,7 @@ replaces, so each file can be edited on its own.
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
+from .common import F_CARRY, F_IDENT, F_LISTS, F_PERSON, T_ITEM, T_PLACE, SplitMix64, fnv1a64
 from .units import KASUMI_SLOT, POOL
 
 BLACK, WHITE = 5, 6
@@ -80,6 +80,7 @@ NEW_LIST_RANKS = [(BLACK, 3), (BLACK, 5), (BLACK, 7), (BLACK, 9), (WHITE, 3), (W
 LOW_RANK_MAX = 6                         # a new list's row at C+ or below wants a low spell (shuffle)
 NO_FILL_IDENTS = ["Ism"]                 # Eshmel's Prologue records (LID_無し) stay without spells: he is no boss
 ENEMY_LIST_SUFFIX = "_敵"
+GENERIC_LISTS = ["LID_汎用", "LID_無し"]      # everyone's, and none
 USES_MAX, USES_MIN_LOW, USES_MIN_HIGH = 30, 5, 3
 SPELL_SALT = 0x5350454C4C53              # "SPELLS"
 USES_SALT = 0x5553455300                 # "USES"
@@ -88,10 +89,8 @@ MODES = ("shuffle", "full")
 LINES_PER_ENTRY = 10
 
 T_LEARN, F_LEVEL, F_KIND, F_RANK, F_SKILL = "技能習得", "レベル", "技能タイプ", "技能レベル", "スキル"
-F_LISTS, F_FORCE, F_EXCLUDE, F_IDENT = "技能習得", "強制魔法", "除外魔法", "識別子"
-T_ITEM, F_USES, F_GRANT = "アイテム", "耐久", "付与スキル"
-T_PLACE, F_PERSON = "配置", "個人"
-F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
+F_FORCE, F_EXCLUDE = "強制魔法", "除外魔法"
+F_USES, F_GRANT = "耐久", "付与スキル"
 H = gamedata_bin.HEADER
 
 
@@ -349,7 +348,7 @@ def main_lists(b, t, idents):
         if ident not in idents:
             continue
         for x in _array(b, rec + f_lists):
-            if x and x not in ("LID_汎用", "LID_無し") and not x.endswith(ENEMY_LIST_SUFFIX):
+            if x and x not in GENERIC_LISTS and not x.endswith(ENEMY_LIST_SUFFIX):
                 counts.setdefault(ident, {}).setdefault(x, 0)
                 counts[ident][x] += 1
     out = {}
@@ -381,7 +380,7 @@ def apply_person(data, seed, kasumi=False, new_only=False):
             continue
         pid = b.key(rec)
         lists = _array(b, rec + f_lists)
-        own = [x for x in lists if x and x not in ("LID_汎用", "LID_無し")]
+        own = [x for x in lists if x and x not in GENERIC_LISTS]
         if ident not in NO_FILL_IDENTS and ident in main and (ident in new_idents or not own) and main[ident] not in lists:
             arrays.append((rec + f_lists, lists + [main[ident]]))
             appended += 1

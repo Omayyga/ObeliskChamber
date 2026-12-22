@@ -31,7 +31,7 @@ import struct
 import gamedata_bin
 import gamedata_edit
 
-from .common import PAIRS_PER_LINE, SplitMix64, fnv1a64
+from .common import F_AID, F_GENDER, F_IDENT, F_NAME, F_REUSE, PAIRS_PER_LINE, SplitMix64, fnv1a64
 
 # The pool, by 識別子, in Person.bin's order: the characters shuffled among themselves. Every one has a model and a portrait of its own: a
 # portrait (フェイス in AssetTable.bin 容姿情報, UI/Face/<n>) numbered under 300; 3xx are the generic class portraits. Of the 140 with a human
@@ -77,7 +77,7 @@ KASUMI_RIGS = {"男": "015", "女": "016"}
 KASUMI_SALT = 0x4B4153554D49            # "KASUMI": the look's generator is the seed's, apart from the shuffle's
 # The most shuffles make_mapping() tries for a draw where nobody keeps their own look.
 SHUFFLE_TRIES = 1000
-F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID, F_ORIG = "名前", "識別子", "性別", "アセット流用", "アセットフラグ", "オリジナル"
+F_ORIG = "オリジナル"
 # The Underworld generals' speaker records (PID_冥将_カイ, ...): placed on no map, but named as the speaker of the Underworld generals'
 # map talk and death quotes (Msg 3_ISM_Battle, Die, 1_KAI_Battle: "冥将_カイ"). They have no identifier; their model (AID_カイ) says whose
 # they are, so they follow that character's replacement (name, model, sex) as its own records do. The dragon ones (PID_竜化_ダグザ冥将,

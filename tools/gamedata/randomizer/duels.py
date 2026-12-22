@@ -34,7 +34,7 @@ import struct
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
+from .common import F_AID, F_CARRY, F_CLASS, F_GENDER, F_ITEMS, F_NAME, F_PERSON, SplitMix64, fnv1a64
 from . import arts as ra, classes as rc
 from .spells import _array, write_arrays
 from .units import KASUMI_IDENT, POOL
@@ -77,8 +77,6 @@ NAME_PREFIX = "CombatMania"
 MSG_FILE = "SubQuest"
 DUEL_SALT = 0x4455454C53                 # "DUELS"
 
-F_NAME, F_GENDER, F_AID, F_CLASS, F_ITEMS = "名前", "性別", "アセットフラグ", "兵種", "初期アイテム"
-F_PERSON, F_CARRY = "個人", rc.F_CARRY
 H = gamedata_bin.HEADER
 
 

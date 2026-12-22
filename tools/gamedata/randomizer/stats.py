@@ -38,7 +38,7 @@ record's vanilla boons/banes. Every draw has its own generator (the seed, STATS_
 """
 import gamedata_bin
 
-from .common import SplitMix64, fnv1a64
+from .common import F_AID, F_CLASS, F_GENDER, F_IDENT, F_REUSE, SplitMix64, fnv1a64
 from . import classes as rc
 
 STATS = ["HP", "力", "魔力", "技", "速さ", "幸運", "守備", "魔防", "魅力"]       # the stats the randomizer changes, in the files' order
@@ -109,7 +109,6 @@ LINE_TYPES = 7                            # the weapon and magic types (classes.
 BOON_STATS = [[SPD, None], [STR, DEF], [STR, HP], [DEX, STR], [STR, SPD], [MAG, RES], [MAG, RES], [], [DEX, LCK], [STR, DEX],
               [DEF, HP], [SPD, RES], [CHA, LCK]]
 STATS_SALT = 0x5354415453                 # "STATS"
-F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS = "識別子", "性別", "アセットフラグ", "アセット流用", "兵種"
 H = gamedata_bin.HEADER
 
 
@@ -283,14 +282,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
     mods, tiers = job_mods(job_data)
     jobs = rc.Jobs(job_data) if CLASS in (stats, growths) else None
     idents = rc.class_idents(kasumi) + (rc.BOSS_IDENTS if classes else [])
-    recs, base = {}, {}
-    for rec in t.records():
-        ident = b.string(rec + f[F_IDENT])
-        if ident not in idents:
-            continue
-        recs.setdefault(ident, []).append(rec)
-        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
-            base[ident] = rec
+    recs, base = rc.own_records(b, t, f, idents)
     out = bytearray(data)
     lines, n_recs, drawn, moved = [], 0, 0, 0
     lines_of = {}
@@ -306,11 +298,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
                 d = rc.draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
                 line, boons, banes = [d.line[tier] for tier in range(1, rc.DIVINE + 1)], d.boons, d.banes
             else:
-                line = []
-                for rec in rs:
-                    k = b.string(rec + f[F_CLASS])
-                    if k in tiers and 1 <= tiers[k] <= rc.DIVINE and k not in line:
-                        line.append(k)
+                line = rc.own_classes(b, f, rs, jobs)
                 apt = [int.from_bytes(b.d[H + first + o:H + first + o + 1], "little", signed=True) for o in apt_f]
                 boons = [i for i in rc.BOON_TYPES if apt[i] > 0]
                 banes = [i for i in rc.BOON_TYPES if apt[i] < 0]

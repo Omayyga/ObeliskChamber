@@ -28,8 +28,8 @@ other options.
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
-from .classes import (BOSS_RECORDS, F_ARMY, F_CARRY, F_DROP, F_PERSON, F_PLACE_X, F_PLACE_Z, T_PLACE, WEAPON_KINDS, Jobs, Weapons)
+from .common import F_CARRY, F_CLASS, F_IDENT, F_PERSON, T_PERSON, T_PLACE, SplitMix64, fnv1a64
+from .classes import BOSS_RECORDS, F_ARMY, F_DROP, F_PLACE_X, F_PLACE_Z, WEAPON_KINDS
 
 DROPS_SALT = 0x44524F5053                  # "DROPS"
 RATE_BASE = 10000
@@ -45,7 +45,6 @@ DISPLAY_SUFFIX = "_Display"
 LORD_FLAG = 0x4000                         # Item.bin フラグ: a lord's own weapon
 # The named characters with no identifier: the one-off named bosses (classes.BOSS_RECORDS) and Hannibal's Trial's record
 NAMED_RECORDS = list(BOSS_RECORDS) + ["PID_SC12_08_ハンニバル"]
-T_PERSON, F_IDENT, F_CLASS = "個人", "識別子", "兵種"
 H = gamedata_bin.HEADER
 
 

@@ -9,7 +9,7 @@ import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
 from randomizer import classes as rc, spells as rs, units as ru  # noqa: E402
 from randomizer.common import SplitMix64  # noqa: E402
-from randomizer.tests.builders import ROMFS  # noqa: E402
+from randomizer.tests.builders import ROMFS, ROWS, person  # noqa: E402
 
 H = gb.HEADER
 
@@ -49,6 +49,21 @@ class Fakes:
         self.weapons.pool = {k: [w for w in ws if w.drawn() and w.kind == k and rc.UPGRADE_MARK not in w.key]
                              for k in range(rc.WEAPON_KINDS)}
         self.weapons.by_key["IID_鉄剣"].copies = {1: "IID_鉄剣＋１", 3: "IID_鉄剣＋３", 5: "IID_鉄剣＋５"}
+
+
+class TestRecords(unittest.TestCase):
+    """The lookups of Person.bin the parts share."""
+
+    def test_own_records(self):
+        b = gb.GameDataBin(person(ROWS))
+        t = b.table("個人")
+        f = {n: t.field(n).off for n in (rc.F_IDENT, rc.F_AID, rc.F_REUSE)}
+        recs, base = rc.own_records(b, t, f)
+        for ident, rs in recs.items():
+            self.assertTrue(all(b.string(r + f[rc.F_IDENT]) == ident for r in rs))
+        self.assertEqual({i: b.key(r) for i, r in base.items()},
+                         {row[2]: row[0] for row in reversed(ROWS) if row[2] and row[6] and not row[5]})     # own model, none borrowed
+        self.assertEqual(set(rc.own_records(b, t, f, ["Kai"])[0]), {"Kai"})
 
 
 class TestClasses(unittest.TestCase):

@@ -45,9 +45,10 @@ draws and applies it.
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
+from .common import F_AID, F_CLASS, F_GENDER, F_IDENT, F_LISTS, F_REUSE, SplitMix64, fnv1a64
 from . import asf, classes as rc
-from .spells import NEW_LIST_IDENTS, RANK_NAMES, _array, write_arrays
+from .spells import (ENEMY_LIST_SUFFIX, F_KIND, F_LEVEL, F_RANK, F_SKILL, GENERIC_LISTS, NEW_LIST_IDENTS, RANK_NAMES, T_LEARN, _array,
+                     write_arrays)
 from .units import KASUMI_SLOT
 
 SWORD, LANCE, AXE, BOW, GAUNTLETS = range(5)
@@ -123,8 +124,6 @@ NEW_LIST_PREFIX = "LID_戦技_"
 NEW_LIST_RANKS = [(kind, rank) for kind in range(5) for rank in (3, 5, 7, 9)]   # D, C, B, A
 LOW_RANK_MAX = 5                         # a new list's row at C or below wants a LOW art (shuffle)
 DUEL_PREFIX = "PID_DB_"                  # the Dietrich route duelists: their arts are the duels' step (duels.py)
-ENEMY_LIST_SUFFIX = "_敵"
-GENERIC_LISTS = ["LID_汎用", "LID_無し"]
 ART_SALT = 0x41525453                    # "ARTS"
 # Smyrnos's boost tutorial (Dietrich's route) gives TUTORIAL_SHARDS[0] magic echo shards, then makes a unit boost an art; with the
 # arts drawn again a unit may hold only arts that cost more (high ones cost 50 or 70), and the tutorial cannot be finished (owner,
@@ -135,9 +134,7 @@ TUTORIAL_SHARDS = (40, 70)
 MODES = ("shuffle", "full")
 LINES_PER_ENTRY = 10
 
-T_LEARN, F_LEVEL, F_KIND, F_RANK, F_SKILL = "技能習得", "レベル", "技能タイプ", "技能レベル", "スキル"
-F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS = "識別子", "性別", "アセットフラグ", "アセット流用", "兵種"
-F_LISTS, F_FORCE, F_EXCLUDE = "技能習得", "強制戦技", "除外戦技"
+F_FORCE, F_EXCLUDE = "強制戦技", "除外戦技"
 H = gamedata_bin.HEADER
 
 
@@ -419,36 +416,17 @@ def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=Fa
     t = b.table(rc.T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_LISTS, F_FORCE, F_EXCLUDE)}
     jobs, weapons = rc.Jobs(job_data), rc.Weapons(item_data)
-    tiers = {j.key: j.tier for j in jobs.list}
     drawn = set(rc.class_idents(kasumi))
-    recs, base, owners = {}, {}, {}
-    for rec in t.records():
-        ident = b.string(rec + f[F_IDENT])
-        if not ident:
-            continue
-        recs.setdefault(ident, []).append(rec)
-        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
-            base[ident] = rec
-        for x in _array(b, rec + f[F_LISTS]):
-            if x and x not in GENERIC_LISTS:
-                owners.setdefault(x, [])
-                if ident not in owners[x]:
-                    owners[x].append(ident)
+    recs, base = rc.own_records(b, t, f)
+    owners = rc.list_owners(b, t, f)
 
     def foot_of(ident):
         rs = recs.get(ident, [])
         first = base.get(ident, rs[0] if rs else None)
         if first is None:
             return False
-        if classes and ident in drawn:
-            d = rc.draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
-            keys = [d.line[tier] for tier in range(1, rc.DIVINE + 1)]
-        else:
-            keys = []
-            for rec in rs:
-                k = b.string(rec + f[F_CLASS])
-                if k in tiers and 1 <= tiers[k] <= rc.DIVINE and k not in keys:
-                    keys.append(k)
+        female = b.d[H + first + f[F_GENDER]] == rc.FEMALE
+        keys = rc.drawn_line(seed, ident, jobs, female) if classes and ident in drawn else rc.own_classes(b, f, rs, jobs)
         return bool(keys) and not any(_mounted(jobs, k) for k in keys)
 
     plan = Plan()

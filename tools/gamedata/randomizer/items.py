@@ -72,10 +72,10 @@ import types
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
-from .classes import STAGE_ODDS, stage_of, upgrade
+from .common import T_ITEM, SplitMix64, fnv1a64
+from .classes import stage_of, upgrade
 
-T_ITEM, T_DRAW, T_OBJECT = "アイテム", "抽選", "オブジェクト"
+T_DRAW, T_OBJECT = "抽選", "オブジェクト"
 F_KIND, F_USE, F_FLAGS, F_DRAW_ITEM = "種類", "用途", "フラグ", "アイテム"
 F_TYPE, F_ARGS = "タイプ", "タイプ引数"
 WEAPON_KINDS = 5                          # 種類 0-4: sword, lance, axe, bow, gauntlets

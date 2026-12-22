@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
-from randomizer import classes as rc, personal as rp  # noqa: E402
+from randomizer import classes as rc, personal as rp, spells  # noqa: E402
 from randomizer.tests.builders import ROMFS  # noqa: E402
 
 H = gb.HEADER
@@ -105,7 +105,7 @@ class TestPersonalInGame(unittest.TestCase):
             if p.string(r + t.field("識別子").off) not in idents:
                 continue
             for x in rp._array(p, r + t.field("技能習得").off):
-                if x not in rp.GENERIC_LISTS:
+                if x not in spells.GENERIC_LISTS:
                     seen |= {k for k in rows.get(x, []) if kind.get(k) == 10}
             seen |= {k for k in rp._array(p, r + t.field("強制スキル").off) if kind.get(k) == 10}
         kits = {k for it in rp.ITEMS if it.owner for k in it.personal}

@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What every part of the randomizer uses: the seeded generator (SplitMix64, the runtime's splitmix64) and the checksum the
-log prints (fnv1a64)."""
+"""What every part of the randomizer uses: the seeded generator (SplitMix64, the runtime's splitmix64), the checksum the log prints
+(fnv1a64) and the game's names of the tables (T_) and fields (F_) several parts read."""
 
 
 # How many pairs each log line names: the runtime's log cuts a line at 4096 bytes.
 PAIRS_PER_LINE = 10
 MASK64 = (1 << 64) - 1
+T_PERSON, T_JOB, T_ITEM, T_SKILL, T_PLACE = "個人", "兵種", "アイテム", "スキル", "配置"
+# Person.bin
+F_NAME, F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS = "名前", "識別子", "性別", "アセットフラグ", "アセット流用", "兵種"
+F_EARLY, F_ITEMS, F_LISTS, F_FORCED = "前期デフォルト兵種", "初期アイテム", "技能習得", "強制スキル"
+# a map's placements (T_PLACE): the record placed, its five items
+F_PERSON = "個人"
+F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
 
 
 class SplitMix64:

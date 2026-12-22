@@ -91,9 +91,10 @@ wears: the unit swap's edit of Person.bin comes first.
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
+from .common import (F_AID, F_CARRY, F_CLASS, F_EARLY, F_GENDER, F_IDENT, F_ITEMS, F_LISTS, F_PERSON, F_REUSE, T_ITEM, T_JOB, T_PERSON,
+                     T_PLACE, SplitMix64, fnv1a64)
 from .units import KASUMI_SLOT, POOL
-from .spells import BLACK, CATALOGUE, LOW, WALL, _array, spell_by_iid, write_arrays
+from .spells import BLACK, CATALOGUE, F_FORCE, GENERIC_LISTS, LOW, WALL, _array, spell_by_iid, write_arrays
 
 # The types, in the files' order: Job.bin's names (aptitude s8 and least rank u8) and Person.bin's (its rank u8 says 騎馬)
 TYPES = ["剣", "槍", "斧", "弓", "格闘", "黒魔", "白魔", "特殊", "歩兵", "騎兵", "重装", "飛行", "指揮"]
@@ -238,15 +239,12 @@ CLASS_NAMES = dict([
 FORCED_SPELLS = [s.iid for s in CATALOGUE if s.type == BLACK and s.tier == LOW and s.base != WALL]
 E_RANK = 1
 
-T_JOB, T_RIDE, T_PERSON, T_ITEM, T_PLACE = "兵種", "乗り物", "個人", "アイテム", "配置"
-F_IDENT, F_GENDER, F_AID, F_REUSE = "識別子", "性別", "アセットフラグ", "アセット流用"
-F_CLASS, F_EARLY, F_LATE, F_ITEMS, F_FOCUS = "兵種", "前期デフォルト兵種", "後期デフォルト兵種", "初期アイテム", "自動成長適用技能"
+T_RIDE = "乗り物"
+F_LATE, F_FOCUS = "後期デフォルト兵種", "自動成長適用技能"
 F_PLAN, T_PLAN, PLAN_CLASSES = "成長リスト", "成長リスト", 0   # Person.bin's class plan (GLID_*), Growth.bin's table, its class rows
-F_FORCE = "強制魔法"
-F_PERSON, F_ARMY, F_MOUNT = "個人", "軍", "乗り物"
+F_ARMY, F_MOUNT = "軍", "乗り物"
 F_SIZE = "占有サイズ"                    # Job.bin: the tiles a side of the unit takes (2: the Elephant Rider's 2x2)
 F_PLACE_X, F_PLACE_Z, F_PLACE_SIZE = "配置X", "配置Z", "サイズ"
-F_CARRY = ["アイテム１", "アイテム２", "アイテム３", "アイテム４", "アイテム５"]
 F_DROP = ["落下１", "落下２", "落下３", "落下４", "落下５"]
 H = gamedata_bin.HEADER
 
@@ -925,6 +923,44 @@ def apply_person(data, seed, jobs, weapons, kasumi=False, pool=None):
 
 
 # ---- Growth.bin: the class plans --------------------------------------------------------------------------------------------------------
+def own_records(b, t, f, idents=None):
+    """Person.bin's records of each character of idents (None: of every one with an identifier), and its base record (the first with a
+    model of its own): ({identifier: [record]}, {identifier: record}). f: the offsets of its fields, by name."""
+    recs, base = {}, {}
+    for rec in t.records():
+        ident = b.string(rec + f[F_IDENT])
+        if not ident or (idents is not None and ident not in idents):
+            continue
+        recs.setdefault(ident, []).append(rec)
+        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
+            base[ident] = rec
+    return recs, base
+
+
+def list_owners(b, t, f, idents=None):
+    """{learning list: the identifiers (of idents, None: any) whose records name it}, but the generic ones."""
+    owners = {}
+    for rec in t.records():
+        ident = b.string(rec + f[F_IDENT])
+        if not ident or (idents is not None and ident not in idents):
+            continue
+        for x in _array(b, rec + f[F_LISTS]):
+            if x and x not in GENERIC_LISTS and ident not in owners.setdefault(x, []):
+                owners[x].append(ident)
+    return owners
+
+
+def drawn_line(seed, ident, jobs, female):
+    """The classes of a character's drawn line, tier by tier."""
+    line = draw_character(seed, ident, jobs, female).line
+    return [line[tier] for tier in range(1, DIVINE + 1)]
+
+
+def own_classes(b, f, recs, jobs):
+    """The classes a character's records have, each once (the real ones: not Commoner)."""
+    return list(dict.fromkeys(k for k in (b.string(rec + f[F_CLASS]) for rec in recs) if jobs.tier_of(k)))
+
+
 def plan_draws(person_data, seed, jobs, kasumi=False):
     """{GLID: Draw} for the class plans of the class-randomized characters (Person.bin 成長リスト of their records), and the GLIDs
     two of them share (left as they are). person_data: Person.bin as the classes read it (after the unit swap: the sex of the look)."""
@@ -932,14 +968,7 @@ def plan_draws(person_data, seed, jobs, kasumi=False):
     t = b.table(T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_PLAN)}
     idents = class_idents(kasumi)
-    recs, base = {}, {}
-    for rec in t.records():
-        ident = b.string(rec + f[F_IDENT])
-        if ident not in idents:
-            continue
-        recs.setdefault(ident, []).append(rec)
-        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
-            base[ident] = rec
+    recs, base = own_records(b, t, f, idents)
     owner, out = {}, {}
     for ident in idents:
         rs = recs.get(ident)

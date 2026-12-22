@@ -28,9 +28,9 @@ in character order; Eshmel's extra has its own ("personal|Ism").
 import gamedata_bin
 import gamedata_edit
 
-from .common import PAIRS_PER_LINE, SplitMix64, fnv1a64
+from .common import F_AID, F_CLASS, F_FORCED, F_GENDER, F_IDENT, F_LISTS, F_REUSE, PAIRS_PER_LINE, SplitMix64, fnv1a64
 from . import classes as rc, stats as rst
-from .spells import write_arrays, _array
+from .spells import F_KIND, F_LEVEL, F_RANK, F_SKILL, T_LEARN, _array, write_arrays
 
 # The kits, in the pool's order (owner, English name, personal skill(s), follow-ups (level, skill), the personal skill's 必要スキル
 # alternatives): read from the vanilla files (tests: TestPersonalInGame checks them)
@@ -139,7 +139,6 @@ THERMAE_MARK = "の効能"
 # or the executable names these skills: their behaviour is all in the fields the copy takes.
 ICON_PREFIX = "IconSkill_"
 PERSONAL_KIND = 10
-GENERIC_LISTS = ["LID_汎用", "LID_無し"]
 PERSONAL_SALT = 0x504552534F4E           # "PERSON"
 MODES = ["off", "shuffle", "random"]
 FITS = ["random", "class"]
@@ -150,8 +149,6 @@ FIT_RANDOM, FIT_CLASS = range(2)
 CONDITION_TYPES = {"SID_剣": [0], "SID_槍": [1], "SID_斧": [2], "SID_弓": [3], "SID_格闘": [4], "SID_魔法[全]": [5, 6],
                    "SID_回復魔法": [6], "SID_騎兵": [9]}
 CONDITION_CLASSES = {"SID_戦車兵専用": "JID_戦車兵", "SID_戦象兵専用": rc.ELEPHANT}
-T_LEARN, F_LEVEL, F_KIND, F_RANK, F_SKILL = "技能習得", "レベル", "技能タイプ", "技能レベル", "スキル"
-F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_LISTS, F_FORCED = "識別子", "性別", "アセットフラグ", "アセット流用", "兵種", "技能習得", "強制スキル"
 H = gamedata_bin.HEADER
 
 
@@ -269,35 +266,17 @@ def apply_person(data, seed, mode, fit, job_data, classes=False, kasumi=False):
     t = b.table(rc.T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_LISTS, F_FORCED)}
     jobs = rc.Jobs(job_data)
-    tiers = {j.key: j.tier for j in jobs.list}
     idents = personal_idents(kasumi)
-    recs, base, owners = {}, {}, {}
-    for rec in t.records():
-        ident = b.string(rec + f[F_IDENT])
-        if ident not in idents and ident != ESHMEL:
-            continue
-        recs.setdefault(ident, []).append(rec)
-        if ident not in base and b.ptr(rec + f[F_AID]) is not None and b.ptr(rec + f[F_REUSE]) is None:
-            base[ident] = rec
-        if ident != ESHMEL:
-            for x in _array(b, rec + f[F_LISTS]):
-                if x and x not in GENERIC_LISTS:
-                    owners.setdefault(x, [])
-                    if ident not in owners[x]:
-                        owners[x].append(ident)
+    recs, base = rc.own_records(b, t, f, idents + [ESHMEL])
+    owners = rc.list_owners(b, t, f, idents)
 
     def line_of(ident):
         rs = recs.get(ident, [])
         first = base.get(ident, rs[0] if rs else None)
         if classes and first is not None:
-            d = rc.draw_character(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
-            keys = [d.line[tier] for tier in range(1, rc.DIVINE + 1)]
+            keys = rc.drawn_line(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
         else:
-            keys = []
-            for rec in rs:
-                k = b.string(rec + f[F_CLASS])
-                if k in tiers and 1 <= tiers[k] <= rc.DIVINE and k not in keys:
-                    keys.append(k)
+            keys = rc.own_classes(b, f, rs, jobs)
         return Line(keys, jobs)
 
     lines = {i: line_of(i) for i in idents if i in recs}

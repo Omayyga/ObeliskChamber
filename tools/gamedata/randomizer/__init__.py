@@ -2,7 +2,7 @@
 """The randomizer in Python: the test oracle for runtime/games/ObeliskChamber/randomizer/ (each module names its runtime file), and the
 starting point for Fortuna. tools/gamedata/randomize_units.py runs its command line (cli.py).
 
-    common.py    the seeded generator and the checksum
+    common.py    the seeded generator, the checksum and the game's names several parts read
     units.py     the unit swap (Person.bin) and the second Eshmel's draw
     diadems.py   Diadems: Person.bin, Growth.bin, Skill.bin
     spells.py    spells: Growth.bin, Person.bin, Item.bin, the maps

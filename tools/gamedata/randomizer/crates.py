@@ -31,8 +31,8 @@ import struct
 import gamedata_bin
 import gamedata_edit
 
-from .common import SplitMix64, fnv1a64
-from .items import F_DRAW_ITEM, STRONG_FLAGS, T_DRAW, T_ITEM, UNPRICED
+from .common import T_ITEM, SplitMix64, fnv1a64
+from .items import F_DRAW_ITEM, STRONG_FLAGS, T_DRAW, UNPRICED
 
 F_WEIGHT, F_STUFF = "比重", "素材"
 CRATE_SALT = 0x435241544553               # "CRATES"

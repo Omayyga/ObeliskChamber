@@ -4,8 +4,8 @@ runtime/games/ObeliskChamber/randomizer/randomizer_diadems.cpp."""
 import gamedata_bin
 import gamedata_edit
 
-from .common import PAIRS_PER_LINE, SplitMix64
-from .units import F_IDENT, KASUMI_SLOT, POOL
+from .common import F_FORCED, F_IDENT, PAIRS_PER_LINE, T_ITEM, T_SKILL, SplitMix64
+from .units import KASUMI_SLOT, POOL
 
 # Diadems ([fefw] randomize_diadems, its own switch). A Diadem is a skill SID_<x>の天冠 in a character's forced skills (Person.bin
 # 強制スキル), base and story records alike; the game also has variants (Cai's, Theodora's, Beltran's, Orhel's, a "fixed" one on story
@@ -55,14 +55,11 @@ DISPLAY_ICON = "IconBlood_"
 DISPLAY_FROM_BASE = ("名前", "ヘルプ", "引数0", "コンバット導入音", "発動エフェクト", "血印エフェクト", "命中エフェクト",
                      "発射(移動)エフェクト", "着弾エフェクト", "状態エフェクト", "演出識別子", "演出ボイス", "発動サウンド")
 DIADEM_SALT = 0x44494144454D            # "DIADEM"
-F_FORCED = "強制スキル"
 F_EQUIP = "装備スキル"
 F_EFFECT = "付与効果スキル"
 F_COLEARN = "同時習得スキル"
 F_DISABLE = "無効スキル"
 F_ICON = "表示アイコン"
-T_ITEM = "アイテム"
-T_SKILL = "スキル"
 
 
 def draw_treasure(seed):
