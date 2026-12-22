@@ -71,8 +71,6 @@ const char* const kDisplayFromBase[] = {
     "\xe6\xbc\x94\xe5\x87\xba\xe8\xad\x98\xe5\x88\xa5\xe5\xad\x90", "\xe6\xbc\x94\xe5\x87\xba\xe3\x83\x9c\xe3\x82\xa4\xe3\x82\xb9",
     "\xe7\x99\xba\xe5\x8b\x95\xe3\x82\xb5\xe3\x82\xa6\xe3\x83\xb3\xe3\x83\x89"};
 // 名前 ヘルプ 引数0 コンバット導入音 発動エフェクト 血印エフェクト 命中エフェクト 発射(移動)エフェクト 着弾エフェクト 状態エフェクト 演出識別子 演出ボイス 発動サウンド
-constexpr const char* kFieldIcon = "\xe8\xa1\xa8\xe7\xa4\xba\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb3\xe3\x83\xb3";   // 表示アイコン
-constexpr const char* kFieldForced = "\xe5\xbc\xb7\xe5\x88\xb6\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";           // 強制スキル
 constexpr const char* kFieldEquip = "\xe8\xa3\x85\xe5\x82\x99\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";            // 装備スキル
 constexpr const char* kFieldEffect = "\xe4\xbb\x98\xe4\xb8\x8e\xe5\x8a\xb9\xe6\x9e\x9c\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 付与効果スキル
 constexpr const char* kFieldColearn = "\xe5\x90\x8c\xe6\x99\x82\xe7\xbf\x92\xe5\xbe\x97\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";  // 同時習得スキル
@@ -131,7 +129,7 @@ Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const 
 
 std::string diadem_name(const std::string& key) {
     const std::string suffix = kDisplaySuffix;
-    const std::string base = key.size() >= suffix.size() && key.compare(key.size() - suffix.size(), suffix.size(), suffix) == 0
+    const std::string base = key.ends_with(suffix)
                                  ? key.substr(0, key.size() - suffix.size())
                                  : key;
     for (size_t i = 0; i < std::size(kDiadems); ++i)

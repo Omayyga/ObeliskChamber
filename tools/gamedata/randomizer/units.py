@@ -316,6 +316,19 @@ def apply(data, mapping):
         else:
             struct.pack_into("<Q", out, gamedata_bin.HEADER + off, value)
 
+    def wear(rec, r, model):
+        """The record takes the replacement's name, its model (when asked) and its sex; what changed, for the report."""
+        what = []
+        kasumi = r.look is not None
+        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
+            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
+            what.append("name")
+        if model:
+            put_ptr(rec + f[F_AID], r.aid if kasumi else r.aid_ptr)
+            what.append("model")
+        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
+        return what
+
     for rec in p.t.records():
         pair = swap.get(b.string(rec + f[F_IDENT]))
         if pair is None:
@@ -325,21 +338,13 @@ def apply(data, mapping):
         if aid is None and reuse is None:
             skipped.append(b.key(rec))
             continue
-        what = []
-        kasumi = r.look is not None
-        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
-            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
-            what.append("name")
-        if aid is not None:
-            put_ptr(rec + f[F_AID], r.aid if kasumi else r.aid_ptr)
-            what.append("model")
+        what = wear(rec, r, aid is not None)
         # A borrowed model points at the character's own base record, which now carries the replacement's model. Never at the
         # replacement's base: that one is edited too when the replacement is itself replaced (Lin -> Tro, Tro -> Mhm made Lind's
         # slot look like Mahadu). Only a record that borrowed another character's base changes here.
         if reuse is not None and reuse != o.key_ptr:
             put_ptr(rec + f[F_REUSE], o.key_ptr)
             what.append("borrowed model")
-        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
         changed.append((b.key(rec), what))
     # A record with no identifier that borrows a replaced character's base (Hannibal's Trial, PID_SC12_08_ハンニバル: the only one)
     # already wears the replacement through that base; its name and gender follow too (owner, 2026-12-05). Its class and stats stay.
@@ -349,35 +354,13 @@ def apply(data, mapping):
         r = borrowed.get(reuse) if reuse is not None else None
         if r is None or b.string(rec + f[F_IDENT]):
             continue
-        what = []
-        kasumi = r.look is not None
-        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
-            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
-            what.append("name")
-        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
-        changed.append((b.key(rec), what))
+        changed.append((b.key(rec), wear(rec, r, False)))
     # The Underworld generals' speaker records (GENERAL_PREFIX) follow the replacement of the character whose model they wear.
     for rec, o, r in general_records(p, swap):
-        what = []
-        kasumi = r.look is not None
-        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
-            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
-            what.append("name")
-        put_ptr(rec + f[F_AID], r.aid if kasumi else r.aid_ptr)
-        what.append("model")
-        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
-        changed.append((b.key(rec), what))
+        changed.append((b.key(rec), wear(rec, r, True)))
     # The hub copies (original_records) follow the replacement of the character they copy.
     for rec, o, r in original_records(p, swap):
-        what = []
-        kasumi = r.look is not None
-        if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
-            put_ptr(rec + f[F_NAME], r.mpid if kasumi else r.name_ptr)
-            what.append("name")
-        put_ptr(rec + f[F_AID], r.aid if kasumi else r.aid_ptr)
-        what.append("model")
-        out[gamedata_bin.HEADER + rec + f[F_GENDER]] = r.gender
-        changed.append((b.key(rec), what))
+        changed.append((b.key(rec), wear(rec, r, True)))
     if new_strings:
         e = gamedata_edit.Editor(bytes(out))
         for off, text in new_strings:

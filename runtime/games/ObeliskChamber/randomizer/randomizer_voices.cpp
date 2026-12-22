@@ -56,17 +56,9 @@ std::vector<uint8_t> add_voice(const std::vector<uint8_t>& d, const std::string&
     for (const VoiceRecord& r : recs) names[r.name] = 1;
     std::vector<VoiceRecord> fresh;
     for (const VoiceRecord& r : recs) {
-        std::vector<std::string> parts;
-        size_t at = 0;
-        for (;;) {
-            const size_t u = r.name.find('_', at);
-            parts.push_back(r.name.substr(at, u == std::string::npos ? std::string::npos : u - at));
-            if (u == std::string::npos) break;
-            at = u + 1;
-        }
-        if (std::find(parts.begin(), parts.end(), src_voice) == parts.end()) continue;
-        std::string name;
-        for (size_t j = 0; j < parts.size(); ++j) name += (j ? "_" : "") + (parts[j] == src_voice ? dst_voice : parts[j]);
+        bool has = false;
+        const std::string name = swap_part(r.name, src_voice, dst_voice, &has);
+        if (!has) continue;
         fresh.push_back({name, r.path, r.kind});
     }
     if (fresh.empty()) return {};
@@ -100,8 +92,7 @@ std::vector<uint8_t> add_voice(const std::vector<uint8_t>& d, const std::string&
 bool match_voices(const std::string& key) { return key == "/sound/v_en.bin" || key == "/sound/v_jp.bin"; }
 
 void edit_voices(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
+    const std::string path = file_path(file);
     const std::vector<uint8_t> d(file->data, file->data + file->size);
     int added = 0;
     const std::vector<uint8_t> out = add_voice(d, g_kasumi.eshmel_voice(), g_kasumi.voice(), &added);
@@ -187,20 +178,6 @@ void write_shdr(std::vector<uint8_t>& out, const Shdr& h) {
     wr(p, h.name), wr(p + 4, h.type), wr(p + 8, h.flags), wr(p + 16, h.addr), wr(p + 24, h.off), wr(p + 32, h.size);
     wr(p + 40, h.link), wr(p + 44, h.info), wr(p + 48, h.align), wr(p + 56, h.entsize);
     out.insert(out.end(), p, p + kShdr);
-}
-std::string swap_part(const std::string& name, const std::string& src, const std::string& dst, bool* has) {
-    std::string out;
-    *has = false;
-    size_t at = 0;
-    for (bool first = true;; first = false) {
-        const size_t u = name.find('_', at);
-        const std::string part = name.substr(at, u == std::string::npos ? std::string::npos : u - at);
-        if (part == src) *has = true;
-        out += (first ? "" : "_") + (part == src ? dst : part);
-        if (u == std::string::npos) break;
-        at = u + 1;
-    }
-    return out;
 }
 uint64_t align_up(uint64_t x, uint64_t a) { return (x + a - 1) / a * a; }
 }  // namespace
@@ -467,11 +444,11 @@ std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string
 // "/sound/data/voice/data_sound_v_system_*.elf.zst"
 bool match_voice_events(const std::string& key) {
     const std::string dir = std::string("/sound/data/voice/") + kVoiceData;
-    return key.rfind(dir, 0) == 0 && key.size() > dir.size() + 8 && key.compare(key.size() - 8, 8, ".elf.zst") == 0;
+    return key.rfind(dir, 0) == 0 && key.size() > dir.size() + 8 && key.ends_with(".elf.zst");
 }
 
 void edit_voice_events(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
+    const std::string path = file_path(file);
     const size_t slash = path.rfind('/');
     const std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));

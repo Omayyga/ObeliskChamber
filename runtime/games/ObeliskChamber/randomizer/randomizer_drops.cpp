@@ -23,12 +23,6 @@ const char* const kTutorialMaps[] = {"SC00_00", "SC00_01", "SC00_02", "SC00_03"}
 constexpr const char* kStoryPrefix = "SC";
 constexpr const char* kDisplaySuffix = "_Display";
 constexpr const char* kHannibalRecord = "PID_SC12_08_\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab";   // PID_SC12_08_ハンニバル
-constexpr const char* kDropFieldClass = "\xe5\x85\xb5\xe7\xa8\xae";                         // 兵種 (Person.bin: the record's class)
-constexpr const char* kDropFieldArmy = "\xe8\xbb\x8d";                                      // 軍
-constexpr const char* kDropFieldX = "\xe9\x85\x8d\xe7\xbd\xae" "X";                         // 配置X
-constexpr const char* kDropFieldZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";                         // 配置Z
-const char* const kDropFieldMark[] = {"\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x91", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x92", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x93",
-                                      "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x94", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x95"};   // 落下１-５
 
 std::unordered_set<std::string> g_named;               // the named characters' records (an identifier, or kNamedRecords)
 std::unordered_map<std::string, std::string> g_job;    // each record's class, as Person.bin has it
@@ -36,8 +30,8 @@ bool g_people_known = false;
 
 // randomizer/drops.py map_stem(): without .bin and _Display
 std::string map_stem(const std::string& name) {
-    std::string stem = ends_with_str(name, ".bin") ? name.substr(0, name.size() - 4) : name;
-    if (ends_with_str(stem, kDisplaySuffix)) stem.erase(stem.size() - std::strlen(kDisplaySuffix));
+    std::string stem = name.ends_with(".bin") ? name.substr(0, name.size() - 4) : name;
+    if (stem.ends_with(kDisplaySuffix)) stem.erase(stem.size() - std::strlen(kDisplaySuffix));
     return stem;
 }
 bool in_scope(const std::string& name) {
@@ -58,7 +52,7 @@ void read_person_drops(const NxModFile* file, void*) {
     Table t;
     uint32_t f_ident = 0, f_class = 0;
     if (!b.open(file->data, file->size) || !find_table(b, kTablePerson, &t) || !find_field(b, t, kFieldIdent, 8, &f_ident) ||
-        !find_field(b, t, kDropFieldClass, 16, &f_class)) {
+        !find_field(b, t, kTableJob, 16, &f_class)) {
         NXLOG_W(kTag, "randomizer: %s: not the person table the randomizer knows: enemy drops are left as they are", file->path);
         return;
     }
@@ -88,11 +82,11 @@ std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, con
     uint32_t f_person = 0, f_army = 0, f_x = 0, f_z = 0, f_items[5] = {}, f_drops[5] = {}, fv_drops[5] = {};
     if (!b.open(d.data(), d.size()) || !v.open(vanilla.data(), vanilla.size()) || !find_any_table(b, kTablePlace, &t) ||
         !find_any_table(v, kTablePlace, &tv) || !find_field(b, t, kTablePerson, 16, &f_person) ||
-        !find_field(b, t, kDropFieldArmy, 1, &f_army) || !find_field(b, t, kDropFieldX, 1, &f_x) || !find_field(b, t, kDropFieldZ, 1, &f_z))
+        !find_field(b, t, kFieldArmy, 1, &f_army) || !find_field(b, t, kFieldPlaceX, 1, &f_x) || !find_field(b, t, kFieldPlaceZ, 1, &f_z))
         return d;
     for (size_t k = 0; k < 5; ++k)
-        if (!find_field(b, t, kFieldCarry[k], 16, &f_items[k]) || !find_field(b, t, kDropFieldMark[k], 4, &f_drops[k]) ||
-            !find_field(v, tv, kDropFieldMark[k], 4, &fv_drops[k]))
+        if (!find_field(b, t, kFieldCarry[k], 16, &f_items[k]) || !find_field(b, t, kFieldDrop[k], 4, &f_drops[k]) ||
+            !find_field(v, tv, kFieldDrop[k], 4, &fv_drops[k]))
             return d;
     const std::vector<uint64_t> recs = t.records();
     std::vector<uint64_t> vrecs = tv.records();

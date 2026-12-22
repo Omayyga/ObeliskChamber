@@ -9,7 +9,6 @@ namespace nxrt::games::ObeliskChamber::randomizer {
 
 // ---- constants (randomizer/classes.py, in its order) -----------------------------------------------------------------------------------
 const char* const kClassTypes[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7", "\xe5\xbc\x93", "\xe6\xa0\xbc\xe9\x97\x98", "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a", "\xe6\xad\xa9\xe5\x85\xb5", "\xe9\xa8\x8e\xe5\x85\xb5", "\xe9\x87\x8d\xe8\xa3\x85", "\xe9\xa3\x9b\xe8\xa1\x8c", "\xe6\x8c\x87\xe6\x8f\xae"};   // 剣 槍 斧 弓 格闘 黒魔 白魔 特殊 歩兵 騎兵 重装 飛行 指揮
-const char* const kClassPersonRanks[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7", "\xe5\xbc\x93", "\xe6\xa0\xbc\xe9\x97\x98", "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a", "\xe6\xad\xa9\xe5\x85\xb5", "\xe9\xa8\x8e\xe9\xa6\xac", "\xe9\x87\x8d\xe8\xa3\x85", "\xe9\xa3\x9b\xe8\xa1\x8c", "\xe6\x8c\x87\xe6\x8f\xae"};   // 剣 槍 斧 弓 格闘 黒魔 白魔 特殊 歩兵 騎馬 重装 飛行 指揮
 const char* const kClassNames[][2] = {
     {"\xe7\x84\xa1\xe8\x81\xb7", "Commoner"},   // 無職
     {"\xe9\x97\x98\xe5\xa3\xab", "Gladiator"},   // 闘士
@@ -78,39 +77,27 @@ const char* const kClassNames[][2] = {
 constexpr const char* kTableRide = "\xe4\xb9\x97\xe3\x82\x8a\xe7\x89\xa9";   // 乗り物
 constexpr const char* kFieldEarly = "\xe5\x89\x8d\xe6\x9c\x9f\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe5\x85\xb5\xe7\xa8\xae";   // 前期デフォルト兵種
 constexpr const char* kFieldLate = "\xe5\xbe\x8c\xe6\x9c\x9f\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe5\x85\xb5\xe7\xa8\xae";   // 後期デフォルト兵種
-constexpr const char* kFieldStartItems = "\xe5\x88\x9d\xe6\x9c\x9f\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // 初期アイテム
 constexpr const char* kFieldFocus = "\xe8\x87\xaa\xe5\x8b\x95\xe6\x88\x90\xe9\x95\xb7\xe9\x81\xa9\xe7\x94\xa8\xe6\x8a\x80\xe8\x83\xbd";   // 自動成長適用技能
-constexpr const char* kFieldArmy = "\xe8\xbb\x8d";   // 軍
 constexpr const char* kFieldPlan = "\xe6\x88\x90\xe9\x95\xb7\xe3\x83\xaa\xe3\x82\xb9\xe3\x83\x88";   // 成長リスト (Person.bin's GLID, Growth.bin's table)
 constexpr const char* kFieldCategory = "\xe3\x82\xab\xe3\x83\x86\xe3\x82\xb4\xe3\x83\xaa";   // カテゴリ
 constexpr uint8_t kPlanClasses = 0;   // a class plan's rows: カテゴリ 0, the class at each level
 constexpr const char* kCommoner = "JID_\xe7\x84\xa1\xe8\x81\xb7";   // JID_無職
 constexpr const char* kElephant = "JID_\xe6\x88\xa6\xe8\xb1\xa1\xe5\x85\xb5";   // JID_戦象兵
 constexpr const char* kDismountSuffix = "\xe4\xb8\x8b\xe9\xa6\xac";   // 下馬
-constexpr const char* kFieldTier = "\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xaf";   // ランク
 constexpr const char* kFieldLower = "\xe4\xb8\x8b\xe7\xb4\x9a\xe8\x81\xb7";   // 下級職
 constexpr const char* kFieldUpper = "\xe4\xb8\x8a\xe7\xb4\x9a\xe8\x81\xb7";   // 上級職
 constexpr const char* kFieldTwin = "\xe4\xb8\x8b\xe9\xa6\xac\xe5\x85\x88";   // 下馬先
 constexpr const char* kFieldFamily = "\xe7\xb3\xbb\xe7\xb5\xb1";   // 系統
 constexpr const char* kFieldOwnWeapons = "\xe5\xb0\x82\xe7\x94\xa8\xe8\xa3\x85\xe5\x82\x99";   // 専用装備
 constexpr const char* kFieldSize = "\xe5\x8d\xa0\xe6\x9c\x89\xe3\x82\xb5\xe3\x82\xa4\xe3\x82\xba";   // 占有サイズ (2: a 2x2 class)
-constexpr const char* kFieldPlaceX = "\xe9\x85\x8d\xe7\xbd\xae" "X";   // 配置X
-constexpr const char* kFieldPlaceZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";   // 配置Z
 constexpr const char* kFieldPlaceSize = "\xe3\x82\xb5\xe3\x82\xa4\xe3\x82\xba";   // サイズ (a map placement's: 2 for a 2x2 slot)
 constexpr const char* kFieldBans = "CC\xe7\xa6\x81\xe6\xad\xa2\xe3\x82\xad\xe3\x83\xa3\xe3\x83\xa9";   // CC禁止キャラ
-constexpr const char* kFieldItemKind = "\xe7\xa8\xae\xe9\xa1\x9e";   // 種類
-constexpr const char* kFieldUse = "\xe7\x94\xa8\xe9\x80\x94";   // 用途
-constexpr const char* kFieldFlags = "\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xb0";   // フラグ
 constexpr const char* kFieldNeedSkill = "\xe5\xbf\x85\xe8\xa6\x81\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 必要スキル
-const char* const kFieldDrop[] = {"\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x91", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x92", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x93", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x94", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x95"};   // 落下１ 落下２ 落下３ 落下４ 落下５
-constexpr const char* kTableJob = "\xe5\x85\xb5\xe7\xa8\xae";   // 兵種 (Job.bin's classes)
-constexpr const char* kFieldClass = kTableJob;   // Person.bin's class field is named as Job.bin's table: 兵種
 constexpr const char* kFieldMount = kTableRide;  // a map placement's mount, named as Job.bin's mount table: 乗り物
 const char* const kClassTypeNames[] = {"Sword", "Lance", "Axe", "Bow", "Gauntlets", "Black", "White", "Special", "Infantry", "Cavalry",
                                        "Armor", "Flying", "Command"};
 constexpr size_t kTypes = std::size(kClassTypeNames);
 constexpr size_t kSpecial = 7;
-constexpr size_t kWeaponKinds = 5;          // Item.bin 種類 0-4: sword, lance, axe, bow, gauntlets (= the first five types)
 constexpr uint8_t kItemNeedTypes = 8;       // Item.bin's rank needs: the first eight types
 const std::pair<unsigned, unsigned> kBoonCounts[] = {{1, 10}, {2, 25}, {3, 45}, {4, 15}, {5, 4}, {6, 1}};
 const std::pair<unsigned, unsigned> kBaneCounts[] = {{0, 50}, {1, 30}, {2, 15}, {3, 5}};
@@ -197,7 +184,6 @@ const char* const kPlainWeaponRecords[] = {
     "PID_SC00_05_\xe3\x82\xbb\xe3\x82\xaa\xe3\x83\x89\xe3\x83\xa9",                 // PID_SC00_05_セオドラ
     "PID_SC00_05_\xe3\x83\xac\xe3\x83\x80",                                     // PID_SC00_05_レダ
 };
-constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
 // A story variant of a weapon (its key has this mark: IID_ウゴウの弓（SC11_09強）, Ugo's Bow with range 2-20): enemies may draw it, the
 // player never gets it (owner, 2026-12-06): pick_weapon(player) leaves it out for the story gifts, every starting item (recruits and
 // player-side story units carry theirs), the player's side on the maps and an enemy that drops a weapon; a drop is never added on it
@@ -295,7 +281,7 @@ struct ClassJobs {
     }
     bool drawable(const std::string& k) const {
         const ClassJob* j = get(k);
-        return j && j->tier >= 1 && j->tier <= kDivineTier && !ends_with_str(j->key, kDismountSuffix);
+        return j && j->tier >= 1 && j->tier <= kDivineTier && !j->key.ends_with(kDismountSuffix);
     }
     int tier_of(const std::string& k) const {   // 0 Commoner/Noble/God, a class's tier, or -1 (no class, monsters, dragons)
         if (k == kCommoner) return 0;
@@ -442,16 +428,11 @@ void read_class_weapons(const uint8_t* d, size_t n) {
     for (size_t i = 0; i < w.list.size(); ++i)
         if (w.list[i].drawn() && w.list[i].key.find(kUpgradeMark) == std::string::npos) w.pool[w.list[i].kind].push_back(i);
     // each forged copy (key = plain key + ＋ + a full-width digit) on its plain weapon
-    const std::string mark = kUpgradeMark;
     for (size_t i = 0; i < w.list.size(); ++i) {
         const ClassWeapon& c = w.list[i];
-        const size_t at = c.key.rfind(mark);
-        if (!c.drawn() || at == std::string::npos) continue;
-        const std::string digits = c.key.substr(at + mark.size());
-        if (digits.size() != 3 || static_cast<uint8_t>(digits[0]) != 0xEF || static_cast<uint8_t>(digits[1]) != 0xBC) continue;
-        const int d = static_cast<uint8_t>(digits[2]) - 0x90;   // ０-９: EF BC 90-99
-        const auto b = w.by_key.find(c.key.substr(0, at));
-        if (d < 0 || d > 9 || b == w.by_key.end() || !w.list[b->second].drawn()) continue;
+        const auto [plain, d] = split_level(c.key);
+        const auto b = w.by_key.find(plain);
+        if (!c.drawn() || plain == c.key || b == w.by_key.end() || !w.list[b->second].drawn()) continue;
         w.list[b->second].copies[d] = i;
     }
     g_weapons_known = true;
@@ -468,7 +449,7 @@ struct ClassDraw {
     }
     std::string reclass(const ClassJobs& jobs, const std::string& old) const {
         std::string now = line[std::max(jobs.tier_of(old), 1)];
-        if (ends_with_str(old, kDismountSuffix)) {
+        if (old.ends_with(kDismountSuffix)) {
             const ClassJob* j = jobs.get(now);
             if (j && !j->twin.empty()) now = j->twin;
         }
@@ -718,8 +699,8 @@ bool is_class_weapon(const std::string& k) {
 
 // ---- story stages (randomizer/classes.py map_stage, record_stage, upgrade) ------------------------------------------------------------
 uint8_t map_stage(std::string name) {
-    if (ends_with_str(name, ".bin")) name.erase(name.size() - 4);
-    if (ends_with_str(name, "_Display")) name.erase(name.size() - 8);
+    if (name.ends_with(".bin")) name.erase(name.size() - 4);
+    if (name.ends_with("_Display")) name.erase(name.size() - 8);
     for (const auto& [m, st] : kMapStages)
         if (name == m) return st;
     return 1;
@@ -868,16 +849,6 @@ std::string class_at_level(const ClassWeapon& w, int level) {
 
 bool gift_classes_known() { return !g_jobs.list.empty() && g_weapons_known; }
 
-// randomizer/gifts.py split_level()'s key: a forged copy's plain key (IID_鉄の剣＋３ -> IID_鉄の剣), any other key as it is
-std::string plain_key(const std::string& key) {
-    const std::string mark = kUpgradeMark;
-    const size_t at = key.rfind(mark);
-    if (at == std::string::npos) return key;
-    const std::string d = key.substr(at + mark.size());
-    if (d.size() != 3 || uint8_t(d[0]) != 0xEF || uint8_t(d[1]) != 0xBC || uint8_t(d[2]) < 0x90 || uint8_t(d[2]) > 0x99) return key;
-    return key.substr(0, at);
-}
-
 // randomizer/gifts.py receivers(): each character's base record (its own model, none borrowed; the first) and every record's identifier
 void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::string, GiftReceiver>* out,
                     std::unordered_map<std::string, std::string>* idents) {
@@ -886,7 +857,7 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
     PersonTable t;
     std::string why;
     uint32_t f_class = 0, f_items = 0, f_early = 0, rank[kTypes] = {}, apt[kTypes] = {};
-    if (!b.open(person.data(), person.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class) ||
+    if (!b.open(person.data(), person.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
         !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(b, t, kFieldEarly, 16, &f_early))
         return;
     for (size_t i = 0; i < kTypes; ++i)
@@ -913,7 +884,7 @@ void gift_receivers(const std::vector<uint8_t>& person, std::unordered_map<std::
             if (i != kSpecial && a > 0 && a < 128) r.boons.push_back(i);
         }
         for (const std::string& x : str_array(b, rec + f_items))
-            if (!x.empty()) r.owned.insert(plain_key(x));
+            if (!x.empty()) r.owned.insert(split_level(x).first);
         // randomizer/classes.py apply_person's rule: no rank in any weapon type the class can use: E in its best one
         if (const ClassJob* j = g_jobs.get(r.job)) {
             int best = -1;
@@ -1088,13 +1059,13 @@ bool line_mounted(const std::vector<std::string>& line) {
     return std::any_of(line.begin(), line.end(), [](const std::string& k) { return g_jobs.mount_kind(k) >= 0; });
 }
 // randomizer/arts.py _mounted(): a class with a mount, or a dismounted twin (its rider dismounted)
-bool class_mounted(const std::string& key) { return g_jobs.mount_kind(key) >= 0 || ends_with_str(key, kDismountSuffix); }
+bool class_mounted(const std::string& key) { return g_jobs.mount_kind(key) >= 0 || key.ends_with(kDismountSuffix); }
 
 // randomizer/arts.py forced_kinds() and apply_person: the weapon types a record's class on it can wield (wield_kinds, from its class
 // and ranks in Person.bin); empty when its class is none (monsters, dragons) or Job.bin and Item.bin were not read
 std::vector<size_t> record_wield_kinds(const Bin& b, const Table& t, uint64_t rec) {
     uint32_t f_class = 0, rank[kTypes] = {};
-    if (!g_jobs_known || !g_weapons_known || !find_field(b, t, kFieldClass, 16, &f_class)) return {};
+    if (!g_jobs_known || !g_weapons_known || !find_field(b, t, kTableJob, 16, &f_class)) return {};
     for (size_t i = 0; i < kTypes; ++i)
         if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank[i])) return {};
     const std::string job = b.string(rec + f_class) ? b.string(rec + f_class) : "";
@@ -1128,7 +1099,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
     PersonTable t;
     std::string why;
     uint32_t f_class, f_early, f_late, f_items, f_focus, f_force, f_standing, rank_f[kTypes], apt_f[kTypes];
-    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldClass, 16, &f_class) ||
+    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
         !find_field(b, t, kFieldEarly, 16, &f_early) || !find_field(b, t, kFieldLate, 16, &f_late) ||
         !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(b, t, kFieldFocus, 2, &f_focus) ||
         !find_field(b, t, kFieldForceMagic, 16, &f_force) || !find_field(b, t, kFieldStanding, 1, &f_standing)) {
@@ -1385,7 +1356,7 @@ std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_
             }
         }
     }
-    const std::string here = ends_with_str(name, ".bin") ? name.substr(0, name.size() - 4) : name;
+    const std::string here = name.ends_with(".bin") ? name.substr(0, name.size() - 4) : name;
     auto large = [](const char* pid) {
         const auto ri = pid ? g_class_records.find(pid) : g_class_records.end();
         const ClassJob* j = ri == g_class_records.end() ? nullptr : g_jobs.get(ri->second.job);

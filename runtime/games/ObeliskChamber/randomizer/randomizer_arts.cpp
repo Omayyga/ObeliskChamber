@@ -192,16 +192,9 @@ const ArtName kSingleArts[] = {
 const char* const kFootArts[] = {"\xe5\x85\xa5\xe3\x82\x8c\xe6\x9b\xbf\xe3\x81\x88", "\xe5\xbc\x95\xe3\x81\x8d\xe5\xaf\x84\xe3\x81\x9b", "\xe4\xbd\x93\xe5\xbd\x93\xe3\x81\x9f\xe3\x82\x8a", "\xe5\xae\x88\xe5\x82\x99\xe3\x81\xae\xe6\xa7\x8b\xe3\x81\x88", "\xe9\xad\x94\xe7\x9b\xbe\xe3\x81\xae\xe6\xa7\x8b\xe3\x81\x88", "\xe3\x81\xb6\xe3\x81\xa3\xe9\xa3\x9b\xe3\x81\xb0\xe3\x81\x97"};   // 入れ替え 引き寄せ 体当たり 守備の構え 魔盾の構え ぶっ飛ばし
 const char* const kLendLevels[] = {"", "\xef\xbc\x8b", "\xef\xbc\x8b\xef\xbc\x8b"};   // ＋ ＋＋
 constexpr const char* kArtNewPrefix = "LID_\xe6\x88\xa6\xe6\x8a\x80_";            // LID_戦技_
-constexpr const char* kArtEnemySuffix = "_\xe6\x95\xb5";                          // _敵
 constexpr const char* kArtDuelPrefix = "PID_DB_";
-constexpr const char* kArtListGeneric = "LID_\xe6\xb1\x8e\xe7\x94\xa8";           // LID_汎用
-constexpr const char* kArtListNone = "LID_\xe7\x84\xa1\xe3\x81\x97";               // LID_無し
 constexpr const char* kFieldForceArts = "\xe5\xbc\xb7\xe5\x88\xb6\xe6\x88\xa6\xe6\x8a\x80";     // 強制戦技
 constexpr const char* kFieldExcludeArts = "\xe9\x99\xa4\xe5\xa4\x96\xe6\x88\xa6\xe6\x8a\x80";   // 除外戦技
-constexpr const char* kArtFieldClass = "\xe5\x85\xb5\xe7\xa8\xae";                             // 兵種
-constexpr const char* kArtFieldLevel = "\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";                 // レベル
-constexpr const char* kArtFieldKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 技能タイプ
-constexpr const char* kArtFieldRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
 
 // ---- combat arts: Person.bin, Growth.bin (randomizer/arts.py, step for step) --------------------------------------------------------
 constexpr int kArtLow = 0, kArtHigh = 1;
@@ -476,7 +469,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
     PersonTable t;
     std::string why;
     uint32_t f_class = 0, f_lists = 0, f_force = 0, f_excl = 0;
-    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kArtFieldClass, 16, &f_class) ||
+    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
         !find_field(b, t, kTableLearn, 16, &f_lists) || !find_field(b, t, kFieldForceArts, 16, &f_force) ||
         !find_field(b, t, kFieldExcludeArts, 16, &f_excl)) {
         NXLOG_W(kTag, "randomizer: Person.bin: no combat art fields: the arts are left as they are");
@@ -498,7 +491,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
         recs[ident].push_back(rec);
         if (!base.count(ident) && b.is_ptr(rec + t.f_aid) && !b.is_ptr(rec + t.f_reuse)) base[ident] = rec;
         for (const std::string& x : str_array(b, rec + f_lists)) {
-            if (x.empty() || x == kArtListGeneric || x == kArtListNone) continue;
+            if (x.empty() || x == kListGeneric || x == kListNone) continue;
             auto o = std::find_if(owners.begin(), owners.end(), [&](const auto& y) { return y.first == x; });
             if (o == owners.end()) owners.push_back({x, {ident}});
             else if (std::find(o->second.begin(), o->second.end(), ident) == o->second.end()) o->second.push_back(ident);
@@ -574,7 +567,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
         const std::vector<std::string> excl = str_array(b, rec + f_excl);
         std::string own;
         for (const std::string& x : lists)
-            if (!x.empty() && x != kArtListGeneric && x != kArtListNone) {
+            if (!x.empty() && x != kListGeneric && x != kListNone) {
                 own = x;
                 break;
             }
@@ -651,8 +644,8 @@ void edit_growth_arts(const NxModFile* file, void*) {
     GroupTable t;
     uint32_t f_level = 0, f_kind = 0, f_rank = 0, f_skill = 0;
     if (!b.open(file->data, file->size) || !find_any_table(b, kTableLearn, &t) || t.depth != 2 ||
-        !find_field(b, t, kArtFieldLevel, 1, &f_level) || !find_field(b, t, kArtFieldKind, 1, &f_kind) ||
-        !find_field(b, t, kArtFieldRank, 1, &f_rank) || !find_field(b, t, kTableSkill, 16, &f_skill)) {
+        !find_field(b, t, kFieldLearnLevel, 1, &f_level) || !find_field(b, t, kFieldLearnKind, 1, &f_kind) ||
+        !find_field(b, t, kFieldLearnRank, 1, &f_rank) || !find_field(b, t, kTableSkill, 16, &f_skill)) {
         NXLOG_W(kTag, "randomizer: Growth.bin: no level-up skill table: the arts are left as they are");
         return;
     }
@@ -661,8 +654,8 @@ void edit_growth_arts(const NxModFile* file, void*) {
     auto foot_of = [&](const std::string& name) {
         const auto it = g_art_foot.find(name);
         if (it != g_art_foot.end()) return it->second;
-        if (!ends_with_str(name, kArtEnemySuffix)) return false;
-        const auto base = g_art_foot.find(name.substr(0, name.size() - std::strlen(kArtEnemySuffix)));
+        if (!name.ends_with(kEnemySuffix)) return false;
+        const auto base = g_art_foot.find(name.substr(0, name.size() - std::strlen(kEnemySuffix)));
         return base != g_art_foot.end() && base->second;
     };
     static const std::set<std::string> no_pins;

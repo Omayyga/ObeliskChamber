@@ -66,10 +66,6 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         take(n - 1);
         return ok ? std::string(reinterpret_cast<const char*>(d.data() + at), n - 1) : std::string();
     };
-    auto lower = [](std::string t) {
-        for (char& c : t) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
-        return t;
-    };
     take(8);   // hash
     if (string().rfind("4.1.", 0) != 0) return damaged("not a Spine 4.1 skeleton");
     take(16);  // x, y, width, height
@@ -139,8 +135,7 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
 // "/ui/face/099/099.skel.zst" (lower case) for a folder of kEyeRigs: that folder
 const char* eye_rig(const std::string& key) {
     for (const char* n : kEyeRigs) {
-        std::string l = n;
-        for (char& c : l) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        const std::string l = lower(n);
         if (key == "/ui/face/" + l + "/" + l + ".skel.zst") return n;
     }
     return nullptr;
@@ -148,8 +143,7 @@ const char* eye_rig(const std::string& key) {
 bool match_eye_rig(const std::string& key) { return eye_rig(key) != nullptr; }
 
 void edit_eye_rig(const NxModFile* file, void*) {
-    std::string key = file->path ? file->path : "";
-    for (char& c : key) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    const std::string key = lower(file->path ? file->path : "");
     const char* n = eye_rig(key);
     const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
     if (!n || size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
@@ -241,10 +235,7 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
     return ok;
 }
 
-bool ends_with(const std::string& name, const std::string& end) {
-    return name.size() >= end.size() && name.compare(name.size() - end.size(), end.size(), end) == 0;
-}
-bool ends_with_clip(const std::string& name) { return ends_with(name, kClipSlotSuffix); }
+bool ends_with_clip(const std::string& name) { return name.ends_with(kClipSlotSuffix); }
 
 // randomizer/rigs.py _clipping_entries(): the clipping attachments and their end markers in the skins, [(offset of its slot group's count,
 // entry start, entry end)], in file order. Each is alone in its slot's group "<slot> 01 <key ref>"; found by those bytes and checked field
@@ -294,7 +285,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
     for (uint32_t i = 0; ok && i < nstrings; ++i) {
         const std::string t = string();
         if (ends_with_clip(t)) clip_refs.push_back(i + 1);
-        if (ends_with(t, "Clipping_End")) end_refs.push_back(i + 1);
+        if (t.ends_with("Clipping_End")) end_refs.push_back(i + 1);
     }
     if (!ok) return {};
     // past the vertices at q (weighted: per vertex a bone count, then index, x, y, weight per bone; or x, y); false when out of the file
@@ -324,7 +315,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
     std::vector<std::array<size_t, 3>> found;
     for (size_t k = 0; k < slots.size(); ++k) {
         const std::string& name = slots[k].first;
-        const bool mesh = ends_with(name, kClipEndSuffix);
+        const bool mesh = name.ends_with(kClipEndSuffix);
         if (!mesh && !ends_with_clip(name)) continue;
         const std::vector<uint32_t>& refs = mesh ? end_refs : clip_refs;
         for (uint32_t ref : refs) {
@@ -578,7 +569,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
     };
     auto kind = [&](uint32_t slot) {
         for (int k = 0; k < 3; ++k)
-            if (ends_with(slots[slot], kTintSlots[k])) return k;
+            if (slots[slot].ends_with(kTintSlots[k])) return k;
         return 3;
     };
     auto be32 = [](const uint8_t* b) { return uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3]; };
@@ -707,11 +698,6 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
     return true;
 }
 
-int64_t floordiv(int64_t a, int64_t b) {
-    const int64_t q = a / b;
-    return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q;
-}
-
 // randomizer/rigs.py _cover(): mark in maps[k] the pixels whose centres the mesh's triangles cover, inside the region's packed rectangle;
 // for a tint kind, add the 4x4 blocks touched. Positions as Spine 4.1 has them (exact in doubles), in 1/256 pixel rounded half up.
 void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t width, int64_t height, int k, const AtlasRegion& r,
@@ -751,8 +737,8 @@ void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t 
         if (area == 0) continue;
         if (area < 0) std::swap(x1, x2), std::swap(y1, y2);
         const int64_t edges[3][4] = {{x0, y0, x1, y1}, {x1, y1, x2, y2}, {x2, y2, x0, y0}};
-        const int64_t lo_y = std::max(ry0, -floordiv(128 - std::min({y0, y1, y2}), 256));
-        const int64_t hi_y = std::min(ry1, floordiv(std::max({y0, y1, y2}) - 128, 256));
+        const int64_t lo_y = std::max(ry0, -floor_div<int64_t>(128 - std::min({y0, y1, y2}), 256));
+        const int64_t hi_y = std::min(ry1, floor_div(std::max({y0, y1, y2}) - 128, int64_t(256)));
         for (int64_t row = lo_y; row <= hi_y; ++row) {
             const int64_t yc = row * 256 + 128;
             int64_t lo = rx0, hi = rx1;
@@ -760,8 +746,8 @@ void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t 
                 const int64_t xa = e[0], ya = e[1], xb = e[2], yb = e[3];
                 const int64_t den = 256 * (ya - yb);
                 const int64_t num = -((xb - xa) * (yc - ya) + (yb - ya) * xa) - 128 * (ya - yb);
-                if (den > 0) lo = std::max(lo, -floordiv(-num, den));
-                else if (den < 0) hi = std::min(hi, floordiv(num, den));
+                if (den > 0) lo = std::max(lo, -floor_div(-num, den));
+                else if (den < 0) hi = std::min(hi, floor_div(num, den));
                 else if (num > 0) hi = lo - 1;
             }
             if (lo > hi) continue;
@@ -989,7 +975,7 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
             for (int k = 0; k < 3; ++k) {
                 const std::string suffix = kTintSlots[k];
                 const std::string& c = colours[k];
-                if (name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0 && !c.empty()) {
+                if (name.ends_with(suffix) && !c.empty()) {
                     std::copy(c.begin(), c.end(), out.begin() + static_cast<std::ptrdiff_t>(at));
                     ++counts[k];
                 }
@@ -1071,11 +1057,10 @@ bool match_kasumi_late(const std::string& key) {
 }
 
 void edit_kasumi_rig(const NxModFile* file, void*) {
-    std::string key = file->path ? file->path : "";
-    for (char& c : key) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    const std::string key = lower(file->path ? file->path : "");
     std::string dst;
     const std::string kind = kasumi_rig_kind(key, &dst);
-    const bool zst = kind.size() > 4 && kind.compare(kind.size() - 4, 4, ".zst") == 0;
+    const bool zst = kind.ends_with(".zst");
     std::vector<uint8_t> data(file->data, file->data + file->size);
     if (zst) {
         const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));

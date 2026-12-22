@@ -327,6 +327,19 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
     auto put = [&](uint64_t off, uint64_t v) { std::memcpy(out.data() + kHeader + off, &v, 8); };   // only on fields is_ptr() vouched for
     std::vector<std::pair<uint64_t, std::string>> new_strings;   // the second Eshmel's name and model
     int changed = 0, dragons = 0;
+    // the record takes the replacement's name, its model (when asked) and its sex
+    auto wear = [&](uint64_t rec, const Character& r, bool model) {
+        if (b.is_ptr(rec + t.f_name) && (r.name_ptr || r.kasumi)) {
+            if (r.kasumi) new_strings.push_back({rec + t.f_name, r.mpid});
+            else put(rec + t.f_name, r.name_ptr);
+        }
+        if (model) {
+            if (r.kasumi) new_strings.push_back({rec + t.f_aid, r.aid});
+            else put(rec + t.f_aid, r.aid_ptr);
+        }
+        out[kHeader + rec + t.f_gender] = r.gender;
+        ++changed;
+    };
     for (uint32_t i = 0; i < t.count; ++i) {
         const uint64_t rec = t.first + uint64_t(t.rec_size) * i;
         const char* ident = b.string(rec + t.f_ident);
@@ -340,20 +353,11 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
             ++dragons;   // no model of its own and none borrowed: a dragon form
             continue;
         }
-        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
-            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
-            else put(rec + t.f_name, r->name_ptr);
-        }
-        if (aid) {
-            if (r->kasumi) new_strings.push_back({rec + t.f_aid, r->aid});
-            else put(rec + t.f_aid, r->aid_ptr);
-        }
+        wear(rec, *r, aid);
         // A borrowed model points at the character's own base record, which now carries the replacement's model; never at the
         // replacement's base, which is edited too when the replacement is itself replaced (Lin -> Tro, Tro -> Mhm made Lind look
         // like Mahadu). So only a record that borrowed another character's base changes here.
         if (reuse && b.u64(rec + t.f_reuse) != own->key_ptr) put(rec + t.f_reuse, own->key_ptr);
-        out[kHeader + rec + t.f_gender] = r->gender;
-        ++changed;
     }
     // A record with no identifier that borrows a replaced character's base (Hannibal's Trial, PID_SC12_08_ハンニバル: the only one)
     // already wears the replacement through that base; its name and gender follow too (owner, 2026-12-05). Its class and stats stay.
@@ -365,12 +369,7 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
         for (const auto& [o, rep] : mapping)
             if (o->ident != rep->ident && o->key_ptr == b.u64(rec + t.f_reuse)) r = rep;
         if (!r) continue;
-        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
-            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
-            else put(rec + t.f_name, r->name_ptr);
-        }
-        out[kHeader + rec + t.f_gender] = r->gender;
-        ++changed;
+        wear(rec, *r, false);
     }
     // The Underworld generals' speaker records (randomizer/units.py GENERAL_PREFIX, general_records): PID_冥将_カイ, no identifier and
     // nothing borrowed, placed on no map but the speaker of the Underworld generals' map talk and death quotes; their model says whose
@@ -385,15 +384,8 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
         for (const auto& [o, rep] : mapping)
             if (o->ident != rep->ident && !o->aid.empty() && o->aid == aid) own = o, r = rep;
         if (!r) continue;
-        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
-            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
-            else put(rec + t.f_name, r->name_ptr);
-        }
-        if (r->kasumi) new_strings.push_back({rec + t.f_aid, r->aid});
-        else put(rec + t.f_aid, r->aid_ptr);
-        out[kHeader + rec + t.f_gender] = r->gender;
+        wear(rec, *r, true);
         g_generals[key] = own->aid;
-        ++changed;
     }
     // Hub copies of a character (randomizer/units.py original_records): no identifier, nothing borrowed, a model of their own, and
     // オリジナル = the character's base PID: the perch Fortuna of Part 3 Dagsion (PID_拠点_止まり木フォトナ, AID_止まり木フォトナ) and
@@ -408,14 +400,7 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
         for (const auto& [o, rep] : mapping)
             if (o->ident != rep->ident && o->key == orig) r = rep;
         if (!r) continue;
-        if (b.is_ptr(rec + t.f_name) && (r->name_ptr || r->kasumi)) {
-            if (r->kasumi) new_strings.push_back({rec + t.f_name, r->mpid});
-            else put(rec + t.f_name, r->name_ptr);
-        }
-        if (r->kasumi) new_strings.push_back({rec + t.f_aid, r->aid});
-        else put(rec + t.f_aid, r->aid_ptr);
-        out[kHeader + rec + t.f_gender] = r->gender;
-        ++changed;
+        wear(rec, *r, true);
     }
     if (!new_strings.empty()) out = with_strings(out, new_strings);
     NXLOG_I(kTag, "randomizer: Person.bin: %d records changed, %d dragon forms left as they are (fnv1a64 %016" PRIx64 ")", changed, dragons,

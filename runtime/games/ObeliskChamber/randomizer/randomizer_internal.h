@@ -329,6 +329,29 @@ constexpr const char* kFieldForceMagic = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\x
 constexpr const char* kTableItem = "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // アイテム
 constexpr const char* kTablePlace = "\xe9\x85\x8d\xe7\xbd\xae";                          // 配置 (a map's placements)
 const char* const kFieldCarry[] = {"\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x91", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x92", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x93", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x94", "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0\xef\xbc\x95"};   // アイテム１ アイテム２ アイテム３ アイテム４ アイテム５
+constexpr const char* kTableJob = "\xe5\x85\xb5\xe7\xa8\xae";   // 兵種 (Job.bin's classes; also Person.bin's class field)
+constexpr const char* kFieldTier = "\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xaf";   // ランク
+constexpr const char* kFieldStartItems = "\xe5\x88\x9d\xe6\x9c\x9f\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // 初期アイテム
+constexpr const char* kFieldForced = "\xe5\xbc\xb7\xe5\x88\xb6\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 強制スキル
+constexpr const char* kFieldLearnLevel = "\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // レベル
+constexpr const char* kFieldLearnKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 技能タイプ
+constexpr const char* kFieldLearnRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
+constexpr const char* kListGeneric = "LID_\xe6\xb1\x8e\xe7\x94\xa8";   // LID_汎用
+constexpr const char* kListNone = "LID_\xe7\x84\xa1\xe3\x81\x97";   // LID_無し
+constexpr const char* kEnemySuffix = "_\xe6\x95\xb5";   // _敵
+constexpr const char* kFieldArmy = "\xe8\xbb\x8d";   // 軍
+constexpr const char* kFieldPlaceX = "\xe9\x85\x8d\xe7\xbd\xae" "X";   // 配置X
+constexpr const char* kFieldPlaceZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";   // 配置Z
+constexpr const char* kFieldItemKind = "\xe7\xa8\xae\xe9\xa1\x9e";   // 種類
+constexpr const char* kFieldUse = "\xe7\x94\xa8\xe9\x80\x94";   // 用途
+constexpr const char* kFieldFlags = "\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xb0";   // フラグ
+constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋ (a forged copy: IID_鉄の剣＋１)
+constexpr uint8_t kWeaponKinds = 5;   // Item.bin 種類 0-4: sword, lance, axe, bow, gauntlets (= the first five types)
+constexpr const char* kTableDraw = "\xe6\x8a\xbd\xe9\x81\xb8";   // 抽選
+constexpr const char* kFieldIcon = "\xe8\xa1\xa8\xe7\xa4\xba\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb3\xe3\x83\xb3";   // 表示アイコン
+const char* const kFieldDrop[] = {"\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x91", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x92", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x93", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x94", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x95"};   // 落下１ 落下２ 落下３ 落下４ 落下５
+// Person.bin's rank fields, in the order of the types (randomizer/classes.py PERSON_RANKS)
+const char* const kClassPersonRanks[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7", "\xe5\xbc\x93", "\xe6\xa0\xbc\xe9\x97\x98", "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a", "\xe6\xad\xa9\xe5\x85\xb5", "\xe9\xa8\x8e\xe9\xa6\xac", "\xe9\x87\x8d\xe8\xa3\x85", "\xe9\xa3\x9b\xe8\xa1\x8c", "\xe6\x8c\x87\xe6\x8f\xae"};   // 剣 槍 斧 弓 格闘 黒魔 白魔 特殊 歩兵 騎馬 重装 飛行 指揮
 
 struct PersonTable : Table {
     uint32_t f_name = 0, f_ident = 0, f_gender = 0, f_reuse = 0, f_aid = 0, f_orig = 0;
@@ -486,6 +509,17 @@ private:
 
 // ---- shared helpers (randomizer_bin.cpp) -----------------------------------------------------------------------------------------------
 std::string lower_nospace(const std::string& s);
+std::string lower(std::string s);                 // ASCII letters only
+std::string file_path(const NxModFile* file);     // "GameData/x/y.bin", without the leading slash
+std::string rel_path(const NxModFile* file);      // the same without "GameData/"
+// a name with each of its _-separated parts that is src replaced by dst; *has: there is one
+std::string swap_part(const std::string& name, const std::string& src, const std::string& dst, bool* has);
+// a forged copy's plain key and its level (randomizer/gifts.py split_level(): IID_鉄の剣＋３ -> IID_鉄の剣, 3); any other key: itself, 0
+std::pair<std::string, int> split_level(const std::string& key);
+template <typename T>
+T floor_div(T a, T b) {   // rounded down, as Python's //
+    return a / b - (a % b != 0 && (a < 0) != (b < 0) ? 1 : 0);
+}
 std::string trim(const std::string& s);
 uint64_t splitmix64(uint64_t& s);
 uint64_t fnv1a64(const std::vector<uint8_t>& d);
@@ -550,7 +584,6 @@ std::vector<std::string> forced_attack_spells();                 // the low-tier
 std::vector<std::string> spell_new_idents(bool kasumi);          // the pool characters with no spell list (and Kumos's slot)
 std::string spell_rank_name(unsigned rank);                      // "E" .. "S+" (技能レベル 1-12)
 bool has_attack_spell(const std::vector<std::string>& items);    // a black spell that attacks is among these items
-bool ends_with_str(const std::string& s, const std::string& end);
 // A data[] field's strings ("" for a null element)
 std::vector<std::string> str_array(const Bin& b, uint64_t at);
 // randomizer/spells.py write_arrays(): each (field, strings) points at a new data[] array at the end of the data, `end`
@@ -701,7 +734,6 @@ void add_kasumi_eyes();
 bool match_kasumi_eyes(const std::string& key);
 void edit_kasumi_eyes(const NxModFile* file, void*);
 // randomizer_rigs.cpp
-bool ends_with(const std::string& name, const std::string& end);
 bool match_eye_rig(const std::string& key);
 void edit_eye_rig(const NxModFile* file, void*);
 bool match_kasumi_rig(const std::string& key);

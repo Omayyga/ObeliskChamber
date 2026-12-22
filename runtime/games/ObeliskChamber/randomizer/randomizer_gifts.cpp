@@ -54,8 +54,6 @@ const ScriptGift kScripts[] = {
 };
 constexpr uint64_t kGiftSalt = 0x4749465453ull;   // "GIFTS"
 constexpr const char* kIid = "IID_";
-constexpr const char* kUpgradeMark = "\xef\xbc\x8b";   // ＋
-constexpr uint8_t kWeaponKinds = 5;
 // The GameData tables (randomizer/gifts.py TABLE_FILES and their tables and fields)
 constexpr const char* kTableSideStory = "\xe5\xa4\x96\xe4\xbc\x9d";                                            // 外伝
 constexpr const char* kFieldSideItems = "\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";                    // アイテム
@@ -248,15 +246,6 @@ std::string full_key(const std::string& text, bool* bare) {
     return *bare ? kIid + text : text;
 }
 std::string as_written(const std::string& key, bool bare) { return bare && key.rfind(kIid, 0) == 0 ? key.substr(4) : key; }
-// gifts.py split_level(): (the key without its upgrade, the level); a plain key: (key, 0)
-std::pair<std::string, int> split_level(const std::string& key) {
-    const std::string mark = kUpgradeMark;
-    const size_t at = key.rfind(mark);
-    if (at == std::string::npos) return {key, 0};
-    const std::string d = key.substr(at + mark.size());
-    if (d.size() != 3 || uint8_t(d[0]) != 0xEF || uint8_t(d[1]) != 0xBC || uint8_t(d[2]) < 0x90 || uint8_t(d[2]) > 0x99) return {key, 0};
-    return {key.substr(0, at), uint8_t(d[2]) - 0x90};
-}
 uint64_t gift_seed(const std::string& key) { return g_set.seed ^ kGiftSalt ^ fnv1a64_str(key); }
 // gifts.py Gifts.draw()
 std::string draw_gift(const std::string& key, const std::string& old, const char* receiver) {
@@ -283,17 +272,8 @@ std::string draw_supply(const std::string& key, const std::string& old, uint8_t 
     return pool_same_group(s, old);
 }
 
-std::string lower(std::string s) {
-    for (char& ch : s) ch = static_cast<char>(ch >= 'A' && ch <= 'Z' ? ch + 32 : ch);
-    return s;
-}
 bool active(const ScriptGift& g) { return (g.mode == kChest || g.mode == kPickup) ? g_set.mapchests : g_set.gifts; }
 const char* mode_name(Mode m) { return m == kChest ? "chest" : m == kPickup ? "pickup" : m == kGift ? "gift" : "any"; }
-std::string path_of(const NxModFile* file) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
-    return path;
-}
 }  // namespace
 
 // asf.py set_count(): script `d` (decompressed) with every count `old` pushed right before constant `text` is loaded (02 <old> 04
@@ -358,7 +338,7 @@ bool match_gift_script(const std::string& key) {
 }
 
 void edit_gift_script(const NxModFile* file, void*) {
-    const std::string path = path_of(file);
+    const std::string path = file_path(file);
     if (!pool_known()) {
         NXLOG_W(kTag, "randomizer: %s: no item pool (Item.bin not read): left as it is", path.c_str());
         return;
@@ -426,7 +406,7 @@ bool match_gift_table(const std::string& key) {
 }
 
 void edit_gift_table(const NxModFile* file, void*) {
-    std::string name = path_of(file);
+    std::string name = file_path(file);
     name = name.substr(name.rfind('/') + 1);
     if (!pool_known()) {
         NXLOG_W(kTag, "randomizer: %s: no item pool (Item.bin not read): its gifts are left as they are", name.c_str());

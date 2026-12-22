@@ -11,11 +11,7 @@ namespace nxrt::games::ObeliskChamber::randomizer {
 // kNotPoolUses) and materials (種類 14 of 用途 kMaterialUses), leaving out the kNotPoolKinds, every item with a kNotPoolFlags bit, a map's
 // or story's own variant (an ID with one of kVariantMarks after its IID_) and the mount charms (the items of an Item.bin 抽選 group
 // named <mount>_友好LV_<n>).
-constexpr const char* kTableDraw = "\xe6\x8a\xbd\xe9\x81\xb8";                                                  // 抽選
 constexpr const char* kTableObject = "\xe3\x82\xaa\xe3\x83\x96\xe3\x82\xb8\xe3\x82\xa7\xe3\x82\xaf\xe3\x83\x88";   // オブジェクト
-constexpr const char* kFieldKind = "\xe7\xa8\xae\xe9\xa1\x9e";                                                  // 種類
-constexpr const char* kFieldUse = "\xe7\x94\xa8\xe9\x80\x94";                                                   // 用途
-constexpr const char* kFieldFlags = "\xe3\x83\x95\xe3\x83\xa9\xe3\x82\xb0";                                     // フラグ
 constexpr const char* kFieldPrice = "\xe5\x80\xa4\xe6\xae\xb5";                                                 // 値段
 constexpr const char* kFieldValue = "\xe4\xbe\xa1\xe5\x80\xa4";                                                 // 価値
 constexpr const char* kFieldMight = "\xe5\xa8\x81\xe5\x8a\x9b";                                                 // 威力
@@ -24,7 +20,6 @@ const char* const kRankFields[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7
                                    "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a"};
 constexpr const char* kFieldType = "\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";                                      // タイプ
 constexpr const char* kFieldArgs = "\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97\xe5\xbc\x95\xe6\x95\xb0";              // タイプ引数
-constexpr uint8_t kWeaponKinds = 5;
 constexpr uint8_t kNotPoolKinds[] = {5, 6, 7, 15};
 constexpr uint8_t kOtherKinds[] = {13, 14};
 constexpr uint8_t kConsumableKind = 14;
@@ -34,7 +29,6 @@ constexpr uint8_t kLicenceUse = 14;
 constexpr uint32_t kNotPoolFlags = 0x1 | 0x4 | 0x10 | 0x100 | 0x2000;
 constexpr uint32_t kKeyFlags = 0x31;   // a key item: a chest or a shop row holding one stays as it is
 const char* const kVariantMarks[] = {"_", "\xef\xbc\x88", "["};                                              // _ （ [
-constexpr const char* kUpgradeMark = "\xef\xbc\x8b";                                                         // ＋
 constexpr const char* kMountDrawMark = "_\xe5\x8f\x8b\xe5\xa5\xbdLV_";                                       // _友好LV_
 constexpr uint8_t kChestType = 1;
 constexpr uint64_t kChestSalt = 0x434845535453ull;                                                           // "CHESTS"
@@ -193,35 +187,21 @@ struct ItemPool {
 // HubDispos files and Dungeon.bin (late edits)
 ItemPool g_pool;
 
-// randomizer/items.py unbound_key(): a lord's own weapon's unbound copy, kUnboundMark before its ＋N (EF BC 8B, then ０-９: EF BC 90-99),
+// randomizer/items.py unbound_key(): a lord's own weapon's unbound copy, kUnboundMark before its ＋N,
 // or at its end
 std::string unbound_key(const std::string& key) {
-    const std::string mark = kUpgradeMark;
-    const size_t at = key.rfind(mark);
-    if (at != std::string::npos) {
-        const std::string d = key.substr(at + mark.size());
-        if (d.size() == 3 && uint8_t(d[0]) == 0xEF && uint8_t(d[1]) == 0xBC && uint8_t(d[2]) >= 0x90 && uint8_t(d[2]) <= 0x99)
-            return key.substr(0, at) + kUnboundMark + key.substr(at);
-    }
-    return key + kUnboundMark;
+    const std::string plain = split_level(key).first;
+    return plain + kUnboundMark + key.substr(plain.size());
 }
 
 template <typename T, size_t N>
 bool in(const T (&list)[N], T v) {
     return std::find(std::begin(list), std::end(list), v) != std::end(list);
 }
-bool ends_in(const std::string& s, const std::string& end) { return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0; }
 // A number written in ASCII digits, or -1
 int number(const std::string& t) {
     if (t.empty() || t.size() > 6 || !std::all_of(t.begin(), t.end(), [](char c) { return c >= '0' && c <= '9'; })) return -1;
     return std::atoi(t.c_str());
-}
-// "GameData/x/y.bin" -> "x/y.bin"
-std::string rel_path(const NxModFile* file) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
-    const size_t gd = path.find("GameData/");
-    return gd == std::string::npos ? path : path.substr(gd + 9);
 }
 }  // namespace
 
@@ -230,7 +210,7 @@ void edit_item_pool(const NxModFile* file, void*) {
     Bin b;
     Table t;
     uint32_t f_kind = 0, f_use = 0, f_flags = 0, f_price = 0, f_value = 0, f_might = 0, f_rank[std::size(kRankFields)] = {};
-    bool ok = b.open(file->data, file->size) && find_table(b, kTableItem, &t) && find_field(b, t, kFieldKind, 1, &f_kind) &&
+    bool ok = b.open(file->data, file->size) && find_table(b, kTableItem, &t) && find_field(b, t, kFieldItemKind, 1, &f_kind) &&
               find_field(b, t, kFieldUse, 1, &f_use) && find_field(b, t, kFieldFlags, 4, &f_flags) &&
               find_field(b, t, kFieldPrice, 4, &f_price) && find_field(b, t, kFieldValue, 1, &f_value) &&
               find_field(b, t, kFieldMight, 1, &f_might);
@@ -283,16 +263,12 @@ void edit_item_pool(const NxModFile* file, void*) {
             if (p.info[k].use == u) g.push_back(k);
         if (!g.empty()) p.material_groups.push_back(std::move(g));
     }
-    // each pool weapon's forged copies (its key + ＋ + one full-width digit, ０-９: EF BC 90-99)
+    // each pool weapon's forged copies
     for (const std::string& w : p.weapons) p.copies[w];
-    const std::string mark = kUpgradeMark;
     for (const std::string& c : forged) {
-        const size_t at = c.rfind(mark);
-        const std::string digit = c.substr(at + mark.size());
-        if (digit.size() != 3 || uint8_t(digit[0]) != 0xEF || uint8_t(digit[1]) != 0xBC || uint8_t(digit[2]) < 0x90 || uint8_t(digit[2]) > 0x99)
-            continue;
-        const auto base = p.copies.find(c.substr(0, at));
-        if (base != p.copies.end()) base->second[uint8_t(digit[2]) - 0x90] = c;
+        const auto [plain, level] = split_level(c);
+        const auto base = p.copies.find(plain);
+        if (plain != c && base != p.copies.end()) base->second[level] = c;
     }
     // a lord's own weapon: its unbound copy in its place (randomizer/items.py ItemPool: same draws, the copy's key)
     std::unordered_map<std::string, std::string> unbound;
@@ -479,7 +455,7 @@ void edit_fixed_boxes(const NxModFile* file, void*) {
 // "/gamedata/hubdispos/<file>.bin"
 bool match_hub_dispos(const std::string& key) {
     const std::string head = "/gamedata/hubdispos/";
-    return key.rfind(head, 0) == 0 && ends_with_str(key, ".bin") && key.find('/', head.size()) == std::string::npos;
+    return key.rfind(head, 0) == 0 && key.ends_with(".bin") && key.find('/', head.size()) == std::string::npos;
 }
 
 // ---- the shops ------------------------------------------------------------------------------------------------------------------------
@@ -488,11 +464,11 @@ enum class ShopKind { None, Weapon, Other, Material, Any, Trade, Merchant };
 // randomizer/items.py shop_kind(): what a shop's rows draw, by its name
 ShopKind shop_kind(const std::string& name) {
     if (name.rfind(kTradeShop, 0) == 0) return ShopKind::Trade;
-    if (ends_in(name, kMerchant)) return ShopKind::Merchant;
+    if (name.ends_with(kMerchant)) return ShopKind::Merchant;
     if (std::any_of(std::begin(kAnyShops), std::end(kAnyShops), [&](const char* s) { return name == s; })) return ShopKind::Any;
-    if (ends_in(name, kWeaponShop)) return ShopKind::Weapon;
-    if (ends_in(name, kItemShop)) return ShopKind::Other;
-    if (ends_in(name, kMarket)) return ShopKind::Material;
+    if (name.ends_with(kWeaponShop)) return ShopKind::Weapon;
+    if (name.ends_with(kItemShop)) return ShopKind::Other;
+    if (name.ends_with(kMarket)) return ShopKind::Material;
     return ShopKind::None;
 }
 // randomizer/items.py merchant_kind(): what a travelling merchant's row draws, by its vanilla item; None: as it is (the crates)
@@ -507,10 +483,10 @@ uint8_t row_stage(const std::vector<std::string>& conditions) {
     int part = -1, chapter = -1;
     for (const std::string& c : conditions) {
         if (!c.empty() && c[0] == '!') continue;
-        if (ends_in(c, kPartMark) && number(c.substr(0, c.size() - std::strlen(kPartMark))) >= 0)
+        if (c.ends_with(kPartMark) && number(c.substr(0, c.size() - std::strlen(kPartMark))) >= 0)
             part = number(c.substr(0, c.size() - std::strlen(kPartMark)));
-        const std::string n = ends_in(c, kFromMark) ? c.substr(0, c.size() - std::strlen(kFromMark)) : c;
-        if (ends_in(n, kChapterMark) && number(n.substr(0, n.size() - std::strlen(kChapterMark))) >= 0)
+        const std::string n = c.ends_with(kFromMark) ? c.substr(0, c.size() - std::strlen(kFromMark)) : c;
+        if (n.ends_with(kChapterMark) && number(n.substr(0, n.size() - std::strlen(kChapterMark))) >= 0)
             chapter = number(n.substr(0, n.size() - std::strlen(kChapterMark)));
     }
     return stage_of(part < 0 ? 1 : part, chapter < 0 ? 1 : chapter);

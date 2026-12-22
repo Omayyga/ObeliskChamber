@@ -124,11 +124,6 @@ const std::pair<const char*, const char*> kConditionClasses[] = {
     {"SID_\xe6\x88\xa6\xe8\xbb\x8a\xe5\x85\xb5\xe5\xb0\x82\xe7\x94\xa8", "JID_\xe6\x88\xa6\xe8\xbb\x8a\xe5\x85\xb5"},    // 戦車兵専用: the Charioteer
     {"SID_\xe6\x88\xa6\xe8\xb1\xa1\xe5\x85\xb5\xe5\xb0\x82\xe7\x94\xa8", "JID_\xe6\x88\xa6\xe8\xb1\xa1\xe5\x85\xb5"}};   // 戦象兵専用: the Elephant Rider
 constexpr const char* kFieldLists = "\xe6\x8a\x80\xe8\x83\xbd\xe7\xbf\x92\xe5\xbe\x97";   // 技能習得 (Person.bin's lists, Growth.bin's table)
-constexpr const char* kFieldForcedSkills = "\xe5\xbc\xb7\xe5\x88\xb6\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 強制スキル
-constexpr const char* kFieldPersonClass = "\xe5\x85\xb5\xe7\xa8\xae";   // 兵種
-constexpr const char* kFieldLearnLevel = "\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // レベル
-constexpr const char* kFieldLearnKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 技能タイプ
-constexpr const char* kFieldLearnRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
 constexpr uint8_t kPersonalFemale = 2, kPersonalDivine = 5;
 // A single skill drawn as a personal one is a copy of it (edit_skill_personal) of 種類 10 (the personal slot), not exclusive (排他習得 0;
 // the thermae ones are 2) and with no equip priority (装備優先 0); Eshmel's extra, when a thermae skill, a copy only not exclusive
@@ -138,7 +133,6 @@ constexpr const char* kThermaeMark = "\xe3\x81\xae\xe5\x8a\xb9\xe8\x83\xbd";   /
 constexpr uint8_t kPersonalKind = 10;
 // A skill with no icon name shows the sprite kIconPrefix + its key: a copy names its original's (its own key has no sprite)
 constexpr const char* kIconPrefix = "IconSkill_";
-constexpr const char* kFieldSkillIcon = "\xe8\xa1\xa8\xe7\xa4\xba\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb3\xe3\x83\xb3";   // 表示アイコン
 constexpr const char* kFieldSkillKind = "\xe7\xa8\xae\xe9\xa1\x9e";                       // 種類
 constexpr const char* kFieldExclusive = "\xe6\x8e\x92\xe4\xbb\x96\xe7\xbf\x92\xe5\xbe\x97";   // 排他習得
 constexpr const char* kFieldEquipFirst = "\xe8\xa3\x85\xe5\x82\x99\xe5\x84\xaa\xe5\x85\x88";  // 装備優先
@@ -224,8 +218,8 @@ std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64
     PersonTable t;
     std::string why;
     uint32_t f_class = 0, f_lists = 0, f_forced = 0;
-    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kFieldPersonClass, 16, &f_class) ||
-        !find_field(b, t, kFieldLists, 16, &f_lists) || !find_field(b, t, kFieldForcedSkills, 16, &f_forced)) {
+    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
+        !find_field(b, t, kFieldLists, 16, &f_lists) || !find_field(b, t, kFieldForced, 16, &f_forced)) {
         NXLOG_W(kTag, "randomizer: Person.bin: no skill fields: the personal skills are left as they are");
         return d;
     }
@@ -498,7 +492,7 @@ void edit_skill_personal(const NxModFile* file, void*) {
     uint32_t f_kind = 0, f_excl = 0, f_equip = 0, f_icon = 0;
     if (!b.open(file->data, file->size) || !find_table(b, kTableSkill, &t) || !t.count || !find_field(b, t, kFieldSkillKind, 1, &f_kind) ||
         !find_field(b, t, kFieldExclusive, 1, &f_excl) || !find_field(b, t, kFieldEquipFirst, 1, &f_equip) ||
-        !find_field(b, t, kFieldSkillIcon, 8, &f_icon)) {
+        !find_field(b, t, kFieldIcon, 8, &f_icon)) {
         NXLOG_W(kTag, "randomizer: %s: not the skill table the randomizer knows: the single skills have no personal copies", file->path);
         return;
     }

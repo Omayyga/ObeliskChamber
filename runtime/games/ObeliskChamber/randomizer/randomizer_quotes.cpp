@@ -152,17 +152,6 @@ uint32_t label_slot(const std::string& label, uint32_t slots) {
     return h % slots;
 }
 
-std::vector<std::string> split_parts(const std::string& s) {
-    std::vector<std::string> out;
-    size_t at = 0;
-    for (;;) {
-        const size_t u = s.find('_', at);
-        out.push_back(s.substr(at, u == std::string::npos ? std::string::npos : u - at));
-        if (u == std::string::npos) return out;
-        at = u + 1;
-    }
-}
-
 std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string& src_voice, const std::string& dst_voice,
                                 const std::string& speaker, int* added) {
     *added = 0;
@@ -232,12 +221,9 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
             const uint32_t index = u32(lb, q + 1 + lb[q]);
             buckets[static_cast<size_t>(i)].push_back({name, index});
             names.insert(name);
-            std::vector<std::string> parts = split_parts(name);
-            if (std::find(parts.begin(), parts.end(), src_voice) != parts.end()) {
-                std::string label;
-                for (size_t j = 0; j < parts.size(); ++j) label += (j ? "_" : "") + (parts[j] == src_voice ? dst_voice : parts[j]);
-                copies.push_back({index, label});
-            }
+            bool has = false;
+            const std::string label = swap_part(name, src_voice, dst_voice, &has);
+            if (has) copies.push_back({index, label});
             q += 1 + lb[q] + 4;
         }
     }
@@ -357,7 +343,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
 bool is_hub_file(const std::string& key) {
     for (const char* name : kHubFiles) {
         const std::string tail = std::string("/") + name + ".msbt.zst";
-        if (key.size() > tail.size() && key.compare(key.size() - tail.size(), tail.size(), tail) == 0) return true;
+        if (key.size() > tail.size() && key.ends_with(tail)) return true;
     }
     return false;
 }
@@ -368,7 +354,7 @@ bool is_quote_file(const std::string& key) {
     std::vector<std::string> tails = {"/levelup.msbt.zst", "/die.msbt.zst"};
     for (const char* name : kHubFiles) tails.push_back(std::string("/") + name + ".msbt.zst");
     for (const std::string& tail : tails)
-        if (key.rfind("/msg/", 0) == 0 && key.size() > tail.size() + 5 && key.compare(key.size() - tail.size(), tail.size(), tail) == 0 &&
+        if (key.rfind("/msg/", 0) == 0 && key.size() > tail.size() + 5 && key.ends_with(tail) &&
             key.find('/', 5) == key.size() - tail.size())
             return true;
     return false;
@@ -379,8 +365,7 @@ bool is_quote_file(const std::string& key) {
 bool match_quotes(const std::string& key) { return is_quote_file(key) || (key.size() > 1 && is_martila_file(key.substr(1))); }
 
 void edit_quotes(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
+    const std::string path = file_path(file);
     if (!g_mapped) {
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the mapping: quote speakers left as they are", path.c_str());
         return;
@@ -397,17 +382,16 @@ void edit_quotes(const NxModFile* file, void*) {
         return;
     }
     int changed = 0;
-    std::string lower = path;
-    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    const bool quotes = is_quote_file("/" + lower);
+    const std::string key = lower(path);
+    const bool quotes = is_quote_file("/" + key);
     std::vector<uint8_t> out;
     if (quotes) {
-        out = rewrite_speakers(msbt, g_speakers, is_hub_file(lower), &changed);
+        out = rewrite_speakers(msbt, g_speakers, is_hub_file(key), &changed);
         NXLOG_I(kTag, "randomizer: %s: %d quote lines name the unit that wears their look", path.c_str(), changed);
     }
-    if (is_martila_file(lower) && !g_martila_ready && !g_martila_aid.empty())
+    if (is_martila_file(key) && !g_martila_ready && !g_martila_aid.empty())
         NXLOG_W(kTag, "randomizer: %s: edited before AssetTable.bin: Martila's lines left as they are", path.c_str());
-    if (is_martila_file(lower) && !g_martila_look.empty()) {   // Martila's lines (randomizer/martila.py apply_msbt)
+    if (is_martila_file(key) && !g_martila_look.empty()) {   // Martila's lines (randomizer/martila.py apply_msbt)
         int lines = 0, faces = 0;
         std::vector<uint8_t> more = martila_lines(out.empty() ? msbt : out, g_martila_look, &lines, &faces);
         NXLOG_I(kTag, "randomizer: %s: Martila: %d lines with the speaker's name, %d portraits %s", path.c_str(), lines, faces,

@@ -9,7 +9,6 @@ namespace nxrt::games::ObeliskChamber::randomizer {
 // forged level, with a Cleansing Blade row; the kind crates gain the items of their kind they lack and shuffle their weights; the luxury
 // food crates shuffle theirs; the mixed crates are the weighted draw. A group that gains rows grows in place (crates.py apply_crates()).
 namespace {
-constexpr const char* kTableDraw = "\xe6\x8a\xbd\xe9\x81\xb8";                                         // 抽選
 constexpr const char* kFieldWeight = "\xe6\xaf\x94\xe9\x87\x8d";                                       // 比重
 constexpr const char* kFieldStuff = "\xe7\xb4\xa0\xe6\x9d\x90";                                        // 素材
 constexpr uint64_t kCrateSalt = 0x435241544553ull;                                                     // "CRATES"
@@ -68,11 +67,6 @@ const char* const kMixedCrates[] = {
     "\xe8\xac\x8e\xe3\x81\xae\xe7\xae\xb1",   // 謎の箱 Mystery Box
 };
 
-bool starts(const std::string& s, const char* p) { return s.compare(0, std::strlen(p), p) == 0; }
-bool ends(const std::string& s, const char* p) {
-    const size_t n = std::strlen(p);
-    return s.size() >= n && s.compare(s.size() - n, n, p) == 0;
-}
 // randomizer/crates.py crate_band(): A for a special weapon, else its rank's band
 int crate_band(const std::string& key) { return pool_special(key) ? kA : (pool_rank(key) - 1) / 2; }
 bool in_bands(const std::vector<int>& bands, int b) { return std::find(bands.begin(), bands.end(), b) != bands.end(); }
@@ -143,7 +137,7 @@ Rows draw_crate(uint64_t& s, const std::string& group, Rows rows, const std::uno
             have.insert(r.first);
         }
         for (const std::string& k : c.materials ? pool_materials() : pool_others()) {
-            if (pool_use(k) != c.use || !starts(k, c.prefix) || !ends(k, c.suffix) || (*c.not_prefix && starts(k, c.not_prefix))) continue;
+            if (pool_use(k) != c.use || !k.starts_with(c.prefix) || !k.ends_with(c.suffix) || (*c.not_prefix && k.starts_with(c.not_prefix))) continue;
             if (c.stuff >= 0) {
                 const auto it = stuff.find(k);
                 if (it == stuff.end() || it->second != c.stuff) continue;

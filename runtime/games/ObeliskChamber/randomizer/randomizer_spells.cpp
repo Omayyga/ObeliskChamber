@@ -81,12 +81,6 @@ constexpr const char* kSpellNoWallList = "LID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\x
 const char* const kSpellTomes[] = {"IID_\xe3\x82\xa2\xe3\x82\xb0\xe3\x83\x8d\xe3\x82\xa2\xe3\x81\xae\xe6\x9b\xb8", "IID_\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x96\xe3\x83\xab\xe3\x81\xae\xe6\x9b\xb8"};   // IID_アグネアの書 IID_フィンブルの書
 const char* const kSpellNewIdents[] = {"Sot", "Fot", "Juf", "Dag", "Lyr", "Ish", "Mna", "Sol", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa", "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat", "Han"};
 constexpr const char* kSpellNewPrefix = "LID_\xe9\xad\x94\xe6\xb3\x95_";   // LID_魔法_
-constexpr const char* kSpellEnemySuffix = "_\xe6\x95\xb5";   // _敵
-constexpr const char* kListGeneric = "LID_\xe6\xb1\x8e\xe7\x94\xa8";   // LID_汎用
-constexpr const char* kListNone = "LID_\xe7\x84\xa1\xe3\x81\x97";   // LID_無し
-constexpr const char* kFieldLevel = "\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // レベル
-constexpr const char* kFieldKind = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 技能タイプ
-constexpr const char* kFieldRank = "\xe6\x8a\x80\xe8\x83\xbd\xe3\x83\xac\xe3\x83\x99\xe3\x83\xab";   // 技能レベル
 constexpr const char* kFieldExcludeMagic = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95";   // 除外魔法
 constexpr const char* kFieldUses = "\xe8\x80\x90\xe4\xb9\x85";   // 耐久
 constexpr const char* kFieldGrant = "\xe4\xbb\x98\xe4\xb8\x8e\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 付与スキル
@@ -163,9 +157,6 @@ uint64_t fnv1a64_str(const std::string& s) {
     return h;
 }
 
-bool ends_with_str(const std::string& s, const std::string& end) {
-    return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
-}
 
 struct SpellSlot {
     bool level;     // a level row (type 0: from a character level); else a rank row
@@ -178,7 +169,7 @@ struct SpellSlot {
 std::vector<int> draw_spell_list(uint64_t seed, int mode, const std::string& name, const std::vector<SpellSlot>& slots) {
     uint64_t s = seed ^ kSpellSalt ^ fnv1a64_str(name);
     const std::vector<Spell>& v = spell_list();
-    const bool enemy = ends_with_str(name, kSpellEnemySuffix), no_wall = name == kSpellNoWallList;
+    const bool enemy = name.ends_with(kEnemySuffix), no_wall = name == kSpellNoWallList;
     int first_black = -1;
     for (size_t i = 0; i < slots.size(); ++i)
         if (!slots[i].level && slots[i].type == kBlack &&
@@ -362,8 +353,8 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
     Bin b;
     GroupTable t;
     uint32_t f_level = 0, f_kind = 0, f_rank = 0, f_skill = 0;
-    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableLearn, &t) || t.depth != 2 || !find_field(b, t, kFieldLevel, 1, &f_level) ||
-        !find_field(b, t, kFieldKind, 1, &f_kind) || !find_field(b, t, kFieldRank, 1, &f_rank) ||
+    if (!b.open(d.data(), d.size()) || !find_any_table(b, kTableLearn, &t) || t.depth != 2 || !find_field(b, t, kFieldLearnLevel, 1, &f_level) ||
+        !find_field(b, t, kFieldLearnKind, 1, &f_kind) || !find_field(b, t, kFieldLearnRank, 1, &f_rank) ||
         !find_field(b, t, kTableSkill, 16, &f_skill)) {
         NXLOG_W(kTag, "randomizer: Growth.bin: no level-up skill table: the spells are left as they are");
         return d;
@@ -483,7 +474,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
         if (const char* key = b.string(rec + 8)) g_spell_bosses[key] = ident;
         if (in(new_idents, ident)) continue;
         for (const std::string& x : str_array(b, rec + f_lists)) {
-            if (x.empty() || x == kListGeneric || x == kListNone || ends_with_str(x, kSpellEnemySuffix)) continue;
+            if (x.empty() || x == kListGeneric || x == kListNone || x.ends_with(kEnemySuffix)) continue;
             auto& c = counts[ident];
             auto it = std::find_if(c.begin(), c.end(), [&](const auto& p) { return p.first == x; });
             if (it == c.end()) c.push_back({x, 1});
@@ -661,10 +652,7 @@ std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t
 // A map: the bosses' spells (randomize_spells), then their weapons (randomize_classes, randomizer_classes.cpp), then the enemies' drops
 // (randomize_enemydrops, randomizer_drops.cpp); the CLI's maps_main()
 void edit_dispos(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
-    const size_t gd = path.find("GameData/");
-    const std::string rel = gd == std::string::npos ? path : path.substr(gd + 9);
+    const std::string rel = rel_path(file);
     if ((g_set.spells && !g_spell_bosses_known) || (g_set.classes && !g_class_records_known) || (g_set.drops && !drops_known())) {
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the bosses: left as it is", rel.c_str());
         return;
@@ -714,6 +702,6 @@ void edit_dispos(const NxModFile* file, void*) {
 // "/gamedata/dispos/<map>.bin"
 bool match_dispos(const std::string& key) {
     const std::string head = "/gamedata/dispos/";
-    return key.rfind(head, 0) == 0 && ends_with_str(key, ".bin") && key.find('/', head.size()) == std::string::npos;
+    return key.rfind(head, 0) == 0 && key.ends_with(".bin") && key.find('/', head.size()) == std::string::npos;
 }
 }  // namespace nxrt::games::ObeliskChamber::randomizer

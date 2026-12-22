@@ -100,6 +100,47 @@ uint64_t fnv1a64(const std::vector<uint8_t>& d) {
     return h;
 }
 
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    return s;
+}
+
+std::string file_path(const NxModFile* file) {
+    std::string path = file->path ? file->path : "";
+    if (!path.empty() && path[0] == '/') path.erase(0, 1);
+    return path;
+}
+
+std::string rel_path(const NxModFile* file) {
+    const std::string path = file_path(file);
+    const size_t gd = path.find("GameData/");
+    return gd == std::string::npos ? path : path.substr(gd + 9);
+}
+
+std::string swap_part(const std::string& name, const std::string& src, const std::string& dst, bool* has) {
+    std::string out;
+    *has = false;
+    size_t at = 0;
+    for (bool first = true;; first = false) {
+        const size_t u = name.find('_', at);
+        const std::string part = name.substr(at, u == std::string::npos ? std::string::npos : u - at);
+        if (part == src) *has = true;
+        out += (first ? "" : "_") + (part == src ? dst : part);
+        if (u == std::string::npos) break;
+        at = u + 1;
+    }
+    return out;
+}
+
+std::pair<std::string, int> split_level(const std::string& key) {
+    const std::string mark = kUpgradeMark;
+    const size_t at = key.rfind(mark);
+    if (at == std::string::npos) return {key, 0};
+    const std::string d = key.substr(at + mark.size());
+    if (d.size() != 3 || uint8_t(d[0]) != 0xEF || uint8_t(d[1]) != 0xBC || uint8_t(d[2]) < 0x90 || uint8_t(d[2]) > 0x99) return {key, 0};
+    return {key.substr(0, at), uint8_t(d[2]) - 0x90};
+}
+
 std::string trim(const std::string& s) {
     const size_t a = s.find_first_not_of(" \t"), z = s.find_last_not_of(" \t");
     return a == std::string::npos ? "" : s.substr(a, z - a + 1);

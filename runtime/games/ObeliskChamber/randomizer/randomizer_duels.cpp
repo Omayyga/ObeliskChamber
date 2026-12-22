@@ -50,8 +50,6 @@ constexpr const char* kFieldTeach = "\xe4\xbc\x9d\xe6\x8e\x88\xe7\xb4\xa0\xe6\x9
 constexpr const char* kFieldCount = "\xe7\xb4\xa0\xe6\x9d\x90\xe6\x95\xb0";       // the second one: the teaching cost's count
 constexpr const char* kFieldUpgrade = "\xe5\xbc\xb7\xe5\x8c\x96\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 強化スキル
 constexpr const char* kFieldHave = "\xe6\x89\x80\xe6\x8c\x81\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 所持スキル
-constexpr const char* kDuelFieldClass = "\xe5\x85\xb5\xe7\xa8\xae";   // 兵種
-constexpr const char* kDuelFieldItems = "\xe5\x88\x9d\xe6\x9c\x9f\xe3\x82\xa2\xe3\x82\xa4\xe3\x83\x86\xe3\x83\xa0";   // 初期アイテム
 constexpr uint32_t kSkillFieldsAt = 0x20;
 // SubQuest.msbt: the ATR1 fields that name the duelist (byte offset; the name ID itself, or its MPID_ suffix)
 // (each the offset of a string, "" for none: randomizer/duels.py SPEAKER_FIELD...). A named character's line names its speaker's record,
@@ -169,16 +167,6 @@ void read_duel_items(const uint8_t* d, size_t n) {
     }
 }
 
-// randomizer/duels.py upgrade_level(): a forged copy's level (IID_ショートスピア＋３: 3), 0 for a plain weapon
-int duel_upgrade_level(const std::string& key) {
-    const std::string mark = "\xef\xbc\x8b";   // ＋
-    const size_t at = key.rfind(mark);
-    if (at == std::string::npos) return 0;
-    const std::string d = key.substr(at + mark.size());
-    if (d.size() != 3 || uint8_t(d[0]) != 0xEF || uint8_t(d[1]) != 0xBC || uint8_t(d[2]) < 0x90 || uint8_t(d[2]) > 0x99) return 0;
-    return uint8_t(d[2]) - 0x90;
-}
-
 // randomizer/duels.py duel_ranks(): the class's least ranks, kDuelRank in `kind` and in its movement type (else infantry)
 std::vector<uint8_t> duel_ranks(const std::string& job, size_t kind) {
     std::vector<uint8_t> r = class_least(job);
@@ -209,15 +197,14 @@ std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin
     PersonTable t;
     std::string why;
     uint32_t f_class = 0, f_items = 0, vf_class = 0, vf_items = 0, rank[13] = {};
-    const char* const ranks[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7", "\xe5\xbc\x93", "\xe6\xa0\xbc\xe9\x97\x98", "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a", "\xe6\xad\xa9\xe5\x85\xb5", "\xe9\xa8\x8e\xe9\xa6\xac", "\xe9\x87\x8d\xe8\xa3\x85", "\xe9\xa3\x9b\xe8\xa1\x8c", "\xe6\x8c\x87\xe6\x8f\xae"};   // 剣 槍 斧 弓 格闘 黒魔 白魔 特殊 歩兵 騎馬 重装 飛行 指揮
-    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kDuelFieldClass, 16, &f_class) ||
-        !find_field(b, t, kDuelFieldItems, 16, &f_items) || !find_field(vb, vt, kDuelFieldClass, 16, &vf_class) ||
-        !find_field(vb, vt, kDuelFieldItems, 16, &vf_items) || !duel_classes_known()) {
+    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
+        !find_field(b, t, kFieldStartItems, 16, &f_items) || !find_field(vb, vt, kTableJob, 16, &vf_class) ||
+        !find_field(vb, vt, kFieldStartItems, 16, &vf_items) || !duel_classes_known()) {
         NXLOG_W(kTag, "randomizer: Person.bin: no duelist fields, or Job.bin and Item.bin were not read: the duels are left as they are");
         return d;
     }
-    for (size_t i = 0; i < std::size(ranks); ++i)
-        if (!find_typed_field(b, t, ranks[i], "u8", &rank[i])) return d;
+    for (size_t i = 0; i < std::size(kClassPersonRanks); ++i)
+        if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank[i])) return d;
     const uint64_t seed = g_set.seed;
     // the character in Dietrich's slot (randomizer/duels.py dietrich_slot): who wears his look's replacement
     const std::vector<Character> cs = characters(vb, vt);
@@ -259,7 +246,7 @@ std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin
         x.ranks = duel_ranks(x.job, x.art.kind());
         x.old_weapon = first_class_weapon(str_array(vb, v->second + vf_items));
         uint64_t w = duel_rng(seed, std::string("weapon|") + kDuels[i].pid);
-        x.weapon = duel_weapon(w, x.art.kind(), g_thrown, x.art.throws(), weapon_band(x.old_weapon), duel_upgrade_level(x.old_weapon),
+        x.weapon = duel_weapon(w, x.art.kind(), g_thrown, x.art.throws(), weapon_band(x.old_weapon), split_level(x.old_weapon).second,
                                x.ranks);
         if (x.old_weapon.empty() || x.weapon.empty() || x.ranks.empty()) return d;
         g_duels.push_back(std::move(x));
@@ -272,7 +259,7 @@ std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin
         e.set_ptr(rec + t.f_aid, x.look.aid);
         e.data()[rec + t.f_gender] = x.look.gender;
         e.set_ptr(rec + f_class, x.job);
-        for (size_t i = 0; i < std::size(ranks); ++i) e.data()[rec + rank[i]] = x.ranks[i];
+        for (size_t i = 0; i < std::size(kClassPersonRanks); ++i) e.data()[rec + rank[i]] = x.ranks[i];
         std::vector<std::string> items = str_array(b, rec + f_items);
         for (std::string& k : items)
             if (k == x.old_weapon) k = x.weapon;
@@ -369,17 +356,14 @@ void edit_skill_duels(const NxModFile* file, void*) {
 // ---- Dispos/DB_0N.bin ----------------------------------------------------------------------------------------------------------------
 bool match_duel_map(const std::string& key) {
     for (const DuelDef& x : kDuels) {
-        std::string k = std::string("/gamedata/dispos/") + x.map + ".bin";
-        for (char& c : k) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (key == k) return true;
+        if (key == "/gamedata/dispos/" + lower(x.map) + ".bin") return true;
     }
     return false;
 }
 
 // randomizer/duels.py apply_dispos(): a duel map with its duelist's weapon. A late edit, after Person.bin (the draws)
 void edit_duel_map(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
+    const std::string path = file_path(file);
     if (!g_duels_known) {
         NXLOG_W(kTag, "randomizer: %s: Person.bin was not edited first: the duelist's weapon is left as it is", path.c_str());
         return;
@@ -409,7 +393,7 @@ void edit_duel_map(const NxModFile* file, void*) {
     }
     if (!n) return;
     const std::vector<uint8_t> out = e.build();
-    const std::string rel = path.rfind("GameData/", 0) == 0 ? path.substr(9) : path;
+    const std::string rel = rel_path(file);
     NXLOG_I(kTag, "randomizer: %s: duels: the duelist's weapon (fnv1a64 %016" PRIx64 ")", rel.c_str(), fnv1a64(out));
     file->replace(file, out.data(), out.size());
 }
@@ -502,13 +486,12 @@ std::vector<uint8_t> rename_duelists(const std::vector<uint8_t>& d, int* changed
 // "/msg/<language>/subquest.msbt.zst"
 bool match_duel_msg(const std::string& key) {
     const std::string tail = "/subquest.msbt.zst";
-    return key.rfind("/msg/", 0) == 0 && key.size() > tail.size() + 5 && key.compare(key.size() - tail.size(), tail.size(), tail) == 0 &&
+    return key.rfind("/msg/", 0) == 0 && key.size() > tail.size() + 5 && key.ends_with(tail) &&
            key.find('/', 5) == key.size() - tail.size();
 }
 
 void edit_duel_msg(const NxModFile* file, void*) {
-    std::string path = file->path ? file->path : "";
-    if (!path.empty() && path[0] == '/') path.erase(0, 1);
+    const std::string path = file_path(file);
     if (!g_duels_known) {
         NXLOG_W(kTag, "randomizer: %s: Person.bin was not edited first: the duelists' names are left as they are", path.c_str());
         return;

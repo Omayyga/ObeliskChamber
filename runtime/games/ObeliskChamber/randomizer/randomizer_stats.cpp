@@ -61,8 +61,6 @@ const std::vector<size_t> kBoonStats[] = {{kSpd, kNone}, {kStr, kDef}, {kStr, kH
                                           {kMag, kRes},  {},           {kDex, kLck}, {kStr, kDex}, {kDef, kHp}, {kSpd, kRes},
                                           {kCha, kLck}};
 constexpr uint64_t kStatsSalt = 0x5354415453ull;   // "STATS"
-constexpr const char* kStatsJobTable = "\xe5\x85\xb5\xe7\xa8\xae";             // 兵種 (Job.bin's classes; Person.bin's class field)
-constexpr const char* kStatsTier = "\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xaf";      // ランク
 constexpr uint8_t kStatsDivine = 5, kStatsFemale = 2;
 
 const char* stats_mode_name(int mode) { return kStatsModes[mode >= 0 && mode < 5 ? mode : 0]; }
@@ -119,7 +117,7 @@ void read_stat_jobs(const uint8_t* d, size_t n) {
     Bin b;
     Table t;
     uint32_t offs[kStats], boffs[kStats], f_tier = 0;
-    if (!b.open(d, n) || !find_table(b, kStatsJobTable, &t) || !find_field(b, t, kStatsTier, 1, &f_tier) ||
+    if (!b.open(d, n) || !find_table(b, kTableJob, &t) || !find_field(b, t, kFieldTier, 1, &f_tier) ||
         !stat_fields(b, t, kJobModBlock, offs) || !stat_fields(b, t, kJobBonusBlock, boffs)) {
         NXLOG_W(kTag, "randomizer: Job.bin: not the class table the randomizer knows: class-based stats use no class");
         return;
@@ -143,7 +141,6 @@ struct StatProfile {
     int hp = 0;
 };
 
-int floor_div(int a, int b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); }
 
 // used_all: every boon counts (Job.bin was not read)
 StatProfile stat_profile(const std::vector<std::string>& line, const std::vector<size_t>& boons, const std::vector<size_t>& banes, size_t sword,
@@ -293,7 +290,7 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
             if (!stat_fields(b, t, kOffsetBlocks[k], off_blocks[k])) return false;
         return true;
     };
-    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kStatsJobTable, 16, &f_class) ||
+    if (!b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
         !stat_fields(b, t, kBaseBlock, offs[0]) || !stat_fields(b, t, kGrowthBlock, offs[1]) || !offset_fields()) {
         NXLOG_W(kTag, "randomizer: Person.bin: no stat fields: stats are not randomized");
         return d;
@@ -404,7 +401,7 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
     if (drawn) {
         uint32_t f_level = 0, off_cls = 0;
         find_field(b, t, kFieldFixedLevel, 1, &f_level);
-        find_field(b, t, kStatsJobTable, 16, &off_cls);
+        find_field(b, t, kTableJob, 16, &off_cls);
         Bin nb;
         nb.open(out.data(), out.size());
         // a record's drawn stats at its level (randomizer/stats.py apply_ceiling drawn_at_level): its plan remapped to its drawn line

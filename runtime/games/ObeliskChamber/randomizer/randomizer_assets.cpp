@@ -547,9 +547,6 @@ void edit_assets(const NxModFile* file, void*) {
     for (uint32_t i = 0; i < faces.count; ++i)
         if (const char* k = b.string(faces.rec(i) + 8)) fids.emplace(k, faces.rec(i));
     const std::string underworld = kUnderworld, suffix = kUnderworldSuffix, own = kOwnCopy, flag_suffix = kFlagSuffix;
-    auto ends_with = [](const std::string& s, const std::string& end) {
-        return s.size() >= end.size() && s.compare(s.size() - end.size(), end.size(), end) == 0;
-    };
     int64_t tpl = -1;
     for (size_t i = 0; i < entries.size() && tpl < 0; ++i)
         if (str(entries[i] + f_look) == kTemplateLook && has_alt(i, {kTemplateAid, underworld})) tpl = static_cast<int64_t>(i);
@@ -745,8 +742,8 @@ void edit_assets(const NxModFile* file, void*) {
         const uint64_t arr = b.u64(rec + f_cond + 8);
         for (size_t k = 0; k < conds[i].size(); ++k) {
             const Strings& alt = conds[i][k];
-            if (alt.size() != 2 || alt[0].rfind("AID_", 0) != 0 || ends_with(alt[0], flag_suffix) || !swaps.count(alt[0]) ||
-                alt[1].rfind("AID_", 0) != 0 || !ends_with(alt[1], flag_suffix) || !has_alt(i, {alt[0], underworld}))
+            if (alt.size() != 2 || alt[0].rfind("AID_", 0) != 0 || alt[0].ends_with(flag_suffix) || !swaps.count(alt[0]) ||
+                alt[1].rfind("AID_", 0) != 0 || !alt[1].ends_with(flag_suffix) || !has_alt(i, {alt[0], underworld}))
                 continue;
             e.set_ptr(b.u64(arr + uint64_t(word >> 16) * k + 8) + 8, underworld);
             conds_now[i][k][1] = underworld;
@@ -1220,10 +1217,6 @@ size_t kasumi_eye_material(std::vector<uint8_t>& d) {
     return n;
 }
 
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
-    return s;
-}
 }  // namespace
 
 void add_kasumi_eyes() {

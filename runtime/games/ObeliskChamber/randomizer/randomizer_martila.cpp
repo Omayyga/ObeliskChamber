@@ -289,7 +289,7 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
 bool is_martila_file(const std::string& lower) {
     for (const char* name : kMartilaFiles) {
         const std::string tail = std::string("/") + name + ".msbt.zst";
-        if (lower.rfind("msg/", 0) == 0 && lower.size() > tail.size() + 4 && lower.compare(lower.size() - tail.size(), tail.size(), tail) == 0 &&
+        if (lower.rfind("msg/", 0) == 0 && lower.size() > tail.size() + 4 && lower.ends_with(tail) &&
             lower.find('/', 4) == lower.size() - tail.size())
             return true;
     }
