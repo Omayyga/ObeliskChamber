@@ -1,13 +1,12 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Spells ([fefw] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin. randomizer/spells.py in Python.
+// >> spells ([fefw] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
-// Spells ([fefw] randomize_spells = off / shuffle / full, randomize_spell_uses; randomizer/spells.py, which says how and why). Every
-// spell list (Growth.bin 技能習得) is drawn again; pool characters with none get one; forced and excluded magic, bosses' map
-// inventories and the tomes are drawn again; the cast limits (Item.bin 耐久) too, when randomize_spell_uses is on.
-// Spells (randomizer/spells.py SPELLS, VARIANTS, PERSONAL): (name after SID_/IID_, type, tier, English name), in its order
+// >> every spell list is drawn again, and the pool characters with none get one <<
+// >> so are forced and excluded magic, the bosses' spells, the tomes and (randomize_spell_uses) the cast limits <<
+
+// >> the spells, in the draw's order; type: 5 black, 6 white; tier: 0 low (D, C), 1 high (B, A, S) <<
 struct SpellDef {
     const char* name;
     uint8_t type, tier;
@@ -20,40 +19,47 @@ const SpellDef kSpells[] = {
     {"\xe3\x83\x96\xe3\x83\xaa\xe3\x82\xb6\xe3\x83\xbc", 5, 0, "Blizzard"},   // ブリザー
     {"\xe3\x83\x89\xe3\x83\xbc\xe3\x83\xa9\xe2\x96\xb3", 5, 0, "Miasma"},   // ドーラ△
     {"\xe3\x82\xb9\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\xa0""B", 5, 0, "Mire"},   // スライムB
+
     {"\xe3\x82\xb7\xe3\x82\xa7\xe3\x82\xa4\xe3\x83\x90\xe3\x83\xbc", 5, 1, "Cutting Gale"},   // シェイバー
     {"\xe3\x83\x9c\xe3\x83\xab\xe3\x82\xac\xe3\x83\x8e\xe3\x83\xb3", 5, 1, "Bolganone"},   // ボルガノン
     {"\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb9\xe3\x83\x96\xe3\x83\xac\xe3\x83\xbc\xe3\x83\x89", 5, 1, "Ice Blade"},   // アイスブレード
     {"\xe3\x83\x88\xe3\x83\xad\xe3\x83\xb3", 5, 1, "Thoron"},   // トロン
     {"\xe3\x82\xa2\xe3\x83\xad\xe3\x83\xbc", 5, 1, "Sagittae"},   // アロー
     {"\xe3\x82\xa8\xe3\x82\xaf\xe3\x82\xb9\xe3\x82\xab\xe3\x83\xaa\xe3\x83\x90\xe3\x83\xbc", 5, 1, "Excalibur"},   // エクスカリバー
+
     {"\xe3\x82\xb5\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xbc\xe3\x82\xb9\xe3\x83\x88\xe3\x83\xbc\xe3\x83\xa0", 5, 1, "Bolting"},   // サンダーストーム
     {"\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xa0Z", 5, 1, "Swarm"},   // ウォームZ
     {"\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98", 5, 1, "Banshee"},   // バンシーΘ
     {"\xe3\x83\x87\xe3\x82\xb9\xce\x93", 5, 1, "Death"},   // デスΓ
     {"\xe3\x83\xab\xe3\x83\x8a\xce\x9b", 5, 1, "Luna"},   // ルナΛ
     {"\xe3\x83\x80\xe3\x83\xbc\xe3\x82\xaf\xe3\x82\xb9\xe3\x83\x91\xe3\x82\xa4\xe3\x82\xaf\xce\xa4", 5, 1, "Dark Spikes"},   // ダークスパイクΤ
+
     {"\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81", 5, 1, "Wandering Wall"},   // 彷徨える壁
     {"\xe3\x82\xa2\xe3\x82\xb0\xe3\x83\x8d\xe3\x82\xa2\xe3\x81\xae\xe7\x9f\xa2", 5, 1, "Agnea's Arrow"},   // アグネアの矢
     {"\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x96\xe3\x83\xab\xe3\x81\xae\xe5\xa4\x9c", 5, 1, "Fimbulvetr"},   // フィンブルの夜
     {"\xe7\xa1\x9d\xe5\xad\x90\xe3\x81\xae\xe8\xbb\x8a\xe8\xbc\xaa", 5, 1, "Glass Wheel"},   // 硝子の車輪
     {"\xe5\xa4\xa7\xe5\x9c\xb0\xe3\x81\xae\xe9\xa1\x8e", 5, 1, "Earth's Jaws"},   // 大地の顎
     {"\xe8\xa3\x81\xe3\x81\x8d\xe3\x81\xae\xe5\x89\xa3", 5, 1, "Sword of Judgment"},   // 裁きの剣
+
     {"\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x96", 6, 0, "Heal"},   // ライブ
     {"\xe3\x83\xa9\xe3\x82\xa4\xe3\x82\xa2", 6, 0, "Laia"},   // ライア
     {"\xe3\x83\xaa\xe3\x82\xb6\xe3\x82\xa4\xe3\x82\xa2", 6, 0, "Nosferatu"},   // リザイア
     {"\xe3\x83\x88\xe3\x83\xbc\xe3\x83\x81", 6, 0, "Torch"},   // トーチ
     {"\xe3\x83\xac\xe3\x82\xb9\xe3\x83\x88", 6, 0, "Restore"},   // レスト
+
     {"\xe3\x82\xa8\xe3\x83\xb3\xe3\x82\xb8\xe3\x82\xa7\xe3\x83\xab", 6, 1, "Seraphim"},   // エンジェル
     {"\xe3\x83\xaa\xe3\x82\xab\xe3\x83\x90\xe3\x83\xbc", 6, 1, "Recover"},   // リカバー
     {"\xe3\x83\xaa\xe3\x83\x96\xe3\x83\xad\xe3\x83\xbc", 6, 1, "Physic"},   // リブロー
     {"\xe3\x83\xaa\xe3\x82\xb8\xe3\x82\xa7\xe3\x82\xa4\xe3\x82\xa2", 6, 1, "Regenera"},   // リジェイア
     {"\xe3\x82\xa8\xe3\x83\x9e\xe3\x83\xbc\xe3\x82\xb8\xe3\x82\xb9", 6, 1, "Emergis"},   // エマージス
     {"\xe3\x82\xb5\xe3\x82\xa4\xe3\x83\xac\xe3\x82\xb9", 6, 1, "Silence"},   // サイレス
+
     {"\xe3\x83\x95\xe3\x83\xaa\xe3\x83\xbc\xe3\x82\xba", 6, 1, "Freeze"},   // フリーズ
     {"\xe3\x83\xac\xe3\x82\xb9\xe3\x82\xad\xe3\x82\xa2", 6, 1, "Resquia"},   // レスキア
     {"\xe3\x83\x90\xe3\x82\xb5\xe3\x83\xbc\xe3\x82\xaf", 6, 1, "Berserk"},   // バサーク
     {"\xe3\x83\x90\xe3\x83\xaa\xe3\x82\xa2\xe3\x83\xbc", 6, 1, "Barrier"},   // バリアー
     {"\xe3\x83\x9e\xe3\x82\xb8\xe3\x83\x83\xe3\x82\xaf\xe3\x82\xb7\xe3\x83\xbc\xe3\x83\xab\xe3\x83\x89", 6, 1, "Ward"},   // マジックシールド
+
     {"\xe3\x83\xaa\xe3\x82\xb6\xe3\x83\xbc\xe3\x83\x96", 6, 1, "Fortify"},   // リザーブ
     {"\xe3\x83\xac\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xa5\xe3\x83\xbc", 6, 1, "Rescue"},   // レスキュー
     {"\xe3\x83\xaf\xe3\x83\xbc\xe3\x83\x97", 6, 1, "Warp"},   // ワープ
@@ -61,49 +67,57 @@ const SpellDef kSpells[] = {
     {"\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x88", 6, 1, "Starlight"},   // スターライト
     {"\xe3\x82\xbf\xe3\x83\x8a\xe3\x83\x88\xe3\x82\xb9", 6, 1, "Thanatos"},   // タナトス
 };
+
+// >> copies that count as their spell: the enemies' own, and Anatolia's Wandering Wall <<
 struct SpellCopy {
     const char* name;
     const char* base;
 };
 const SpellCopy kSpellVariants[] = {
-    {"\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xa0Z_\xe6\x95\xb5", "\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xa0Z"},   // ウォームZ_敵
-    {"\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98_\xe6\x95\xb5", "\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98"},   // バンシーΘ_敵
-    {"\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98_\xef\xbc\x92\xe9\x83\xa8", "\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98"},   // バンシーΘ_２部
-    {"\xe3\x83\x87\xe3\x82\xb9\xce\x93_SC15_09", "\xe3\x83\x87\xe3\x82\xb9\xce\x93"},   // デスΓ_SC15_09
-    {"\xe3\x83\x87\xe3\x82\xb9\xce\x93_SC17_13", "\xe3\x83\x87\xe3\x82\xb9\xce\x93"},   // デスΓ_SC17_13
+    {"\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xa0Z_\xe6\x95\xb5", "\xe3\x82\xa6\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\xa0Z"},   // ウォームZ_敵 [Swarm, enemy]
+    {"\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98_\xe6\x95\xb5", "\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98"},   // バンシーΘ_敵 [Banshee, enemy]
+    {"\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98_\xef\xbc\x92\xe9\x83\xa8", "\xe3\x83\x90\xe3\x83\xb3\xe3\x82\xb7\xe3\x83\xbc\xce\x98"},   // バンシーΘ_２部 [Banshee, Part 2]
+    {"\xe3\x83\x87\xe3\x82\xb9\xce\x93_SC15_09", "\xe3\x83\x87\xe3\x82\xb9\xce\x93"},   // デスΓ_SC15_09 [Death]
+    {"\xe3\x83\x87\xe3\x82\xb9\xce\x93_SC17_13", "\xe3\x83\x87\xe3\x82\xb9\xce\x93"},   // デスΓ_SC17_13 [Death]
 };
-const SpellCopy kSpellPersonal[] = {
-    {"\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81[\xe3\x82\xa2\xe3\x83\x8a\xe3\x83\x88\xe3\x83\xaa\xe3\x82\xa2]", "\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81"},   // 彷徨える壁[アナトリア]
-};
-constexpr const char* kSpellWall = "\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81";   // 彷徨える壁
-constexpr const char* kSpellKeptCarried = "\xe3\x82\xbf\xe3\x83\x8a\xe3\x83\x88\xe3\x82\xb9";   // タナトス
-constexpr const char* kSpellNoWallList = "LID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\xab";   // LID_コウカ
-const char* const kSpellTomes[] = {"IID_\xe3\x82\xa2\xe3\x82\xb0\xe3\x83\x8d\xe3\x82\xa2\xe3\x81\xae\xe6\x9b\xb8", "IID_\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x96\xe3\x83\xab\xe3\x81\xae\xe6\x9b\xb8"};   // IID_アグネアの書 IID_フィンブルの書
-const char* const kSpellNewIdents[] = {"Sot", "Fot", "Juf", "Dag", "Lyr", "Ish", "Mna", "Sol", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa", "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat", "Han"};
-constexpr const char* kSpellNewPrefix = "LID_\xe9\xad\x94\xe6\xb3\x95_";   // LID_魔法_
-constexpr const char* kFieldExcludeMagic = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95";   // 除外魔法
-constexpr const char* kFieldUses = "\xe8\x80\x90\xe4\xb9\x85";   // 耐久
-constexpr const char* kFieldGrant = "\xe4\xbb\x98\xe4\xb8\x8e\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 付与スキル
-constexpr const char* kKeyForce = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\xe6\xb3\x95|";   // 強制魔法|
-constexpr const char* kKeyExclude = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95|";   // 除外魔法|
 
-// ---- spells: Growth.bin, Person.bin, Item.bin, Dispos/*.bin (randomizer/spells.py, step for step) ------------------------------------
+const SpellCopy kSpellPersonal[] = {
+    {"\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81[\xe3\x82\xa2\xe3\x83\x8a\xe3\x83\x88\xe3\x83\xaa\xe3\x82\xa2]", "\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81"},   // 彷徨える壁[アナトリア] [Wandering Wall, Anatolia]; never drawn
+};
+
+constexpr const char* kSpellWall = "\xe5\xbd\xb7\xe5\xbe\xa8\xe3\x81\x88\xe3\x82\x8b\xe5\xa3\x81";   // 彷徨える壁 [Wandering Wall]; the one black spell that does not attack
+constexpr const char* kSpellKeptCarried = "\xe3\x82\xbf\xe3\x83\x8a\xe3\x83\x88\xe3\x82\xb9";   // タナトス [Thanatos]; its boss keeps it
+constexpr const char* kSpellNoWallList = "LID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\xab";   // LID_コウカ [Hong Hua]; no Wandering Wall, her first black spell comes at A
+const char* const kSpellTomes[] = {"IID_\xe3\x82\xa2\xe3\x82\xb0\xe3\x83\x8d\xe3\x82\xa2\xe3\x81\xae\xe6\x9b\xb8", "IID_\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x96\xe3\x83\xab\xe3\x81\xae\xe6\x9b\xb8"};   // IID_アグネアの書 [Agnea Tome], IID_フィンブルの書 [Fimbulvetr Tome]
+
+// >> the pool characters with no spell list: each gets one <<
+const char* const kSpellNewIdents[] = {"Sot", "Fot", "Juf", "Dag", "Lyr", "Ish", "Mna", "Sol", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa", "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat", "Han"};
+constexpr const char* kSpellNewPrefix = "LID_\xe9\xad\x94\xe6\xb3\x95_";   // LID_魔法_ [magic]
+
+constexpr const char* kFieldExcludeMagic = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95";   // 除外魔法 [excluded magic]
+constexpr const char* kFieldUses = "\xe8\x80\x90\xe4\xb9\x85";   // 耐久 [durability]; a spell's cast limit
+constexpr const char* kFieldGrant = "\xe4\xbb\x98\xe4\xb8\x8e\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // 付与スキル [granted abilities]; a tome's spells
+constexpr const char* kKeyForce = "\xe5\xbc\xb7\xe5\x88\xb6\xe9\xad\x94\xe6\xb3\x95|";   // 強制魔法 [forced magic]
+constexpr const char* kKeyExclude = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95|";   // 除外魔法 [excluded magic]
+
 constexpr uint8_t kBlack = 5, kWhite = 6, kLow = 0, kHigh = 1;
-// A new list's rows: black D/C/B/A, then white D/C/B/A (randomizer/spells.py NEW_LIST_RANKS); a row at C+ or below wants a low spell
+// >> a new list's rows: black at D, C, B and A, then white; C+ or below wants a low spell <<
 const std::pair<uint8_t, uint8_t> kSpellNewRanks[] = {{5, 3}, {5, 5}, {5, 7}, {5, 9}, {6, 3}, {6, 5}, {6, 7}, {6, 9}};
 constexpr uint8_t kSpellLowRankMax = 6;
-constexpr const char* kSpellNoFillIdent = "Ism";   // Eshmel's Prologue records (LID_無し) stay without spells: he is no boss
-constexpr unsigned kUsesMax = 30, kUsesMinLow = 5, kUsesMinHigh = 3;
+
+constexpr const char* kSpellNoFillIdent = "Ism";   // Eshmel's Prologue records stay without spells: he is no boss
+constexpr unsigned kUsesMax = 30, kUsesMinLow = 5, kUsesMinHigh = 3;   // a cast limit: at most 30; at least 5 for a low spell, 3 for a high one
 constexpr uint64_t kSpellSalt = 0x5350454C4C53ull;   // "SPELLS"
-constexpr uint64_t kUsesSalt = 0x5553455300ull;      // "USES"
+constexpr uint64_t kUsesSalt = 0x5553455300ull;   // "USES"
 constexpr size_t kSpellsPerLine = 10;
 
 struct Spell {
     std::string name, base, english;
     uint8_t type = 0, tier = 0;
-    bool variant = false;   // an enemy-only copy (kSpellVariants)
+    bool variant = false;   // an enemy-only copy
 };
-// The catalogue (kSpells, the draw's order), then the variants and the personal copy (each counts as its base spell)
+
+// >> the spells, then their copies <<
 const std::vector<Spell>& spell_list() {
     static const std::vector<Spell> v = [] {
         std::vector<Spell> out;
@@ -113,6 +127,7 @@ const std::vector<Spell>& spell_list() {
                 if (s.name == b) return s;
             return out.front();
         };
+
         for (const SpellCopy& c : kSpellVariants) {
             const Spell& b = base_of(c.base);
             out.push_back({c.name, b.name, b.english, b.type, b.tier, true});
@@ -127,7 +142,7 @@ const std::vector<Spell>& spell_list() {
 }
 constexpr size_t kCatalogue = std::size(kSpells);
 
-// the spell a key (SID_x / IID_x, by `prefix`) names, or -1
+// >> the spell a key names (SID_x, IID_x), or -1 <<
 int spell_by_key(const std::string& key, const char* prefix) {
     const size_t n = std::strlen(prefix);
     if (key.compare(0, n, prefix) != 0) return -1;
@@ -136,10 +151,11 @@ int spell_by_key(const std::string& key, const char* prefix) {
         if (key.size() == n + v[i].name.size() && key.compare(n, std::string::npos, v[i].name) == 0) return static_cast<int>(i);
     return -1;
 }
+
 int spell_by_sid(const std::string& key) { return spell_by_key(key, "SID_"); }
 int spell_by_iid(const std::string& key) { return spell_by_key(key, "IID_"); }
 
-// randomizer/spells.py candidates(): the catalogue's spells of the type, then (enemies) the enemy-only variants
+// >> what a draw can give: the type's spells; enemies can also get the enemy-only copies <<
 std::vector<int> spell_candidates(uint8_t type, bool enemy) {
     const std::vector<Spell>& v = spell_list();
     std::vector<int> out;
@@ -159,22 +175,25 @@ uint64_t fnv1a64_str(const std::string& s) {
 
 
 struct SpellSlot {
-    bool level;     // a level row (type 0: from a character level); else a rank row
+    bool level;   // a row by character level; else by skill rank
     uint8_t type;   // black or white
-    uint8_t rank;   // the skill rank (a rank row) or the character level (a level row)
-    int van;        // the vanilla spell, or -1 (a new list)
+    uint8_t rank;   // the skill rank, or the character level
+    int van;   // the vanilla spell; -1 in a new list
 };
 
-// randomizer/spells.py draw_list()
+// >> a list's new spells, none twice: the rank rows first, then the level rows, which get high ones <<
+// >> Wandering Wall is never the first black spell or a level row's <<
 std::vector<int> draw_spell_list(uint64_t seed, int mode, const std::string& name, const std::vector<SpellSlot>& slots) {
     uint64_t s = seed ^ kSpellSalt ^ fnv1a64_str(name);
     const std::vector<Spell>& v = spell_list();
     const bool enemy = name.ends_with(kEnemySuffix), no_wall = name == kSpellNoWallList;
+
     int first_black = -1;
     for (size_t i = 0; i < slots.size(); ++i)
         if (!slots[i].level && slots[i].type == kBlack &&
             (first_black < 0 || slots[i].rank < slots[static_cast<size_t>(first_black)].rank))
             first_black = static_cast<int>(i);
+
     std::vector<int> out;
     for (const SpellSlot& sl : slots) out.push_back(sl.van);
     std::vector<std::string> used;
@@ -188,12 +207,14 @@ std::vector<int> draw_spell_list(uint64_t seed, int mode, const std::string& nam
                 if ((no_wall || sl.level || static_cast<int>(i) == first_black) && v[c].base == kSpellWall) continue;
                 cands.push_back(c);
             }
+
             int tier = -1;
             if (sl.level) tier = kHigh;
             else if (mode == 1) tier = sl.van >= 0 ? v[sl.van].tier : (sl.rank <= kSpellLowRankMax ? kLow : kHigh);
             std::vector<int> tc;
             for (int c : cands)
                 if (tier < 0 || v[c].tier == tier) tc.push_back(c);
+
             if (tc.empty()) tc = cands;
             if (tc.empty()) continue;
             out[i] = tc[static_cast<size_t>(splitmix64(s) % tc.size())];
@@ -203,8 +224,7 @@ std::vector<int> draw_spell_list(uint64_t seed, int mode, const std::string& nam
     return out;
 }
 
-// randomizer/spells.py draw_items(): each spell item (but Thanatos, carried) of a list of item keys becomes a random spell item of its
-// type, none twice; the others stay
+// >> each spell item becomes another of its type, none twice; other items stay, and so does a carried Thanatos <<
 std::vector<std::string> draw_spell_items(uint64_t seed, const std::string& key, const std::vector<std::string>& items, bool carried,
                                           bool allow_wall) {
     uint64_t s = seed ^ kSpellSalt ^ fnv1a64_str(key);
@@ -218,6 +238,7 @@ std::vector<std::string> draw_spell_items(uint64_t seed, const std::string& key,
         redraw.push_back(i >= 0 && !(carried && v[i].name == kSpellKeptCarried));
         if (i >= 0 && !redraw.back() && std::find(used.begin(), used.end(), v[i].base) == used.end()) used.push_back(v[i].base);
     }
+
     std::vector<std::string> out = items;
     for (size_t k = 0; k < items.size(); ++k) {
         if (!redraw[k]) continue;
@@ -232,7 +253,7 @@ std::vector<std::string> draw_spell_items(uint64_t seed, const std::string& key,
     return out;
 }
 
-// A data[] field's strings ("" for a null element)
+// >> a list field's strings; "" for an empty element <<
 std::vector<std::string> str_array(const Bin& b, uint64_t at) {
     std::vector<std::string> out;
     if (!b.is_ptr(at + 8)) return out;
@@ -245,8 +266,7 @@ std::vector<std::string> str_array(const Bin& b, uint64_t at) {
     return out;
 }
 
-// randomizer/spells.py write_arrays(): each (field, strings) points at a new data[] array at the end of the data, `end` (records can
-// share an array, so an edited one is never written in place)
+// >> new lists go to the end of the data: records can share one, so none is edited in place <<
 void write_arrays(Grow& e, uint64_t end, const std::vector<std::pair<uint64_t, std::vector<std::string>>>& arrays) {
     if (arrays.empty()) return;
     size_t total = 0;
@@ -265,7 +285,7 @@ std::string spell_rank_name(unsigned rank) {
     return rank >= 1 && rank <= 12 ? names[rank - 1] : std::to_string(rank);
 }
 
-// randomizer/spells.py _short(): "D Fire, C Thunder | D Heal" (black, then white; a level row "Lv45 Glass Wheel")
+// >> "D Fire, C Thunder | D Heal"; a level row is "Lv45 Glass Wheel" <<
 std::string spell_short(const std::vector<SpellSlot>& slots, const std::vector<int>& spells) {
     std::string parts[2];
     for (size_t i = 0; i < slots.size(); ++i) {
@@ -273,27 +293,30 @@ std::string spell_short(const std::vector<SpellSlot>& slots, const std::vector<i
         p += (p.empty() ? "" : ", ") + (slots[i].level ? "Lv" + std::to_string(slots[i].rank) + " " : spell_rank_name(slots[i].rank) + " ") +
              (spells[i] >= 0 ? spell_list()[static_cast<size_t>(spells[i])].english : std::string("-"));
     }
+
     std::string out;
     for (const std::string& p : parts)
         if (!p.empty()) out += (out.empty() ? "" : " | ") + p;
     return out;
 }
 
-// gamedata_bin.py tables(): a table of depth 1 or 2 by its label
+// >> a table by its name, grouped or not <<
 bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
     for (const Bin::Label& l : b.labels()) {
         if (std::strcmp(l.name, name) != 0 || l.at < 0x20) continue;
         const uint64_t desc = l.at - 0x20;
         if (!b.is_ptr(l.at + 0x20) || b.u64(l.at + 0x20) != desc || b.u32(desc) != kTableVersion) continue;
+
         t->depth = b.u32(desc + 4);
         t->rec_size = b.u32(desc + 16), t->nfields = b.u32(desc + 20), t->schema = b.u64(desc + 24);
         t->obj = l.at, t->count = b.u32(l.at + 0x10) >> 16;
         t->first = b.is_ptr(l.at + 0x28) ? b.u64(l.at + 0x28) : 0;
         t->groups.clear();
-        g_damage = std::string("its table ") + name + " does not fit it";   // until it is found to fit
+        g_damage = std::string("its table ") + name + " does not fit it";   // cleared once it fits
         if (!schema_fits(b, *t)) return false;
         if (!b.is_ptr(l.at + 0x28) || t->rec_size < 0x20) return g_damage.clear(), true;
         if (!b.has(t->first, uint64_t(t->depth == 2 ? 0x30 : t->rec_size) * t->count)) return false;
+
         if (t->depth == 1) {
             t->groups.push_back({"", t->first, t->count, true});
         } else if (t->depth == 2) {
@@ -308,6 +331,7 @@ bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
                 t->groups.push_back(gr);
             }
         }
+
         g_damage.clear();
         return true;
     }
@@ -316,7 +340,7 @@ bool find_any_table(const Bin& b, const char* name, GroupTable* t) {
 
 std::string spell_mode_name(int mode) { return mode == 2 ? "full" : "shuffle"; }
 
-// randomizer/classes.py FORCED_SPELLS: the low-tier black spells (every one attacks), in the catalogue's order, as items
+// >> the low black spells, which all attack; for randomize_classes <<
 std::vector<std::string> forced_attack_spells() {
     std::vector<std::string> out;
     for (size_t i = 0; i < kCatalogue; ++i) {
@@ -326,7 +350,7 @@ std::vector<std::string> forced_attack_spells() {
     return out;
 }
 
-// randomizer/classes.py has_attack_spell(): a list of items holds a black spell that attacks (any but Wandering Wall)
+// >> whether the items hold a black spell that attacks: any but Wandering Wall <<
 bool has_attack_spell(const std::vector<std::string>& items) {
     for (const std::string& it : items) {
         const int i = spell_by_iid(it);
@@ -341,13 +365,14 @@ std::vector<std::string> spell_new_idents(bool kasumi) {
     if (kasumi) out.push_back(kKasumiSlot);
     return out;
 }
+
 std::vector<std::string> spell_person_idents(bool kasumi) {
     std::vector<std::string> out(std::begin(kPool), std::end(kPool));
     if (kasumi) out.push_back(kKasumiSlot);
     return out;
 }
 
-// randomizer/spells.py apply_growth(): every spell list drawn again, the new lists added (new_only: the new lists only)
+// >> Growth.bin: every spell list drawn again, the new ones added; new_only: only the new ones <<
 std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed, bool new_only) {
     *changed = false;
     Bin b;
@@ -359,10 +384,12 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
         NXLOG_W(kTag, "randomizer: Growth.bin: no level-up skill table: the spells are left as they are");
         return d;
     }
+
     const std::vector<Spell>& v = spell_list();
     Grow e(d.data(), d.size());
     std::vector<std::string> lines;
     size_t redrawn = 0, spells_n = 0;
+
     for (const GroupTable::Group& g : t.groups) {
         if (new_only) break;
         std::vector<SpellSlot> slots;
@@ -377,6 +404,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
             else slots.push_back({true, v[s].type, b.u8(r + f_level), s});
             rows.push_back(r);
         }
+
         if (slots.empty()) continue;
         const std::vector<int> now = draw_spell_list(seed, mode, g.name, slots);
         for (size_t i = 0; i < rows.size(); ++i)
@@ -385,6 +413,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
         spells_n += slots.size();
         lines.push_back(g.name + ": " + spell_short(slots, now));
     }
+
     std::vector<std::string> idents;
     for (const std::string& ident : spell_new_idents(kasumi))
         if (std::none_of(t.groups.begin(), t.groups.end(), [&](const GroupTable::Group& g) { return g.name == kSpellNewPrefix + ident; }))
@@ -393,6 +422,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
         uint32_t row = 0;
         uint64_t tpl = 0;
         bool have_tpl = false;
+
         for (uint32_t g = 0; g < t.count; ++g) {
             const uint64_t go = t.first + 0x30ull * g;
             row = std::max(row, b.u32(go + 0x14) >> 16);
@@ -401,11 +431,13 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
             const uint32_t n = b.u32(go + 0x10) >> 16;
             for (uint32_t i = 0; i < n; ++i) row = std::max(row, b.u32(child + uint64_t(t.rec_size) * i + 0x14) >> 16);
         }
+
         for (const GroupTable::Group& g : t.groups)
             if (!have_tpl && g.has_child && g.n) tpl = g.child, have_tpl = true;
         const uint64_t gend = t.first + 0x30ull * t.count;
         e.set_u32(t.obj + 0x10, (b.u32(t.obj + 0x10) & 0xFFFF) | uint32_t(t.count + idents.size()) << 16);   // before the insert
         e.insert(gend, std::vector<uint8_t>(0x30 * idents.size(), 0));
+
         const uint64_t rows_at = e.data().size();
         const uint64_t rec = t.rec_size;
         e.insert(rows_at, std::vector<uint8_t>(rec * std::size(kSpellNewRanks) * idents.size(), 0));
@@ -415,6 +447,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
             std::vector<SpellSlot> slots;
             for (const auto& [ty, rank] : kSpellNewRanks) slots.push_back({false, ty, rank, -1});
             const std::vector<int> now = draw_spell_list(seed, mode, name, slots);
+
             const uint64_t go = gend + 0x30 * j;
             ++row;
             e.set_ptr(go + 8, name);
@@ -422,6 +455,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
             e.set_u32(go + 0x14, row << 16);
             e.set_ptr(go + 0x20, k);
             e.add_label(go, name);
+
             for (size_t i = 0; i < slots.size(); ++i) {
                 std::memcpy(e.data().data() + k + 0x20, d.data() + kHeader + tpl + 0x20, rec - 0x20);
                 ++row;
@@ -437,6 +471,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
             lines.push_back(name + ": " + spell_short(slots, now));
         }
     }
+
     const std::vector<uint8_t> out = (redrawn || !idents.empty()) ? e.build() : d;
     NXLOG_I(kTag, "randomizer: spells: seed %" PRIu64 ", %s: %zu lists drawn again (%zu spells), %zu new lists", seed,
             new_only ? "new lists for the classes" : spell_mode_name(mode).c_str(), redrawn, spells_n, idents.size());
@@ -446,11 +481,12 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
     return out;
 }
 
-// randomizer/spells.py apply_person(): the new lists on their characters' records (a character's main list on a record of it that
-// teaches no spell), forced and excluded magic drawn again (new_only: the new lists on their characters' records only); and the bosses
-// (PID -> identifier) for the maps
+// >> Person.bin: the new lists on their characters' records, forced and excluded magic drawn again <<
+// >> a record that teaches no spell gets its character's main list; new_only: the new lists alone <<
+// >> it also leaves the bosses for the maps: PID -> identifier <<
 std::unordered_map<std::string, std::string> g_spell_bosses;
 bool g_spell_bosses_known = false;
+
 std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed, bool new_only) {
     *changed = false;
     Bin b;
@@ -464,7 +500,8 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
     }
     const std::vector<std::string> idents = spell_person_idents(kasumi), new_idents = spell_new_idents(kasumi);
     auto in = [](const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); };
-    // main lists: the own list most of a character's records name (not an enemy list; the first seen on a tie)
+
+    // >> a character's main list: the one most of its records name; never an enemy list, the first on a tie <<
     std::unordered_map<std::string, std::vector<std::pair<std::string, int>>> counts;
     g_spell_bosses.clear();
     for (uint32_t i = 0; i < t.count; ++i) {
@@ -472,6 +509,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
         const char* ident = b.string(rec + t.f_ident);
         if (!ident || !in(idents, ident)) continue;
         if (const char* key = b.string(rec + 8)) g_spell_bosses[key] = ident;
+
         if (in(new_idents, ident)) continue;
         for (const std::string& x : str_array(b, rec + f_lists)) {
             if (x.empty() || x == kListGeneric || x == kListNone || x.ends_with(kEnemySuffix)) continue;
@@ -481,6 +519,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
             else ++it->second;
         }
     }
+
     g_spell_bosses_known = true;
     std::unordered_map<std::string, std::string> main;
     for (const auto& [ident, c] : counts) {
@@ -493,6 +532,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
             }
     }
     for (const std::string& ident : new_idents) main[ident] = kSpellNewPrefix + ident;
+
     std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
     size_t appended = 0, forced = 0, excluded = 0;
     for (uint32_t i = 0; i < t.count; ++i) {
@@ -500,6 +540,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
         const char* ident_c = b.string(rec + t.f_ident);
         if (!ident_c || !in(idents, ident_c) || (new_only && !in(new_idents, ident_c))) continue;
         const std::string ident = ident_c, pid = b.string(rec + 8) ? b.string(rec + 8) : "";
+
         const std::vector<std::string> lists = str_array(b, rec + f_lists);
         bool own = false;
         for (const std::string& x : lists) own = own || (!x.empty() && x != kListGeneric && x != kListNone);
@@ -510,6 +551,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
             arrays.push_back({rec + f_lists, now});
             ++appended;
         }
+
         for (const auto& [fld, key, allow] : {std::make_tuple(f_force, kKeyForce, false), std::make_tuple(f_excl, kKeyExclude, true)}) {
             if (new_only) break;
             const std::vector<std::string> items = str_array(b, rec + fld);
@@ -519,6 +561,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
             ++(fld == f_force ? forced : excluded);
         }
     }
+
     std::vector<uint8_t> out = d;
     if (!arrays.empty()) {
         Grow e(d.data(), d.size());
@@ -531,7 +574,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
     return out;
 }
 
-// randomizer/spells.py draw_uses(): every spell's cast limit, in the catalogue's order; a variant takes its spell's
+// >> each spell's cast limit, in the catalogue's order; a copy takes its spell's <<
 std::vector<unsigned> draw_spell_uses(uint64_t seed) {
     uint64_t s = seed ^ kUsesSalt;
     const std::vector<Spell>& v = spell_list();
@@ -540,18 +583,19 @@ std::vector<unsigned> draw_spell_uses(uint64_t seed) {
         const unsigned lo = v[i].tier == kLow ? kUsesMinLow : kUsesMinHigh;
         out[i] = lo + static_cast<unsigned>(splitmix64(s) % (kUsesMax + 1 - lo));
     }
+
     for (size_t i = kCatalogue; i < v.size(); ++i)
         for (size_t j = 0; j < kCatalogue; ++j)
             if (v[j].name == v[i].base) out[i] = out[j];
     return out;
 }
 
-// randomizer/spells.py apply_item(): the tomes' spells and the cast limits. With randomize_classes, the classes read the weapons first
-// (Item.bin is edited before Person.bin, which needs them).
+// >> Item.bin: the tomes' spells and the cast limits <<
 void edit_item(const NxModFile* file, void*) {
-    // the classes', the story gifts' and the duels' weapons
+    // >> Person.bin's edit needs these, and Item.bin comes first <<
     if (g_set.classes || g_set.gifts || g_set.duels || g_set.drops) read_class_weapons(file->data, file->size);
-    if (g_set.duels) read_duel_items(file->data, file->size);   // the throwing weapons (randomizer_duels.cpp)
+    if (g_set.duels) read_duel_items(file->data, file->size);   // the throwing weapons
+
     if (!g_set.spells && !g_set.spell_uses) return;
     Bin b;
     Table t;
@@ -561,6 +605,7 @@ void edit_item(const NxModFile* file, void*) {
         NXLOG_W(kTag, "randomizer: %s: not the item table the randomizer knows: spells and cast limits are left as they are", file->path);
         return;
     }
+
     const uint64_t seed = g_set.seed;
     const std::vector<uint8_t> d(file->data, file->data + file->size);
     const std::vector<Spell>& v = spell_list();
@@ -569,6 +614,7 @@ void edit_item(const NxModFile* file, void*) {
         if (const char* k = b.string(t.rec(i) + 8)) recs[k] = t.rec(i);
     Grow e(d.data(), d.size());
     bool changed = false;
+
     if (g_set.spells) {
         std::vector<std::string> tomes;
         std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
@@ -577,6 +623,7 @@ void edit_item(const NxModFile* file, void*) {
             if (r == recs.end()) continue;
             const std::vector<std::string> grants = str_array(b, r->second + f_grant);
             std::vector<std::string> now;
+
             for (size_t k = 0; k < grants.size(); ++k) {
                 const int s = spell_by_sid(grants[k]);
                 if (s < 0) {
@@ -591,12 +638,14 @@ void edit_item(const NxModFile* file, void*) {
             }
             if (now != grants) arrays.push_back({r->second + f_grant, now});
         }
+
         write_arrays(e, b.data_size(), arrays);
         changed = !arrays.empty();
         std::string list;
         for (const std::string& x : tomes) list += (list.empty() ? "" : ", ") + x;
         NXLOG_I(kTag, "randomizer: spells: tomes: %s", list.empty() ? "none found" : list.c_str());
     }
+
     if (g_set.spell_uses) {
         const std::vector<unsigned> limits = draw_spell_uses(seed);
         std::vector<std::string> entries;
@@ -607,6 +656,7 @@ void edit_item(const NxModFile* file, void*) {
             changed = true;
             if (v[i].base == v[i].name) entries.push_back(v[i].english + " " + std::to_string(limits[i]));
         }
+
         NXLOG_I(kTag, "randomizer: spell uses: seed %" PRIu64 ": %zu spells", seed, entries.size());
         for (size_t i = 0; i < entries.size(); i += kSpellsPerLine) {
             std::string line;
@@ -614,14 +664,14 @@ void edit_item(const NxModFile* file, void*) {
             NXLOG_I(kTag, "randomizer: spell uses:   %s", line.c_str());
         }
     }
+
     const std::vector<uint8_t> out = changed ? e.build() : d;
     NXLOG_I(kTag, "randomizer: Item.bin: spells (fnv1a64 %016" PRIx64 ")", fnv1a64(out));
     if (changed) file->replace(file, out.data(), out.size());
 }
 bool match_item(const std::string& key) { return key == "/gamedata/item.bin"; }
 
-// randomizer/spells.py apply_dispos(): a map's placements, every boss's spell items drawn again (a late edit: the bosses come from
-// Person.bin)
+// >> the bosses' spells on a map drawn again; late, because the bosses come from Person.bin <<
 std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t seed, size_t* changed) {
     *changed = 0;
     Bin b;
@@ -630,6 +680,7 @@ std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t
     if (!b.open(d.data(), d.size()) || !find_any_table(b, kTablePlace, &t) || !find_field(b, t, kTablePerson, 16, &f_person)) return d;
     for (size_t k = 0; k < 5; ++k)
         if (!find_field(b, t, kFieldCarry[k], 16, &f_items[k])) return d;
+
     Grow e(d.data(), d.size());
     for (const uint64_t rec : t.records()) {
         const char* pid = b.string(rec + f_person);
@@ -637,6 +688,7 @@ std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t
         std::vector<std::string> items;
         for (uint32_t o : f_items) items.push_back(b.string(rec + o) ? b.string(rec + o) : "");
         if (std::none_of(items.begin(), items.end(), [](const std::string& s) { return spell_by_iid(s) >= 0; })) continue;
+
         std::string key = std::string("carry|") + pid;
         for (const std::string& it : items) key += "|" + it;
         const std::vector<std::string> now = draw_spell_items(seed, key, items, true, false);
@@ -649,14 +701,14 @@ std::vector<uint8_t> apply_dispos_spells(const std::vector<uint8_t>& d, uint64_t
     return *changed ? e.build() : d;
 }
 
-// A map: the bosses' spells (randomize_spells), then their weapons (randomize_classes, randomizer_classes.cpp), then the enemies' drops
-// (randomize_enemydrops, randomizer_drops.cpp); the CLI's maps_main()
+// >> a map: the bosses' spells, then randomize_classes' weapons, then randomize_enemydrops' drops <<
 void edit_dispos(const NxModFile* file, void*) {
     const std::string rel = rel_path(file);
     if ((g_set.spells && !g_spell_bosses_known) || (g_set.classes && !g_class_records_known) || (g_set.drops && !drops_known())) {
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the bosses: left as it is", rel.c_str());
         return;
     }
+
     const std::vector<uint8_t> vanilla(file->data, file->data + file->size);
     Bin b;
     GroupTable t;
@@ -666,6 +718,7 @@ void edit_dispos(const NxModFile* file, void*) {
         NXLOG_W(kTag, "randomizer: %s: not the placement table the randomizer knows: its enemies are left as they are", rel.c_str());
         return;
     }
+
     std::vector<uint8_t> out = vanilla;
     bool changed = false;
     if (g_set.spells) {
@@ -676,6 +729,7 @@ void edit_dispos(const NxModFile* file, void*) {
             changed = true;
         }
     }
+
     if (g_set.classes) {
         size_t n[6] = {0, 0, 0, 0, 0, 0};
         out = apply_dispos_classes(out, g_set.seed, n, rel.substr(rel.rfind('/') + 1));
@@ -688,6 +742,7 @@ void edit_dispos(const NxModFile* file, void*) {
             changed = true;
         }
     }
+
     if (g_set.drops) {
         size_t n[2] = {0, 0};
         out = apply_dispos_drops(vanilla, out, g_set.seed, rel.substr(rel.rfind('/') + 1), n);
@@ -697,9 +752,11 @@ void edit_dispos(const NxModFile* file, void*) {
             changed = true;
         }
     }
+
     if (changed) file->replace(file, out.data(), out.size());
 }
-// "/gamedata/dispos/<map>.bin"
+
+// >> "/gamedata/dispos/<map>.bin" <<
 bool match_dispos(const std::string& key) {
     const std::string head = "/gamedata/dispos/";
     return key.rfind(head, 0) == 0 && key.ends_with(".bin") && key.find('/', head.size()) == std::string::npos;

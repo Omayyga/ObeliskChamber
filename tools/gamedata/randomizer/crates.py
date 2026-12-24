@@ -1,30 +1,6 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Crates ([fefw] randomize_crates): what each crate opens into, GameData/Item.bin. The runtime:
-runtime/games/ObeliskChamber/randomizer/randomizer_crates.cpp.
-
-How a crate works. A crate is an item (Item.bin `アイテム`, 種類 14 用途 17) whose `抽選グループ` names a group of Item.bin's `抽選`
-table, of its own name; opening it gives ONE item of that group, picked by the rows' weights (`比重`; no crate row has a condition,
-`条件`). The 22 crates each have their own group. Facility.bin's theatre rewards (劇場報酬 アイテム抽選) draw a gift from the Gift Box's
-group too, so they follow it (owner, 2026-12-20).
-
-What changes (owner, 2026-12-20, docs/randomizer/HANDOFF.md "### Crate randomisation"): what a crate opens into is random but tied to
-its kind. A weapon's rank is the pool's (ItemPool.rank: its highest rank need) in letter bands (band(): E, D, C, B, A), but a
-SPECIAL weapon (a legendary, relic or lord's own, items.py STRONG_FLAGS, or one with no real price, a Dark weapon) is A whatever it
-needs (owner, 2026-12-20: many are personal weapons of rank E; "Count them as A"); weapons are the pool's (base forms, the lords' own
-as their unbound copies, so apply_unbound must follow).
-  - WEAPON_CRATES: every weapon row draws a pool weapon of the crate's bands (no weapon twice in a crate), a shield or staff row (用途
-    EQUIPMENT_USES) one of the pool's of its 用途; any other row (the Simple crate's Lucky Coin) stays. The Simple and Quality crates get
-    an extra Cleansing Blade row (CLEANSING) at their own weight ("practically vital to Part 3"; the band draws never give it there).
-  - SMITHY_BOXES: every row draws a pool weapon of the box's bands (so never a special one) that has a forged copy at the box's
-    level, and gives that copy (no weapon twice); then an extra row of the Cleansing Blade's copy at that level, at the box's least
-    weight.
-  - KIND_CRATES: the items of the crate's kind (KindRule) it lacks join it, at its least weight above 0, a weight 0 row ("never")
-    gets that weight too; then the weights are shuffled among the rows (Fisher-Yates).
-  - SHUFFLE_CRATES (the luxury food crates: their vanilla rare set kept): the weights are shuffled among the rows.
-  - MIXED_CRATES: every row (its weight kept) is the pool's weighted draw (anything: class items included, weapons base forms).
-A group that gains rows grows in place: its new rows go right after its last (a copy of it, then its own item, weight, index), and the
-table's line numbers (each group's and row's sheet line, +0x14's high half) move down by the rows added before them, as a fresh export
-would number them. One generator per crate ("crate|<group>"), so one crate's draw never moves another's.
+"""Crates ([fefw] randomize_crates): what each one opens into, Item.bin.
+A crate gives one item of its group in the 抽選 [draw] table; the weights are the odds.
+Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_crates.cpp.
 """
 import struct
 
@@ -34,51 +10,50 @@ import gamedata_edit
 from .common import T_ITEM, SplitMix64, fnv1a64
 from .items import F_DRAW_ITEM, STRONG_FLAGS, T_DRAW, UNPRICED
 
-F_WEIGHT, F_STUFF = "比重", "素材"
-CRATE_SALT = 0x435241544553               # "CRATES"
-CLEANSING = "IID_清めの剣"                 # the Cleansing Blade
-E, D, C, B, A = range(5)                  # rank bands: E (rank 1-2), D (3-4), C (5-6), B (7-8), A (9-10)
-EQUIPMENT_USES = (26, 27)                 # 種類 13: shields, staves
-# group: (bands, the Cleansing Blade row's weight or 0)
+F_WEIGHT, F_STUFF = "比重", "素材"   # [weight], [material]
+CRATE_SALT = 0x435241544553   # "CRATES"
+CLEANSING = "IID_清めの剣"   # [Cleansing Blade]; vital to Part 3
+E, D, C, B, A = range(5)   # rank bands; two ranks each, E is 1-2
+EQUIPMENT_USES = (26, 27)   # 用途 [use]: shields, staves
+# >> group: bands, weight of its Cleansing Blade row (0 -> none) <<
 WEAPON_CRATES = {
-    "質素な武具箱": ((E, D), 7),           # Simple Weapon Crate
-    "良質な武具箱": ((D, C), 2),           # Quality Weapon Crate
-    "高級な武具箱": ((C, B, A), 0),        # Luxury Weapon Crate
-    "ダ・ミナの武具箱": ((B, A), 0),       # Da Mina Crate
+    "質素な武具箱": ((E, D), 7),   # [Simple Weapon Crate]
+    "良質な武具箱": ((D, C), 2),   # [Quality Weapon Crate]
+    "高級な武具箱": ((C, B, A), 0),   # [Luxury Weapon Crate]
+    "ダ・ミナの武具箱": ((B, A), 0),   # [Da Mina Crate]
 }
-# group: (bands, forged level)
+# >> group: bands, forged level <<
 SMITHY_BOXES = {
-    "技巧青銅武具箱": ((E,), 3),           # Bronze Smithy Box
-    "技巧鉄武具箱": ((D,), 3),             # Iron Smithy Box
-    "技巧ダ・ミナの武具箱": ((C,), 2),     # Da Mina Smithy Box
-    "技巧武具箱": ((C, D), 2),             # Craft Smithy Box
+    "技巧青銅武具箱": ((E,), 3),   # [Bronze Smithy Box]
+    "技巧鉄武具箱": ((D,), 3),   # [Iron Smithy Box]
+    "技巧ダ・ミナの武具箱": ((C,), 2),   # [Da Mina Smithy Box]
+    "技巧武具箱": ((C, D), 2),   # [Craft Smithy Box]
 }
 MATERIALS, OTHERS = "materials", "others"
-# group: (the pool list, 用途, 素材 or None, key prefix, key suffix, a key prefix it must not have)
+# >> group: pool list, 用途 [use], 素材 [material], then how a key starts, ends and must not start <<
 KIND_CRATES = {
-    "肉箱": (MATERIALS, 20, 0, "", "", ""),                            # Meat Crate: the meats
-    "魚箱": (MATERIALS, 20, 1, "", "", ""),                            # Fish Crate: the fish
-    "野菜箱": (MATERIALS, 20, 2, "", "", ""),                          # Vegetable Crate: the vegetables
-    "鉱石箱": (MATERIALS, 13, None, "", "", ""),                       # Ore Crate: the ores
-    "祝品箱": (MATERIALS, 19, None, "", "", ""),                       # Gift Box: the gifts and cooked food (the Garums too)
-    "書箱": (OTHERS, 15, None, "", "術書", "IID_秘蔵の"),              # Manual Crate: the manuals
-    "秘蔵の書箱": (OTHERS, 15, None, "IID_秘蔵の", "術書", ""),        # Treatise Crate: the treatises
-    "指輪箱": (OTHERS, 29, None, "", "の指輪", ""),                    # Ring Crate: the rings
-    "宝珠箱": (OTHERS, 29, None, "", "の宝珠", ""),                    # Gem Box: the gems
+    "肉箱": (MATERIALS, 20, 0, "", "", ""),   # [Meat Crate]
+    "魚箱": (MATERIALS, 20, 1, "", "", ""),   # [Fish Crate]
+    "野菜箱": (MATERIALS, 20, 2, "", "", ""),   # [Vegetable Crate]
+    "鉱石箱": (MATERIALS, 13, None, "", "", ""),   # [Ore Crate]
+    "祝品箱": (MATERIALS, 19, None, "", "", ""),   # [Gift Box]; the theatre's rewards draw from it too
+    "書箱": (OTHERS, 15, None, "", "術書", "IID_秘蔵の"),   # [Manual Crate]; 術書 [manual], not 秘蔵の [treatise]
+    "秘蔵の書箱": (OTHERS, 15, None, "IID_秘蔵の", "術書", ""),   # [Treatise Crate]; 秘蔵の [treatise], 術書 [manual]
+    "指輪箱": (OTHERS, 29, None, "", "の指輪", ""),   # [Ring Crate]; の指輪 [ring]
+    "宝珠箱": (OTHERS, 29, None, "", "の宝珠", ""),   # [Gem Box]; の宝珠 [gem]
 }
-SHUFFLE_CRATES = ("高級肉箱", "高級魚箱", "高級野菜箱")               # the luxury food crates
-MIXED_CRATES = ("流れの木箱", "謎の箱")                                # Washed-Up Crate, Mystery Box
-ROWS_PER_LINE = 40                        # the game's log keeps 30 lines of a kind: the 22 crates fit in 26
+SHUFFLE_CRATES = ("高級肉箱", "高級魚箱", "高級野菜箱")   # [Luxury Meat Crate], [Luxury Fish Crate], [Luxury Veg. Crate]
+MIXED_CRATES = ("流れの木箱", "謎の箱")   # [Washed-Up Crate], [Mystery Box]
+ROWS_PER_LINE = 40   # the log keeps 30 lines of a kind; 22 crates -> 26
 H = gamedata_bin.HEADER
 
 
 def band(rank):
-    """A rank need's letter band: E 0 (1-2), D 1 (3-4), C 2 (5-6), B 3 (7-8), A 4 (9-10)."""
     return (rank - 1) // 2
 
 
 def crate_band(pool, key):
-    """A pool weapon's band for the crates: A for a special weapon (STRONG_FLAGS, or no real price), else its rank's."""
+    """Special weapons count as A, whatever rank they need."""
     if pool.flags[key] & STRONG_FLAGS or pool.price[key] <= UNPRICED:
         return A
     return band(pool.rank[key])
@@ -89,7 +64,7 @@ def crate_rng(seed, group):
 
 
 def pick(rng, candidates, used):
-    """One of `candidates` not in `used` (all of them when every one is), noted in `used`."""
+    """One not used yet; any of them once all are."""
     fresh = [k for k in candidates if k not in used] or candidates
     k = fresh[rng.next() % len(fresh)]
     used.add(k)
@@ -104,7 +79,7 @@ def shuffle(rng, weights):
 
 
 def kind_items(pool, stuff, rule):
-    """The pool's items of a KindRule, in pool order. stuff: Item.bin 素材 by key."""
+    """The pool's items of a kind; stuff is their 素材 [material] by key."""
     which, use, material, prefix, suffix, not_prefix = rule
     return [k for k in (pool.materials if which == MATERIALS else pool.others)
             if pool.use[k] == use and (material is None or stuff.get(k) == material) and k.startswith(prefix) and
@@ -112,9 +87,9 @@ def kind_items(pool, stuff, rule):
 
 
 def draw_crate(rng, group, rows, pool, stuff):
-    """A crate's new rows [(item, weight)] from its vanilla ones."""
+    """The crate's new rows (item, weight)."""
     rows = [list(r) for r in rows]
-    if group in WEAPON_CRATES:
+    if group in WEAPON_CRATES:   # weapons by rank band, shields and staves by type; the rest stays
         bands, cleansing = WEAPON_CRATES[group]
         weapons = [w for w in pool.weapons if crate_band(pool, w) in bands and w != CLEANSING]
         used = set()
@@ -126,7 +101,7 @@ def draw_crate(rng, group, rows, pool, stuff):
                 r[0] = pick(rng, [x for x in pool.others if pool.kind[x] == 13 and pool.use[x] == pool.use[k]], used)
         if cleansing and CLEANSING in pool.copies:
             rows.append([CLEANSING, cleansing])
-    elif group in SMITHY_BOXES:
+    elif group in SMITHY_BOXES:   # by rank band too, at the box's forged level
         bands, level = SMITHY_BOXES[group]
         weapons = [w for w in pool.weapons if crate_band(pool, w) in bands and level in pool.copies[w] and w != CLEANSING]
         used = set()
@@ -134,7 +109,7 @@ def draw_crate(rng, group, rows, pool, stuff):
             r[0] = pool.copies[pick(rng, weapons, used)][level]
         if level in pool.copies.get(CLEANSING, {}):
             rows.append([pool.copies[CLEANSING][level], min(w for _, w in rows)])
-    elif group in KIND_CRATES:
+    elif group in KIND_CRATES:   # missing items join at the least weight, then the weights are shuffled
         least = min((w for _, w in rows if w), default=1)
         for r in rows:
             r[1] = r[1] or least
@@ -144,20 +119,19 @@ def draw_crate(rng, group, rows, pool, stuff):
         shuffle(rng, weights)
         for r, w in zip(rows, weights):
             r[1] = w
-    elif group in SHUFFLE_CRATES:
+    elif group in SHUFFLE_CRATES:   # same items, weights shuffled
         weights = [w for _, w in rows]
         shuffle(rng, weights)
         for r, w in zip(rows, weights):
             r[1] = w
-    elif group in MIXED_CRATES:
+    elif group in MIXED_CRATES:   # anything; the weighted draw
         for r in rows:
             r[0] = pool.weighted(rng)
     return [tuple(r) for r in rows]
 
 
 def apply_crates(data, seed, pool):
-    """Item.bin with every crate's group drawn again (see the module's rules). Returns (bytes, [(group, [(item, weight)], vanilla row
-    count)]) in the table's group order."""
+    """Returns (bytes, [(group, new rows, vanilla row count)])."""
     b = gamedata_bin.GameDataBin(bytes(data))
     d = next((x for x in b.tables() if x.name == T_DRAW), None)
     t = next((x for x in b.tables() if x.name == T_ITEM), None)
@@ -185,8 +159,7 @@ def apply_crates(data, seed, pool):
     e = gamedata_edit.Editor(bytes(data))
     groups = d.groups
     added = [len(plans[g]) - len(groups[g][1]) if g in plans else 0 for g in range(len(groups))]
-    # every in-place write before the first insert (an insert moves the bytes after it, written or not): the grown groups' counts
-    # (+0x10's high half) and the line numbers (+0x14's high half) of the headers and rows after a grown group's
+    # >> in-place writes before any insert, which moves the rest; high halves: +0x10 row count, +0x14 sheet line <<
     shift = 0
     for g, (name, recs) in enumerate(groups):
         o = first + 0x30 * g
@@ -197,7 +170,7 @@ def apply_crates(data, seed, pool):
                 v = b.u32(x + 0x14)
                 e.u32(x + 0x14, (((v >> 16) + shift) & 0xFFFF) << 16 | (v & 0xFFFF))
         shift += added[g]
-    for g in sorted(plans, key=lambda g: groups[g][1][0], reverse=True):   # the last first: an insert moves only what follows it
+    for g in sorted(plans, key=lambda g: groups[g][1][0], reverse=True):   # last first; an insert moves what follows
         recs, new = groups[g][1], plans[g]
         for r, (item, weight) in zip(recs, new):
             if b.string(r + fi) != item:
@@ -206,6 +179,7 @@ def apply_crates(data, seed, pool):
         extra = new[len(recs):]
         if not extra:
             continue
+        # >> new rows: copies of the group's last; then their own item, weight and numbers <<
         last = recs[-1]
         end = last + d.rec_size
         e.insert(end, bytes(e.data[last:end]) * len(extra))
@@ -222,7 +196,7 @@ def apply_crates(data, seed, pool):
 
 
 def crate_lines(crates, out, per_line=ROWS_PER_LINE):
-    """The log lines: each crate's rows (item weight), ROWS_PER_LINE a line, then the summary."""
+    """The log lines, as the runtime prints them."""
     lines = []
     for name, rows, n in crates:
         parts = [rows[i:i + per_line] for i in range(0, len(rows), per_line)]

@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The randomizer's GameData container reader and grower (randomizer_internal.h: Bin, Grow) and the helpers every part uses.
+// >> reads and grows GameData files; the helpers every part uses <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
@@ -22,7 +21,7 @@ bool find_table(const Bin& b, const char* name, Table* t) {
     for (const Bin::Label& l : b.labels()) {
         if (std::strcmp(l.name, name) != 0 || l.at < 0x20) continue;
         const uint64_t desc = l.at - 0x20;
-        if (b.u32(desc) != kTableVersion || b.u32(desc + 4) != 1) continue;   // a flat table's descriptor sits just before it
+        if (b.u32(desc) != kTableVersion || b.u32(desc + 4) != 1) continue;   // its descriptor sits just before it
         if (!b.is_ptr(l.at + 0x20) || b.u64(l.at + 0x20) != desc || !b.is_ptr(l.at + 0x28)) continue;
         t->rec_size = b.u32(desc + 16);
         t->nfields = b.u32(desc + 20);
@@ -37,7 +36,6 @@ bool find_table(const Bin& b, const char* name, Table* t) {
     return false;
 }
 
-// A field's offset in the record, when the schema has it with this size
 bool find_field(const Bin& b, const Table& t, const char* name, uint32_t size, uint32_t* off) {
     for (uint32_t i = 0; i < t.nfields; ++i) {
         const uint64_t f = t.schema + 0x20ull * i;

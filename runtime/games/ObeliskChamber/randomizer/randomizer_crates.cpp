@@ -1,31 +1,27 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Crates ([fefw] randomize_crates): what each crate opens into, GameData/Item.bin. randomizer/crates.py in Python, which says how and why.
+// >> crates ([fefw] randomize_crates): what each one opens into, Item.bin <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
-// Every crate's group of Item.bin's 抽選 table (one item a crate, by the rows' 比重) drawn again by its kind: weapon crates by rank band
-// (a special weapon counts as A), with a Cleansing Blade row in the Simple and Quality crates; the smithy boxes a band's weapons at their
-// forged level, with a Cleansing Blade row; the kind crates gain the items of their kind they lack and shuffle their weights; the luxury
-// food crates shuffle theirs; the mixed crates are the weighted draw. A group that gains rows grows in place (crates.py apply_crates()).
+// >> a crate gives one item of its group in the 抽選 [draw] table; the weights are the odds <<
 namespace {
-constexpr const char* kFieldWeight = "\xe6\xaf\x94\xe9\x87\x8d";                                       // 比重
-constexpr const char* kFieldStuff = "\xe7\xb4\xa0\xe6\x9d\x90";                                        // 素材
-constexpr uint64_t kCrateSalt = 0x435241544553ull;                                                     // "CRATES"
-constexpr const char* kCleansing = "IID_\xe6\xb8\x85\xe3\x82\x81\xe3\x81\xae\xe5\x89\xa3";              // IID_清めの剣
-constexpr int kE = 0, kD = 1, kC = 2, kB = 3, kA = 4;   // rank bands: E (rank 1-2), D (3-4), C (5-6), B (7-8), A (9-10)
-constexpr int kEquipmentUses[] = {26, 27};              // 種類 13: shields, staves
-constexpr size_t kRowsPerLine = 40;   // the game's log keeps 30 lines of a kind: the 22 crates fit in 26
+constexpr const char* kFieldWeight = "\xe6\xaf\x94\xe9\x87\x8d";   // 比重 [weight]
+constexpr const char* kFieldStuff = "\xe7\xb4\xa0\xe6\x9d\x90";   // 素材 [material]
+constexpr uint64_t kCrateSalt = 0x435241544553ull;   // "CRATES"
+constexpr const char* kCleansing = "IID_\xe6\xb8\x85\xe3\x82\x81\xe3\x81\xae\xe5\x89\xa3";   // IID_清めの剣 [Cleansing Blade]; vital to Part 3
+constexpr int kE = 0, kD = 1, kC = 2, kB = 3, kA = 4;   // rank bands; two ranks each, E is 1-2
+constexpr int kEquipmentUses[] = {26, 27};   // 用途 [use]: shields, staves
+constexpr size_t kRowsPerLine = 40;   // the log keeps 30 lines of a kind; 22 crates -> 26
 struct WeaponCrate {
     const char* group;
     std::vector<int> bands;
-    uint16_t cleansing;   // the Cleansing Blade row's weight, 0 for none
+    uint16_t cleansing;   // weight of its Cleansing Blade row; 0 -> none
 };
 const WeaponCrate kWeaponCrates[] = {
-    {"\xe8\xb3\xaa\xe7\xb4\xa0\xe3\x81\xaa\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kE, kD}, 7},   // 質素な武具箱 Simple Weapon Crate (E, D)
-    {"\xe8\x89\xaf\xe8\xb3\xaa\xe3\x81\xaa\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kD, kC}, 2},   // 良質な武具箱 Quality Weapon Crate (D, C)
-    {"\xe9\xab\x98\xe7\xb4\x9a\xe3\x81\xaa\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kC, kB, kA}, 0},   // 高級な武具箱 Luxury Weapon Crate (C, B, A)
-    {"\xe3\x83\x80\xe3\x83\xbb\xe3\x83\x9f\xe3\x83\x8a\xe3\x81\xae\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kB, kA}, 0},   // ダ・ミナの武具箱 Da Mina Crate (B, A)
+    {"\xe8\xb3\xaa\xe7\xb4\xa0\xe3\x81\xaa\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kE, kD}, 7},   // 質素な武具箱 [Simple Weapon Crate]
+    {"\xe8\x89\xaf\xe8\xb3\xaa\xe3\x81\xaa\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kD, kC}, 2},   // 良質な武具箱 [Quality Weapon Crate]
+    {"\xe9\xab\x98\xe7\xb4\x9a\xe3\x81\xaa\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kC, kB, kA}, 0},   // 高級な武具箱 [Luxury Weapon Crate]
+    {"\xe3\x83\x80\xe3\x83\xbb\xe3\x83\x9f\xe3\x83\x8a\xe3\x81\xae\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kB, kA}, 0},   // ダ・ミナの武具箱 [Da Mina Crate]
 };
 struct SmithyBox {
     const char* group;
@@ -33,44 +29,44 @@ struct SmithyBox {
     int level;
 };
 const SmithyBox kSmithyBoxes[] = {
-    {"\xe6\x8a\x80\xe5\xb7\xa7\xe9\x9d\x92\xe9\x8a\x85\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kE}, 3},   // 技巧青銅武具箱 Bronze Smithy Box (E +3)
-    {"\xe6\x8a\x80\xe5\xb7\xa7\xe9\x89\x84\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kD}, 3},   // 技巧鉄武具箱 Iron Smithy Box (D +3)
-    {"\xe6\x8a\x80\xe5\xb7\xa7\xe3\x83\x80\xe3\x83\xbb\xe3\x83\x9f\xe3\x83\x8a\xe3\x81\xae\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kC}, 2},   // 技巧ダ・ミナの武具箱 Da Mina Smithy Box (C +2)
-    {"\xe6\x8a\x80\xe5\xb7\xa7\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kC, kD}, 2},   // 技巧武具箱 Craft Smithy Box (C, D +2)
+    {"\xe6\x8a\x80\xe5\xb7\xa7\xe9\x9d\x92\xe9\x8a\x85\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kE}, 3},   // 技巧青銅武具箱 [Bronze Smithy Box]
+    {"\xe6\x8a\x80\xe5\xb7\xa7\xe9\x89\x84\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kD}, 3},   // 技巧鉄武具箱 [Iron Smithy Box]
+    {"\xe6\x8a\x80\xe5\xb7\xa7\xe3\x83\x80\xe3\x83\xbb\xe3\x83\x9f\xe3\x83\x8a\xe3\x81\xae\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kC}, 2},   // 技巧ダ・ミナの武具箱 [Da Mina Smithy Box]
+    {"\xe6\x8a\x80\xe5\xb7\xa7\xe6\xad\xa6\xe5\x85\xb7\xe7\xae\xb1", {kC, kD}, 2},   // 技巧武具箱 [Craft Smithy Box]
 };
 struct KindRule {
     const char* group;
-    bool materials;   // the pool's materials, else its others
-    int use, stuff;   // 用途, 素材 (-1: any)
+    bool materials;   // the pool's materials; else its others
+    int use, stuff;   // 用途 [use], 素材 [material]; -1 -> any
     const char* prefix;
     const char* suffix;
     const char* not_prefix;
 };
 const KindRule kKindCrates[] = {
-    {"\xe8\x82\x89\xe7\xae\xb1", true, 20, 0, "", "", ""},   // 肉箱 Meat Crate: the meats
-    {"\xe9\xad\x9a\xe7\xae\xb1", true, 20, 1, "", "", ""},   // 魚箱 Fish Crate: the fish
-    {"\xe9\x87\x8e\xe8\x8f\x9c\xe7\xae\xb1", true, 20, 2, "", "", ""},   // 野菜箱 Vegetable Crate: the vegetables
-    {"\xe9\x89\xb1\xe7\x9f\xb3\xe7\xae\xb1", true, 13, -1, "", "", ""},   // 鉱石箱 Ore Crate: the ores
-    {"\xe7\xa5\x9d\xe5\x93\x81\xe7\xae\xb1", true, 19, -1, "", "", ""},   // 祝品箱 Gift Box: the gifts and cooked food (the Garums too)
-    {"\xe6\x9b\xb8\xe7\xae\xb1", false, 15, -1, "", "\xe8\xa1\x93\xe6\x9b\xb8", "IID_\xe7\xa7\x98\xe8\x94\xb5\xe3\x81\xae"},   // 書箱 Manual Crate: the manuals
-    {"\xe7\xa7\x98\xe8\x94\xb5\xe3\x81\xae\xe6\x9b\xb8\xe7\xae\xb1", false, 15, -1, "IID_\xe7\xa7\x98\xe8\x94\xb5\xe3\x81\xae", "\xe8\xa1\x93\xe6\x9b\xb8", ""},   // 秘蔵の書箱 Treatise Crate: the treatises
-    {"\xe6\x8c\x87\xe8\xbc\xaa\xe7\xae\xb1", false, 29, -1, "", "\xe3\x81\xae\xe6\x8c\x87\xe8\xbc\xaa", ""},   // 指輪箱 Ring Crate: the rings
-    {"\xe5\xae\x9d\xe7\x8f\xa0\xe7\xae\xb1", false, 29, -1, "", "\xe3\x81\xae\xe5\xae\x9d\xe7\x8f\xa0", ""},   // 宝珠箱 Gem Box: the gems
+    {"\xe8\x82\x89\xe7\xae\xb1", true, 20, 0, "", "", ""},   // 肉箱 [Meat Crate]
+    {"\xe9\xad\x9a\xe7\xae\xb1", true, 20, 1, "", "", ""},   // 魚箱 [Fish Crate]
+    {"\xe9\x87\x8e\xe8\x8f\x9c\xe7\xae\xb1", true, 20, 2, "", "", ""},   // 野菜箱 [Vegetable Crate]
+    {"\xe9\x89\xb1\xe7\x9f\xb3\xe7\xae\xb1", true, 13, -1, "", "", ""},   // 鉱石箱 [Ore Crate]
+    {"\xe7\xa5\x9d\xe5\x93\x81\xe7\xae\xb1", true, 19, -1, "", "", ""},   // 祝品箱 [Gift Box]; the theatre's rewards draw from it too
+    {"\xe6\x9b\xb8\xe7\xae\xb1", false, 15, -1, "", "\xe8\xa1\x93\xe6\x9b\xb8", "IID_\xe7\xa7\x98\xe8\x94\xb5\xe3\x81\xae"},   // 書箱 [Manual Crate]; 術書 [manual], not 秘蔵の [treatise]
+    {"\xe7\xa7\x98\xe8\x94\xb5\xe3\x81\xae\xe6\x9b\xb8\xe7\xae\xb1", false, 15, -1, "IID_\xe7\xa7\x98\xe8\x94\xb5\xe3\x81\xae", "\xe8\xa1\x93\xe6\x9b\xb8", ""},   // 秘蔵の書箱 [Treatise Crate]; 秘蔵の [treatise], 術書 [manual]
+    {"\xe6\x8c\x87\xe8\xbc\xaa\xe7\xae\xb1", false, 29, -1, "", "\xe3\x81\xae\xe6\x8c\x87\xe8\xbc\xaa", ""},   // 指輪箱 [Ring Crate]; の指輪 [ring]
+    {"\xe5\xae\x9d\xe7\x8f\xa0\xe7\xae\xb1", false, 29, -1, "", "\xe3\x81\xae\xe5\xae\x9d\xe7\x8f\xa0", ""},   // 宝珠箱 [Gem Box]; の宝珠 [gem]
 };
 const char* const kShuffleCrates[] = {
-    "\xe9\xab\x98\xe7\xb4\x9a\xe8\x82\x89\xe7\xae\xb1",   // 高級肉箱 Luxury Meat Crate
-    "\xe9\xab\x98\xe7\xb4\x9a\xe9\xad\x9a\xe7\xae\xb1",   // 高級魚箱 Luxury Fish Crate
-    "\xe9\xab\x98\xe7\xb4\x9a\xe9\x87\x8e\xe8\x8f\x9c\xe7\xae\xb1",   // 高級野菜箱 Luxury Veg. Crate
+    "\xe9\xab\x98\xe7\xb4\x9a\xe8\x82\x89\xe7\xae\xb1",   // 高級肉箱 [Luxury Meat Crate]
+    "\xe9\xab\x98\xe7\xb4\x9a\xe9\xad\x9a\xe7\xae\xb1",   // 高級魚箱 [Luxury Fish Crate]
+    "\xe9\xab\x98\xe7\xb4\x9a\xe9\x87\x8e\xe8\x8f\x9c\xe7\xae\xb1",   // 高級野菜箱 [Luxury Veg. Crate]
 };
 const char* const kMixedCrates[] = {
-    "\xe6\xb5\x81\xe3\x82\x8c\xe3\x81\xae\xe6\x9c\xa8\xe7\xae\xb1",   // 流れの木箱 Washed-Up Crate
-    "\xe8\xac\x8e\xe3\x81\xae\xe7\xae\xb1",   // 謎の箱 Mystery Box
+    "\xe6\xb5\x81\xe3\x82\x8c\xe3\x81\xae\xe6\x9c\xa8\xe7\xae\xb1",   // 流れの木箱 [Washed-Up Crate]
+    "\xe8\xac\x8e\xe3\x81\xae\xe7\xae\xb1",   // 謎の箱 [Mystery Box]
 };
 
-// randomizer/crates.py crate_band(): A for a special weapon, else its rank's band
+// >> special weapons count as A, whatever rank they need <<
 int crate_band(const std::string& key) { return pool_special(key) ? kA : (pool_rank(key) - 1) / 2; }
 bool in_bands(const std::vector<int>& bands, int b) { return std::find(bands.begin(), bands.end(), b) != bands.end(); }
-// randomizer/crates.py pick(): one of `candidates` not in `used` (all of them when every one is), noted in `used`
+// >> one not used yet; any of them once all are <<
 std::string pick(uint64_t& s, const std::vector<std::string>& candidates, std::set<std::string>& used) {
     std::vector<std::string> fresh;
     for (const std::string& k : candidates)
@@ -80,15 +76,15 @@ std::string pick(uint64_t& s, const std::vector<std::string>& candidates, std::s
     used.insert(k);
     return k;
 }
-// randomizer/crates.py shuffle(): Fisher-Yates
+// >> Fisher-Yates <<
 void shuffle(uint64_t& s, std::vector<uint16_t>& w) {
     for (size_t i = w.size(); i-- > 1;) std::swap(w[i], w[static_cast<size_t>(splitmix64(s) % (i + 1))]);
 }
 using Rows = std::vector<std::pair<std::string, uint16_t>>;
-// randomizer/crates.py draw_crate()
 Rows draw_crate(uint64_t& s, const std::string& group, Rows rows, const std::unordered_map<std::string, int>& stuff) {
     const std::vector<std::string>& weapons_all = pool_weapons();
     const bool cleansing_in = std::find(weapons_all.begin(), weapons_all.end(), kCleansing) != weapons_all.end();
+    // >> weapon crates: weapons by rank band, shields and staves by type; the rest stays <<
     for (const WeaponCrate& c : kWeaponCrates) {
         if (group != c.group) continue;
         std::vector<std::string> weapons;
@@ -110,6 +106,7 @@ Rows draw_crate(uint64_t& s, const std::string& group, Rows rows, const std::uno
         if (c.cleansing && cleansing_in) rows.push_back({kCleansing, c.cleansing});
         return rows;
     }
+    // >> smithy boxes: by rank band too, at the box's forged level <<
     for (const SmithyBox& c : kSmithyBoxes) {
         if (group != c.group) continue;
         std::vector<std::string> weapons;
@@ -125,6 +122,7 @@ Rows draw_crate(uint64_t& s, const std::string& group, Rows rows, const std::uno
         if (!blade.empty()) rows.push_back({blade, least});
         return rows;
     }
+    // >> kind crates: missing items join at the least weight, then the weights are shuffled <<
     for (const KindRule& c : kKindCrates) {
         if (group != c.group) continue;
         uint16_t least = 0;
@@ -150,6 +148,7 @@ Rows draw_crate(uint64_t& s, const std::string& group, Rows rows, const std::uno
         for (size_t i = 0; i < rows.size(); ++i) rows[i].second = w[i];
         return rows;
     }
+    // >> luxury food: same items, weights shuffled <<
     for (const char* g : kShuffleCrates) {
         if (group != g) continue;
         std::vector<uint16_t> w;
@@ -158,6 +157,7 @@ Rows draw_crate(uint64_t& s, const std::string& group, Rows rows, const std::uno
         for (size_t i = 0; i < rows.size(); ++i) rows[i].second = w[i];
         return rows;
     }
+    // >> mixed crates: anything; the weighted draw <<
     for (const char* g : kMixedCrates) {
         if (group != g) continue;
         for (auto& r : rows) r.first = pool_weighted(s);
@@ -182,7 +182,7 @@ uint16_t rd16(const Bin& b, uint64_t at) { return static_cast<uint16_t>(b.u8(at)
 void wr16(Grow& e, uint64_t at, uint16_t v) { std::memcpy(e.data().data() + at, &v, 2); }
 }  // namespace
 
-// randomizer/crates.py apply_crates(): Item.bin, after the shops' edit (the item pool read from the vanilla file)
+// >> runs after the shops' edit; the item pool is the vanilla file's <<
 void edit_crates(const NxModFile* file, void*) {
     if (!pool_known()) {
         NXLOG_W(kTag, "randomizer: Item.bin: no item pool: the crates are left as they are");
@@ -229,7 +229,7 @@ void edit_crates(const NxModFile* file, void*) {
     std::vector<uint8_t> out = d;
     if (!plans.empty()) {
         Grow e(d.data(), d.size());
-        // every in-place write before the first insert: the grown groups' counts and the line numbers after a grown group
+        // >> in-place writes before any insert, which moves the rest; high halves: +0x10 row count, +0x14 sheet line <<
         std::vector<uint32_t> added(t.groups.size(), 0);
         for (const auto& [g, rows] : plans) added[g] = static_cast<uint32_t>(rows.size() > t.groups[g].n ? rows.size() - t.groups[g].n : 0);
         uint32_t shift = 0;
@@ -260,6 +260,7 @@ void edit_crates(const NxModFile* file, void*) {
                 wr16(e, r + f_weight, rows[i].second);
             }
             if (rows.size() <= gr.n) continue;
+            // >> new rows: copies of the group's last; then their own item, weight and numbers <<
             const size_t extra = rows.size() - gr.n;
             const uint64_t last = gr.child + uint64_t(t.rec_size) * (gr.n - 1), end = last + t.rec_size;
             const std::vector<uint8_t> row(e.data().begin() + static_cast<std::ptrdiff_t>(last),

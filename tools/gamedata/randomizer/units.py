@@ -1,29 +1,10 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""The unit randomizer, in Python: the test oracle for runtime/games/ObeliskChamber/randomizer/randomizer.cpp ([fefw] randomize_units),
-and the second Eshmel's draw ([fefw] randomize_eshmel).
+"""The unit swap ([fefw] randomize_units) and the second Eshmel's draw (randomize_eshmel).
+Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer.cpp.
 
-    python -I tools/gamedata/randomize_units.py <romfs> --seed 1234 [--force Anh=Tro,Lin=Kou] [-o Person.bin] [--show SC00_04 SC00_05]
-
-It prints the same mapping lines and checksum as the runtime's log, so a run of the game can be checked against it.
-
-How a swap works. A character is a 識別子 (identifier, e.g. Kai) in GameData/Person.bin. Each identifier has a base record (PID_カイ: the
-one with its own model, AID_カイ) and a record for each story appearance (PID_SC00_05_カイ, which borrows the base's model through
-アセット流用). Placements (GameData/Dispos/*.bin), event scripts and AI arguments all name those PIDs, so nothing outside Person.bin has
-to change: for every record of an identifier being replaced, the record is made to look like the replacement's base record:
-
-    名前            the name (MPID_*)                       <- the replacement's
-    アセットフラグ   the model (AID_*), base records          <- the replacement's AID
-    アセット流用     the model, borrowed, story records       <- the character's own base PID (which now has the replacement's AID)
-    性別            gender (the body's animations)           <- the replacement's
-
-A story record never borrows the replacement's base: when the replacement is itself replaced, that base looks like someone else.
-One story record has no 識別子 but borrows a pool character's base (Hannibal's Trial, PID_SC12_08_ハンニバル): it takes the
-replacement's 名前 and 性別 too, and nothing else (owner, 2026-12-05). Two hub records have no 識別子 and a model of their own, but
-name a pool character's base as their オリジナル (original_records): they take the replacement's 名前, アセットフラグ and 性別.
-
-Every edit replaces a pointer with another that is already in the file, so the file keeps its size and layout. The PID, class, stats,
-items, skills, affiliation and 識別子 (which the game uses to tell the routes apart) stay the slot's own. Records with no model of their
-own and none borrowed are dragon forms (JID_ダグザ竜: the class is the model) and are never touched, so a replaced Dagda keeps his dragon.
+In Person.bin a character is an 識別子 [identifier] such as Kai: a base record with its own model (PID_カイ [Cai]) and one record per
+story appearance that borrows it (アセット流用 [borrowed asset]). A replaced character's records take the replacement's 名前 [name],
+性別 [sex] and, where they have their own, アセットフラグ [asset flag], the model. The rest is the slot's own.
+Records with no model at all are dragon forms; they stay as they are.
 """
 import os
 import struct
@@ -33,84 +14,66 @@ import gamedata_edit
 
 from .common import F_AID, F_GENDER, F_IDENT, F_NAME, F_REUSE, PAIRS_PER_LINE, SplitMix64, fnv1a64
 
-# The pool, by 識別子, in Person.bin's order: the characters shuffled among themselves. Every one has a model and a portrait of its own: a
-# portrait (フェイス in AssetTable.bin 容姿情報, UI/Face/<n>) numbered under 300; 3xx are the generic class portraits. Of the 140 with a human
-# model: the 82 placed on some map (Arago, Vandahl and Drake have theirs on their Underworld entries, FID_*冥闘士), then 31 never placed:
-# 14 that look playable (Mic Nin Yan Noc Sop Cat Ned Zac Maj Cle Kir Iio Mys Guj), the 8 gods (Sot Fot Juf Ish Jun Smi Cla Car), 8 NPCs
-# with a unique look (Gra Nom Gan Kar Ver Gab Orp Han) and Katarina (Kat, no English name). Left out: Eshmel (Ism, the Prologue / Part 3
-# protagonist); Balor (Bal, only ever a dragon, no face) and Oktar (Oct), whose models are not in AssetTable.bin; the generic-looking:
-# placed on maps, Har Ger Hoo Jan Win Yas; never placed, Lan Tul Sua Lle Miw Has Kon Nas Hed Get Zon Kyo Tsi Sam Cou Ten Crn, and Rox
-# (Troy's portrait). Randa (Lan) and Kumos (Kon) have portraits but stock models: left out by choice. "Maｄ" (Mandalan) really ends in a
-# full-width ｄ.
+# >> the pool, in Person.bin's order: each has a model and a portrait of its own (numbered under 300; 3xx are generic) <<
+# >> left out: Eshmel, Balor and Oktar (no model), the generic-looking; Maｄ [Mandalan] really ends in a full-width ｄ <<
 POOL = """
     Kai Tia Pet Hur Bel Gat Max Gol Dan Dit Fab Esm Mic Orh Die Lor Set Nin Seo Bon Tob Lil Lys Tal Urs Lou Sim Fia Led Buc
     Sci Oly Moo Anh Naz Sar Dai Hal Kou Tro Sot Fot Juf Dag Lyr Ish Mna Sol Jun Mar Smi Cla Car Aur Guj Yan Iio Pep Noc Sop
     Cat Ned Zac Maj Ven Ini Jas Ale Nuz Cen Asw Cle Mys Nat Hri Kir Ann Gra Kra Tah Cas Nom Lon Cir Che Shi Hyo Gan Gil Zen
     Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre Qui Dra Coh Mhm Ver Gab Orp Kat Han
 """.split()
-# The second Eshmel ([fefw] randomize_eshmel, experimental). Eshmel's own slot is never replaced: the game hands the player's avatar
-# settings (sex, hairstyle, outfit, skin and hair colours, all look conditions on AID_イシュマール) to a look only through Eshmel's own
-# record, so with that record wearing someone else both the creator and every copy of the look break. Instead a second Eshmel joins the
-# pool as a look of its own: KASUMI_AID, a look key no vanilla entry has, with the parts drawn from the seed (draw_kasumi). Every vanilla
-# look entry with an AID_イシュマール alternative gets an alternative for KASUMI_AID beside it, the drawn parts already satisfied
-# (kasumi_alternatives), so the entries keep their order. It has no slot of its own, so Kumos (KASUMI_SLOT, never placed on a map) joins
-# as a slot only. In Person.bin its slot takes its name ID (KasumiLook.mpid: ESHMEL_MPID, or KASUMI_MPID for the hooded easter egg)
-# and KASUMI_AID (strings the file grows by) and the drawn sex as 性別.
-KASUMI_IDENT = "Ksm"                    # how randomize_force and the log name it
-KASUMI_MPID = "MPID_Kasumi"             # the easter egg's name ID: Kasumi (ObeliskChamber_msg.cpp adds the text)
-ESHMEL_MPID = "MPID_Eshmel"             # a random draw's: ObeliskChamber_msg.cpp copies each language's vanilla MPID_Ishmal text ("Eshmel")
-                                        # into it (MPID_Ishmal itself shows the player's custom name)
-KASUMI_AID = "AID_カスミ"
-KASUMI_SLOT = "Kon"                     # Kumos: a slot only while the second Eshmel is in
-KASUMI_SLOT_FORM = "コン・ムー"            # his asset key: he has no Underworld form, and gets one (as UNDERWORLD_FORMS) while he is in.
-                                        # His own look is never handed out, but randomize_force may put it on someone (Lin=Kon).
-ESHMEL_AID = "AID_イシュマール"
-ESHMEL_VOICE = "Ism0"                   # + M / F: Eshmel's voice code (AssetTable.bin ボイス), its lines and clips (Levelup.msbt, V_EN.bin...)
-KASUMI_VOICE = "Ksm0"                   # + M / F: the second Eshmel's own, copies of Eshmel's of her sex (quotes.copy_lines, voices.py)
-ESHMEL_HOOD = "AID_イシュマールフード"     # a story variable (Variable.bin) in vanilla: the hooded look
-ESHMEL_STORY = ("AID_イシュマール浮遊", "!イシュマール支援")   # story-only alternatives left out: the floating form, no shadow in Parts 1-2
-SEXES, HEADS, BODIES, SKINS, HAIRS = ("男", "女"), "ABCD", "ABCDE", 12, 16      # the creator's lists, in data order
-# The easter egg: 1 draw in KASUMI_EGG_ODDS is hooded, with the owner's own Eshmel (female, hairstyle B, outfit B, skin 2, hair 3).
+
+# >> the second Eshmel: joins the pool as a look only, parts drawn from the seed <<
+# >> Eshmel's own slot is never replaced: the game gives the avatar settings only to Eshmel's own record <<
+KASUMI_IDENT = "Ksm"   # >> id for debugging and logging <<
+KASUMI_MPID = "MPID_Kasumi"   # >> second eshmel <<
+ESHMEL_MPID = "MPID_Eshmel"   # a random draw's; MPID_Ishmal would show the player's custom name
+KASUMI_AID = "AID_カスミ"   # [Kasumi]
+KASUMI_SLOT = "Kon"   # Kumos; never on a map, so a slot only
+KASUMI_SLOT_FORM = "コン・ムー"   # [Kumos]; has no Underworld form, so he gets one while he is in
+
+ESHMEL_AID = "AID_イシュマール"   # [Eshmel]
+ESHMEL_VOICE = "Ism0"   # + M / F; Eshmel's voice code
+KASUMI_VOICE = "Ksm0"   # + M / F; hers, copies of Eshmel's lines and clips
+ESHMEL_HOOD = "AID_イシュマールフード"   # [Eshmel's hood]; a story variable in vanilla
+ESHMEL_STORY = ("AID_イシュマール浮遊", "!イシュマール支援")   # [Eshmel floating], [Eshmel's support]; story-only, left out
+SEXES, HEADS, BODIES, SKINS, HAIRS = ("男", "女"), "ABCD", "ABCDE", 12, 16   # [male], [female]; all in data order
+
+# >> 1 in 50 is hooded, look modeled after my playthroughs eshmel <<
 KASUMI_EGG_ODDS = 50
-KASUMI_EGG = ("女", "B", "B", 2, 3)
-KASUMI_RIGS = {"男": "015", "女": "016"}
-KASUMI_SALT = 0x4B4153554D49            # "KASUMI": the look's generator is the seed's, apart from the shuffle's
-# The most shuffles make_mapping() tries for a draw where nobody keeps their own look.
+KASUMI_EGG = ("女", "B", "B", 2, 3)   # [female], hairstyle, outfit, skin, hair
+KASUMI_RIGS = {"男": "015", "女": "016"}   # [male], [female]
+KASUMI_SALT = 0x4B4153554D49   # "KASUMI"
+
+# >> tries for a shuffle where nobody keeps their own look <<
 SHUFFLE_TRIES = 1000
-F_ORIG = "オリジナル"
-# The Underworld generals' speaker records (PID_冥将_カイ, ...): placed on no map, but named as the speaker of the Underworld generals'
-# map talk and death quotes (Msg 3_ISM_Battle, Die, 1_KAI_Battle: "冥将_カイ"). They have no identifier; their model (AID_カイ) says whose
-# they are, so they follow that character's replacement (name, model, sex) as its own records do. The dragon ones (PID_竜化_ダグザ冥将,
-# PID_ダグザ竜_冥将) are not these. Their portraits: assets.py apply_assets step 8.
-GENERAL_PREFIX = "PID_冥将_"
-# Hub copies of a character (original_records): no identifier, nothing borrowed, a model of their own, and オリジナル = the character's
-# base PID. In the vanilla files: the perch Fortuna of Part 3 Dagsion (PID_拠点_止まり木フォトナ, AID_止まり木フォトナ: Fortuna without
-# her head accessory; HubDispos/Hub_000 キャラISM_A1_3部) and Alexandra before her match (PID_拠点_対戦前アレキサンドラ, AID_アレキサンドラ;
-# Hub_000, Part 1 Ch. 6/7). Placed by those PIDs, so they kept the vanilla model (owner, 2026-12-14): they follow the character's
-# replacement (name, model, sex) as its own records do.
+F_ORIG = "オリジナル"   # [original]
+# >> the Underworld generals' speaker records: on no map; their model says whose they are <<
+GENERAL_PREFIX = "PID_冥将_"   # [Underworld general]
 
 
 class Character:
-    """An identifier and its base record: the values a replacement hands over."""
+    """What a replacement hands over, from its base record."""
 
     def __init__(self, ident, rec, key, name_ptr, aid_ptr, key_ptr, gender, mpid, aid=None):
         self.ident, self.rec, self.key = ident, rec, key
         self.name_ptr, self.aid_ptr, self.key_ptr, self.gender, self.mpid = name_ptr, aid_ptr, key_ptr, gender, mpid
-        self.aid = aid          # the model's asset key, AID_カイ
-        self.look = None        # the second Eshmel: its KasumiLook (it has no record: rec, the pointers and key are None / "")
+        self.aid = aid   # AID_カイ [Cai]
+        self.look = None   # the second Eshmel's KasumiLook; it has no record
 
     def label(self):
-        """How the log names a character: identifier and name ID, e.g. Kai(Kai), Tro(Troja)."""
+        """As the log names it: Tro(Troja)."""
         return "%s(%s)" % (self.ident, (self.mpid or "").replace("MPID_", ""))
 
 
 class Person:
     def __init__(self, data):
         self.b = gamedata_bin.GameDataBin(bytes(data))
-        self.t = self.b.table("個人")
+        self.t = self.b.table("個人")   # [person]
         self.f = {n: self.t.field(n).off for n in (F_NAME, F_IDENT, F_GENDER, F_REUSE, F_AID, F_ORIG)}
-        self.chars = []          # file order of the base records
+        self.chars = []   # in file order
         self.by_ident = {}
+
         for rec in self.t.records():
             ident = self.b.string(rec + self.f[F_IDENT])
             if not ident or ident in self.by_ident:
@@ -124,7 +87,7 @@ class Person:
             self.by_ident[ident] = c
 
     def find(self, name):
-        """A character by identifier (Kai), name ID with or without MPID_ (Troja), or PID with or without PID_; any case."""
+        """By identifier (Kai), name ID (Troja) or PID; any case."""
         n = name.strip().lower().replace(" ", "")
         for c in self.chars:
             keys = {c.ident.lower(), (c.mpid or "").lower(), (c.mpid or "").lower().replace("mpid_", ""), c.key.lower(),
@@ -135,40 +98,37 @@ class Person:
 
 
 class KasumiLook:
-    """The second Eshmel's parts: sex (男 / 女), hairstyle (A-D), outfit (A-E), skin (1-12), hair colour (1-16), and the hood."""
+    """The second Eshmel's parts: sex, hairstyle, outfit, skin, hair colour, hood."""
 
     def __init__(self, sex, head, body, skin, hair, hood=False):
         self.sex, self.head, self.body, self.skin, self.hair, self.hood = sex, head, body, skin, hair, hood
 
     def terms(self):
-        """The avatar conditions this look satisfies."""
-        t = {self.sex, "頭部" + self.head, "身体" + self.body, "肌色%d" % self.skin, "髪色%d" % self.hair}
+        """The avatar conditions it satisfies."""
+        t = {self.sex, "頭部" + self.head, "身体" + self.body, "肌色%d" % self.skin, "髪色%d" % self.hair}   # [head], [body], [skin colour], [hair colour]
         return t | {ESHMEL_HOOD} if self.hood else t
 
     def gender(self):
         return 1 if self.sex == "男" else 2
 
     def portrait(self):
-        """The Eshmel portrait entry (容姿) its own is a copy of."""
-        return "イシュマール" + self.sex + self.head + ("フード" if self.hood else "")
+        """The Eshmel portrait hers is a copy of."""
+        return "イシュマール" + self.sex + self.head + ("フード" if self.hood else "")   # [Eshmel], [hood]
 
     def voice(self):
-        """Her own voice code: Eshmel's lines and clips copied (quotes.copy_lines, voices.add_voice), naming her slot as the speaker."""
         return KASUMI_VOICE + ("M" if self.sex == "男" else "F")
 
     def eshmel_voice(self):
-        """Eshmel's voice code of her sex, the one her lines and clips are copies of."""
         return ESHMEL_VOICE + ("M" if self.sex == "男" else "F")
 
     def mpid(self):
-        """Its name ID: Kasumi for the hooded easter egg, Eshmel otherwise."""
+        """My eshmel is Kasumi, the rest Eshmel."""
         return KASUMI_MPID if self.hood else ESHMEL_MPID
 
     def rig(self):
         return KASUMI_RIGS[self.sex]
 
     def face_skin(self):
-        """The skin of the rig its portrait shows: the Eshmel entry's face is <rig>_<head>HoodOff, or HoodOn with the hood."""
         return self.head + ("HoodOn" if self.hood else "HoodOff")
 
     def describe(self):
@@ -176,7 +136,7 @@ class KasumiLook:
 
 
 def is_avatar_term(term):
-    """A condition the player's avatar settings decide: 男, 女, 頭部A-D, 身体A-E, 肌色N, 髪色N, the hood."""
+    """A condition the player's avatar settings decide."""
     if term in SEXES or term == ESHMEL_HOOD:
         return True
     for pre, values in (("頭部", HEADS), ("身体", BODIES)):
@@ -189,7 +149,7 @@ def is_avatar_term(term):
 
 
 def draw_kasumi(seed, hood=False):
-    """The second Eshmel's look for a seed: 1 in KASUMI_EGG_ODDS (or always, with hood) the easter egg, else every part at random."""
+    """The order of the draws is part of every seed."""
     rng = SplitMix64(seed ^ KASUMI_SALT)
     if rng.next() % KASUMI_EGG_ODDS == 0 or hood:
         return KasumiLook(*KASUMI_EGG, hood=True)
@@ -202,7 +162,7 @@ def draw_kasumi(seed, hood=False):
 
 
 def kasumi_character(look):
-    """The second Eshmel as a replacement: no record, a name and model the file does not have yet."""
+    """A replacement with no record; its name and model are new strings."""
     c = Character(KASUMI_IDENT, None, "", None, None, None, look.gender(), look.mpid(), KASUMI_AID)
     c.look = look
     return c
@@ -213,9 +173,7 @@ def kasumi_line(look):
 
 
 def kasumi_alternatives(alts, look):
-    """The alternatives of a look entry's condition (lists of terms) that the second Eshmel gets beside Eshmel's: each with
-    AID_イシュマール becomes KASUMI_AID, the avatar terms the look satisfies dropped; one needing another part, or a story-only one, is left
-    out; and one the entry already has, or twice, only once."""
+    """Eshmel's alternatives, for the second Eshmel; story-only ones and other parts are left out."""
     out = []
     terms = look.terms()
     for alt in alts:
@@ -236,7 +194,7 @@ def kasumi_alternatives(alts, look):
 
 
 def parse_force(text):
-    """[(original, replacement)] and warnings; an entry that is not original=replacement is skipped, as the runtime does."""
+    """The (original, replacement) pairs, and warnings."""
     pairs, warn = [], []
     for part in (text or "").split(","):
         if not part.strip():
@@ -250,20 +208,17 @@ def parse_force(text):
 
 
 def is_kasumi_name(name):
-    """The second Eshmel, as randomize_force names it, whatever its draw is named: Ksm, Kasumi or MPID_Kasumi, any case."""
+    """Ksm, Kasumi or MPID_Kasumi; any case."""
     return name.strip().lower().replace(" ", "") in (KASUMI_IDENT.lower(), KASUMI_MPID.lower(), KASUMI_MPID[5:].lower())
 
 
 def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
-    """[(original Character, replacement Character)] and warnings. Forced pairs first, in the order given. Then the pool characters not
-    forced (originals) and those not yet used as a replacement (candidates), each in Person.bin's order: the candidates are shuffled
-    (Fisher-Yates, from the last), and original i takes candidate i. Nobody keeps their own look: while an original drew itself, the
-    candidates are shuffled again, from where they are, with the same generator (about 2.7 shuffles for the full pool). Only a lone
-    candidate, or SHUFFLE_TRIES shuffles that all failed (which a real pool cannot do), can leave someone as themselves.
-    With `kasumi` (kasumi_character()), the second Eshmel is the last candidate and KASUMI_SLOT an original only; a forced pair may name
-    it as a replacement."""
+    """The (original, replacement) pairs, and warnings.
+    Forced pairs first; the rest of the pool is shuffled until nobody drew themselves (about 2.7 times).
+    kasumi: the last candidate; Kumos joins as a slot only."""
     warn = []
     used, done, out = set(), set(), []
+
     for a, b in force:
         ca, cb = person.find(a), person.find(b)
         if kasumi is not None and is_kasumi_name(b):
@@ -277,15 +232,18 @@ def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
         out.append((ca, cb))
         done.add(ca.ident)
         used.add(cb.ident)
+
     for ident in pool:
         if ident not in person.by_ident:
             warn.append("pool: no character %s in Person.bin" % ident)
+
     slots = set(pool) | ({KASUMI_SLOT} if kasumi is not None else set())
     pool = set(pool)
     origs = [c for c in person.chars if c.ident in slots and c.ident not in done]
     cands = [c for c in person.chars if c.ident in pool and c.ident not in used]
     if kasumi is not None and kasumi.ident not in used:
         cands.append(kasumi)
+
     rng = SplitMix64(seed)
     n = min(len(origs), len(cands))
     for _ in range(SHUFFLE_TRIES):
@@ -294,6 +252,7 @@ def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
             cands[i], cands[j] = cands[j], cands[i]
         if len(cands) < 2 or all(origs[i] is not cands[i] for i in range(n)):
             break
+
     out += zip(origs[:n], cands[:n])
     for c in origs[n:]:
         warn.append("pool: no replacement left for %s" % c.ident)
@@ -301,13 +260,13 @@ def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
 
 
 def apply(data, mapping):
-    """The edited Person.bin and a report: [(record key, what changed)], [(record key) skipped: no model of its own (dragon forms)]."""
+    """The edited file, what changed by record, and the dragon forms left alone."""
     p = Person(data)
     b, f = p.b, p.f
     out = bytearray(data)
     swap = {o.ident: (o, r) for o, r in mapping if o.ident != r.ident}
     changed, skipped = [], []
-    new_strings = []    # (pointer field, string): the second Eshmel's name and model, which the file does not have yet
+    new_strings = []   # the second Eshmel's name and model
 
     def put_ptr(off, value):
         assert off in b.ptrs, "0x%x is not a pointer field" % off
@@ -317,7 +276,7 @@ def apply(data, mapping):
             struct.pack_into("<Q", out, gamedata_bin.HEADER + off, value)
 
     def wear(rec, r, model):
-        """The record takes the replacement's name, its model (when asked) and its sex; what changed, for the report."""
+        """Takes the replacement's name, sex and, when asked, model."""
         what = []
         kasumi = r.look is not None
         if b.ptr(rec + f[F_NAME]) is not None and (r.name_ptr is not None or kasumi):
@@ -339,15 +298,13 @@ def apply(data, mapping):
             skipped.append(b.key(rec))
             continue
         what = wear(rec, r, aid is not None)
-        # A borrowed model points at the character's own base record, which now carries the replacement's model. Never at the
-        # replacement's base: that one is edited too when the replacement is itself replaced (Lin -> Tro, Tro -> Mhm made Lind's
-        # slot look like Mahadu). Only a record that borrowed another character's base changes here.
+        # >> borrow from the slot's own base, never the replacement's; that one may be replaced too <<
         if reuse is not None and reuse != o.key_ptr:
             put_ptr(rec + f[F_REUSE], o.key_ptr)
             what.append("borrowed model")
         changed.append((b.key(rec), what))
-    # A record with no identifier that borrows a replaced character's base (Hannibal's Trial, PID_SC12_08_ハンニバル: the only one)
-    # already wears the replacement through that base; its name and gender follow too (owner, 2026-12-05). Its class and stats stay.
+
+    # >> Hannibal's Trial: no identifier, borrows a base; only name and sex follow <<
     borrowed = {o.key_ptr: r for o, r in swap.values()}
     for rec in p.t.records():
         reuse = b.ptr(rec + f[F_REUSE])
@@ -355,12 +312,12 @@ def apply(data, mapping):
         if r is None or b.string(rec + f[F_IDENT]):
             continue
         changed.append((b.key(rec), wear(rec, r, False)))
-    # The Underworld generals' speaker records (GENERAL_PREFIX) follow the replacement of the character whose model they wear.
+
     for rec, o, r in general_records(p, swap):
         changed.append((b.key(rec), wear(rec, r, True)))
-    # The hub copies (original_records) follow the replacement of the character they copy.
     for rec, o, r in original_records(p, swap):
         changed.append((b.key(rec), wear(rec, r, True)))
+
     if new_strings:
         e = gamedata_edit.Editor(bytes(out))
         for off, text in new_strings:
@@ -370,8 +327,7 @@ def apply(data, mapping):
 
 
 def general_records(p, swap):
-    """(record, original, replacement) for each Underworld general's speaker record (GENERAL_PREFIX: no identifier, nothing borrowed)
-    whose model is a replaced character's, in file order. `swap`: {identifier: (original, replacement)} of the replaced ones."""
+    """(record, original, replacement) of the Underworld generals with a replaced character's model."""
     b, f = p.b, p.f
     by_aid = {o.aid: (o, r) for o, r in swap.values() if o.aid}
     for rec in p.t.records():
@@ -384,8 +340,7 @@ def general_records(p, swap):
 
 
 def original_records(p, swap):
-    """(record, original, replacement) for each hub copy (no identifier, nothing borrowed, a model of its own; the comment after
-    GENERAL_PREFIX names them) whose オリジナル is a replaced character's base record, in file order."""
+    """The same for the hub copies (perch Fortuna, pre-match Alexandra): オリジナル [original] names their character."""
     b, f = p.b, p.f
     by_key = {o.key: (o, r) for o, r in swap.values()}
     for rec in p.t.records():
@@ -397,21 +352,19 @@ def original_records(p, swap):
 
 
 def generals(data, mapping):
-    """{speaker record key: the original character's asset key} for apply_assets() step 8: PID_冥将_カイ -> AID_カイ when Cai's slot is
-    replaced."""
+    """Underworld general -> its own asset key: PID_冥将_カイ -> AID_カイ [Cai]."""
     p = Person(data)
     swap = {o.ident: (o, r) for o, r in mapping if o.ident != r.ident}
     return {p.b.key(rec): o.aid for rec, o, _ in general_records(p, swap)}
 
 
 def asset_swaps(mapping):
-    """{original's asset key: replacement's}, for apply_assets(): AID_リンド -> AID_ソレル when Lind's slot wears Solel."""
+    """Asset key -> its replacement's: AID_リンド [Lind] -> AID_ソレル [Solel]."""
     return {o.aid: r.aid for o, r in mapping if o.ident != r.ident and o.aid and r.aid}
 
 
 def speaker_renames(mapping):
-    """{speaker: new speaker} for level-up lines: a replacement's lines name the slot that wears its look (クラプカ -> ライラー when Lyrah's
-    slot wears Krapka). Speakers are base PIDs without PID_."""
+    """Speaker -> the slot that wears its look: クラプカ [Klapka] -> ライラー [Lyrah]."""
     out = {}
     for o, r in mapping:
         if o.ident != r.ident and o.key.startswith("PID_") and r.key.startswith("PID_"):
@@ -420,12 +373,12 @@ def speaker_renames(mapping):
 
 
 def kasumi_speaker(mapping):
-    """The speaker of the second Eshmel's lines: the base PID (without PID_) of the slot that wears her, or None."""
+    """The slot that wears the second Eshmel, or None."""
     return next((o.key[4:] for o, r in mapping if r.look is not None and o.key.startswith("PID_")), None)
 
 
 def mapping_lines(seed, mapping):
-    """The log's mapping: a line with the seed and the number of pairs, then the pairs, PAIRS_PER_LINE to a line."""
+    """As the runtime logs it."""
     pairs = ["%s -> %s" % (o.label(), r.label()) for o, r in mapping]
     return ["randomizer: seed %d: %d pairs" % (seed, len(pairs))] + [
         "randomizer:   " + ", ".join(pairs[i:i + PAIRS_PER_LINE]) for i in range(0, len(pairs), PAIRS_PER_LINE)]
@@ -442,9 +395,10 @@ def show_placements(romfs, names, person_before, edited):
         path = os.path.join(romfs, "GameData", "Dispos", n if n.endswith(".bin") else n + ".bin")
         with open(path, "rb") as fh:
             d = gamedata_bin.GameDataBin(fh.read())
-        t = d.table("配置")
+        t = d.table("配置")   # [placement]
         off = t.field("個人").off
         recs = {after.b.key(r): r for r in after.t.records()}
+
         for group, rs in t.groups:
             for r in rs:
                 pid = d.string(r + off)

@@ -1,34 +1,14 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Spell randomization, in Python: the test oracle for runtime/games/ObeliskChamber/randomizer/randomizer_spells.cpp ([fefw]
-randomize_spells, randomize_spell_uses). The command line runs it (--spells shuffle|full, --spell-uses).
+"""Spells ([fefw] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin.
+Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_spells.cpp.
 
-How spells work. A spell is a skill (SID_ファイアー) whose 強制装備 is the spell item (IID_ファイアー, Item.bin 種類 5 black magic, 6 white);
-the item's 耐久 is its cast limit, one value for the whole game. Units learn spells from learning lists (Growth.bin, table 技能習得, one
-group per list, LID_カイ): a row with 技能タイプ 5 (black) or 6 (white) teaches its spell at that skill rank (技能レベル 1 E, 2 E+, 3 D,
-4 D+, 5 C, 6 C+, 7 B, 8 B+, 9 A, 10 A+, 11 S, 12 S+); a row with type 0 teaches it at a character level (レベル; 0: from the start).
-Each Person.bin record names its lists (技能習得), and may force spells on (強制魔法) or block them (除外魔法). Bosses also carry spell items
-in their map inventories (Dispos/*.bin, 配置, アイテム１-５). Tomes (Item.bin 付与スキル) teach a spell.
+    spell lists      drawn again, no spell twice; a row keeps its type and its rank or level
+                     shuffle: a spell of the same tier; full: any spell of the type; a level row always gets a high one
+    new lists        for the pool characters with none: black at D, C, B and A, then white
+    other magic      forced and excluded magic, the bosses' spells and the tomes: another spell of the same type
+    cast limits      randomize_spell_uses: at most 30; at least 5 for a low spell, 3 for a high one
 
-What changes (the owner's rules, docs/randomizer/HANDOFF.md step 4):
-  - every list with a spell row is drawn again, each with a generator of its own (the seed, SPELL_SALT and the list's name): the rank
-    rows in row order, then the level rows. A rank row keeps its rank and type (black stays black). "shuffle": a spell of the same tier
-    as the one it replaces (SPELLS: low = usually learnt at D/C, high = B/A/S); "full": any spell of that type. A level row gets a high
-    spell (both modes). No spell twice in a list (an enemy-only variant counts as its spell). Enemy lists (LID_…_敵) may also draw the
-    enemy-only variants (VARIANTS). Wandering Wall (WALL) is never the first black spell (the lowest black rank row), never a level
-    row's (a spell from the start), and never in Hong Hua's list (NO_WALL_LISTS).
-  - each pool character with no spell list at all (NEW_LIST_IDENTS; Kumos too while the second Eshmel is in) gets a new list,
-    "LID_魔法_<identifier>", with the layout most units have (NEW_LIST_RANKS: black D/C/B/A, then white D/C/B/A; low tier at D and C),
-    on every record; a record of a pool character whose lists teach no spell gets the character's main list (Mars's dragon form).
-  - forced magic (強制魔法) of pool characters' records: each spell becomes a random spell of its type (never Wandering Wall; the
-    summons are not spells here and stay); excluded magic (除外魔法): each blocked spell becomes a random one of its type.
-  - bosses' map inventories (a placement whose 個人 is a pool character's record): each spell item but Thanatos becomes a random spell
-    item of its type (enemy-only variants allowed, never Wandering Wall); generic enemies stay as they are. One draw per boss record
-    and inventory, so a map's _Display copy gets the same.
-  - the tomes (TOMES) teach a random spell of their spell's type (never Wandering Wall).
-  - randomize_spell_uses: every spell's cast limit (Item.bin 耐久) is drawn: USES_MAX at most, at least USES_MIN_LOW for a low spell
-    and USES_MIN_HIGH for a high one; an enemy-only variant takes its spell's.
-None of it depends on the unit swap or the Diadems (generators of their own), and every draw depends only on the seed and what it
-replaces, so each file can be edited on its own.
+Wandering Wall does not attack, so it is never a list's first black spell, a level row's, a boss's, a tome's or a forced one.
+Enemies can also draw the enemy-only copies. Thanatos stays with its boss.
 """
 import gamedata_bin
 import gamedata_edit
@@ -38,13 +18,14 @@ from .units import KASUMI_SLOT, POOL
 
 BLACK, WHITE = 5, 6
 LOW, HIGH = 0, 1
-# Every spell in the draw, in this order (a draw picks by index): (skill, item suffix after SID_/IID_, type, tier, English name).
-# Tiers: the rank each is usually learnt at in vanilla (D/C low, B/A/S high); the seven no list teaches by rank are high (owner), and
-# so is Wandering Wall (owner: so it never fills a low row). Left out: Solid Giant (Hulking Help) and Sandstorm Battalion
-# (Anhatolyah's summons, owner), Olympia's song (情動の呪歌, no spell item).
+
+# >> every spell, in the draw's order: name after SID_ and IID_, type, tier, English <<
+# >> low is usually learnt at D or C, high at B, A or S; Wandering Wall is high so that it never fills a low row <<
+# >> left out: the summons Hulking Help and Sandstorm Battalion, and Olympia's Song of Feeling <<
 SPELLS = [
     ("ウィンド", BLACK, LOW, "Wind"), ("ファイアー", BLACK, LOW, "Fire"), ("サンダー", BLACK, LOW, "Thunder"),
     ("ブリザー", BLACK, LOW, "Blizzard"), ("ドーラ△", BLACK, LOW, "Miasma"), ("スライムB", BLACK, LOW, "Mire"),
+
     ("シェイバー", BLACK, HIGH, "Cutting Gale"), ("ボルガノン", BLACK, HIGH, "Bolganone"), ("アイスブレード", BLACK, HIGH, "Ice Blade"),
     ("トロン", BLACK, HIGH, "Thoron"), ("アロー", BLACK, HIGH, "Sagittae"), ("エクスカリバー", BLACK, HIGH, "Excalibur"),
     ("サンダーストーム", BLACK, HIGH, "Bolting"), ("ウォームZ", BLACK, HIGH, "Swarm"), ("バンシーΘ", BLACK, HIGH, "Banshee"),
@@ -52,6 +33,7 @@ SPELLS = [
     ("彷徨える壁", BLACK, HIGH, "Wandering Wall"), ("アグネアの矢", BLACK, HIGH, "Agnea's Arrow"),
     ("フィンブルの夜", BLACK, HIGH, "Fimbulvetr"), ("硝子の車輪", BLACK, HIGH, "Glass Wheel"), ("大地の顎", BLACK, HIGH, "Earth's Jaws"),
     ("裁きの剣", BLACK, HIGH, "Sword of Judgment"),
+
     ("ライブ", WHITE, LOW, "Heal"), ("ライア", WHITE, LOW, "Laia"), ("リザイア", WHITE, LOW, "Nosferatu"), ("トーチ", WHITE, LOW, "Torch"),
     ("レスト", WHITE, LOW, "Restore"),
     ("エンジェル", WHITE, HIGH, "Seraphim"), ("リカバー", WHITE, HIGH, "Recover"), ("リブロー", WHITE, HIGH, "Physic"),
@@ -61,45 +43,49 @@ SPELLS = [
     ("レスキュー", WHITE, HIGH, "Rescue"), ("ワープ", WHITE, HIGH, "Warp"), ("オーラ", WHITE, HIGH, "Aura"),
     ("スターライト", WHITE, HIGH, "Starlight"), ("タナトス", WHITE, HIGH, "Thanatos"),
 ]
-# Enemy-only copies of a spell (their own skill and item; placed enemies carry them): drawn only for enemies, never for a playable
-# list. And Anhatolyah's own Wandering Wall, which no draw gives (her level row with it is drawn again). Each counts as its spell.
-VARIANTS = [("ウォームZ_敵", "ウォームZ"), ("バンシーΘ_敵", "バンシーΘ"), ("バンシーΘ_２部", "バンシーΘ"), ("デスΓ_SC15_09", "デスΓ"),
-            ("デスΓ_SC17_13", "デスΓ")]
-PERSONAL = [("彷徨える壁[アナトリア]", "彷徨える壁")]
-WALL = "彷徨える壁"                       # the one black spell that does not attack
-KEPT_CARRIED = ["タナトス"]               # the boss carrying Thanatos keeps it (owner)
-NO_WALL_LISTS = ["LID_コウカ"]            # Hong Hua: her first black row is at A, so Wandering Wall is left out of her list (owner)
-TOMES = ["IID_アグネアの書", "IID_フィンブルの書"]
-# The pool characters with no spell list on any record, in POOL order: each gets one (Kumos too while the second Eshmel is in)
+
+# >> copies that count as their spell: the enemies' own, and Anatolia's Wandering Wall (never drawn) <<
+VARIANTS = [("ウォームZ_敵", "ウォームZ"), ("バンシーΘ_敵", "バンシーΘ"), ("バンシーΘ_２部", "バンシーΘ"), ("デスΓ_SC15_09", "デスΓ"),   # [Swarm, enemy], [Banshee, enemy], [Banshee, Part 2], [Death]
+            ("デスΓ_SC17_13", "デスΓ")]   # [Death]
+PERSONAL = [("彷徨える壁[アナトリア]", "彷徨える壁")]   # [Wandering Wall, Anatolia]
+
+WALL = "彷徨える壁"   # [Wandering Wall]; the one black spell that does not attack
+KEPT_CARRIED = ["タナトス"]   # [Thanatos]; its boss keeps it
+NO_WALL_LISTS = ["LID_コウカ"]   # [Hong Hua]; no Wandering Wall, her first black spell comes at A
+TOMES = ["IID_アグネアの書", "IID_フィンブルの書"]   # [Agnea Tome], [Fimbulvetr Tome]
+
+# >> the pool characters with no spell list, in the pool's order: each gets one <<
 NEW_LIST_IDENTS = """
     Sot Fot Juf Dag Lyr Ish Mna Sol Cas Nom Lon Cir Che Shi Hyo Gan Gil Zen Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre
     Qui Dra Coh Mhm Ver Gab Orp Kat Han
 """.split()
-NEW_LIST_PREFIX = "LID_魔法_"
-NEW_LIST_RANKS = [(BLACK, 3), (BLACK, 5), (BLACK, 7), (BLACK, 9), (WHITE, 3), (WHITE, 5), (WHITE, 7), (WHITE, 9)]
-LOW_RANK_MAX = 6                         # a new list's row at C+ or below wants a low spell (shuffle)
-NO_FILL_IDENTS = ["Ism"]                 # Eshmel's Prologue records (LID_無し) stay without spells: he is no boss
-ENEMY_LIST_SUFFIX = "_敵"
-GENERIC_LISTS = ["LID_汎用", "LID_無し"]      # everyone's, and none
-USES_MAX, USES_MIN_LOW, USES_MIN_HIGH = 30, 5, 3
-SPELL_SALT = 0x5350454C4C53              # "SPELLS"
-USES_SALT = 0x5553455300                 # "USES"
+
+NEW_LIST_PREFIX = "LID_魔法_"   # [magic]
+NEW_LIST_RANKS = [(BLACK, 3), (BLACK, 5), (BLACK, 7), (BLACK, 9), (WHITE, 3), (WHITE, 5), (WHITE, 7), (WHITE, 9)]   # type, rank: black at D, C, B and A, then white
+LOW_RANK_MAX = 6   # a new list's row at C+ or below wants a low spell
+NO_FILL_IDENTS = ["Ism"]   # Eshmel's Prologue records stay without spells: he is no boss
+ENEMY_LIST_SUFFIX = "_敵"   # [enemy]
+GENERIC_LISTS = ["LID_汎用", "LID_無し"]   # [generic], [none]
+
+USES_MAX, USES_MIN_LOW, USES_MIN_HIGH = 30, 5, 3   # a cast limit: the most, the least for a low spell, the least for a high one
+SPELL_SALT = 0x5350454C4C53   # "SPELLS"
+USES_SALT = 0x5553455300   # "USES"
 RANK_NAMES = {1: "E", 2: "E+", 3: "D", 4: "D+", 5: "C", 6: "C+", 7: "B", 8: "B+", 9: "A", 10: "A+", 11: "S", 12: "S+"}
 MODES = ("shuffle", "full")
 LINES_PER_ENTRY = 10
 
-T_LEARN, F_LEVEL, F_KIND, F_RANK, F_SKILL = "技能習得", "レベル", "技能タイプ", "技能レベル", "スキル"
-F_FORCE, F_EXCLUDE = "強制魔法", "除外魔法"
-F_USES, F_GRANT = "耐久", "付与スキル"
+T_LEARN, F_LEVEL, F_KIND, F_RANK, F_SKILL = "技能習得", "レベル", "技能タイプ", "技能レベル", "スキル"   # [skill learning], [level], [skill type], [skill level], [ability]
+F_FORCE, F_EXCLUDE = "強制魔法", "除外魔法"   # [forced magic], [excluded magic]
+F_USES, F_GRANT = "耐久", "付与スキル"   # [durability], [granted abilities]
 H = gamedata_bin.HEADER
 
 
 def rng_for(seed, key):
-    """The generator of one draw: the seed, SPELL_SALT and the draw's key (a list's name, a record's PID...)."""
+    """The generator of one draw, by its key: a list's name, a record's PID..."""
     return SplitMix64(seed ^ SPELL_SALT ^ fnv1a64(key.encode()))
 
 
-# ---- the catalogue -------------------------------------------------------------------------------------------------------------------
+# >> the catalogue <<
 class Spell:
     def __init__(self, name, type_, tier, english, base=None):
         self.name, self.type, self.tier, self.english, self.base = name, type_, tier, english, base or name
@@ -129,7 +115,7 @@ def spell_by_iid(iid):
 
 
 def candidates(type_, enemy):
-    """The spells a draw of this type may give, in order: the catalogue's, then (enemies) the enemy-only variants."""
+    """What a draw can give: the type's spells; enemies can also get the enemy-only copies."""
     out = [s for s in CATALOGUE if s.type == type_]
     if enemy:
         out += [s for s in EXTRA if s.type == type_ and s.name in _VARIANT_NAMES]
@@ -141,8 +127,8 @@ def pick(rng, cands):
 
 
 def draw_list(seed, mode, name, slots):
-    """New spells for the spell rows of list `name`. slots: [(level row?, type, rank, vanilla Spell or None)] in row order. Returns
-    [Spell] (the vanilla one where nothing could be drawn)."""
+    """A list's new spells, in its rows' order. slots: (level row, type, rank, vanilla Spell or None).
+    The rank rows draw first, then the level rows."""
     rng = rng_for(seed, name)
     enemy = name.endswith(ENEMY_LIST_SUFFIX)
     no_wall = name in NO_WALL_LISTS
@@ -150,6 +136,7 @@ def draw_list(seed, mode, name, slots):
     first_black = min(blacks)[1] if blacks else -1
     out = [s[3] for s in slots]
     used = set()
+
     for level_pass in (False, True):
         for i, (lv, t, rank, van) in enumerate(slots):
             if lv != level_pass:
@@ -157,12 +144,14 @@ def draw_list(seed, mode, name, slots):
             cands = [c for c in candidates(t, enemy) if c.base not in used]
             if no_wall or lv or i == first_black:
                 cands = [c for c in cands if c.base != WALL]
+
             if lv:
                 tier = HIGH
             elif mode == "shuffle":
                 tier = van.tier if van is not None else (LOW if rank <= LOW_RANK_MAX else HIGH)
             else:
                 tier = None
+
             tc = [c for c in cands if tier is None or c.tier == tier] or cands
             if not tc:
                 continue
@@ -172,13 +161,13 @@ def draw_list(seed, mode, name, slots):
 
 
 def draw_items(seed, key, items, carried=False, allow_wall=False):
-    """New items for a list of item keys (forced or excluded magic, a boss's inventory): each spell item (but Thanatos, carried)
-    becomes a random spell item of its type, none twice; others stay. Returns the new list."""
+    """Each spell item becomes another of its type, none twice; other items stay, and so does a carried Thanatos."""
     rng = rng_for(seed, key)
     spells = [spell_by_iid(i) for i in items]
     redraw = [s is not None and not (carried and s.name in KEPT_CARRIED) for s in spells]
     used = {s.base for s, r in zip(spells, redraw) if s is not None and not r}
     out = list(items)
+
     for k, s in enumerate(spells):
         if not redraw[k]:
             continue
@@ -200,7 +189,7 @@ def new_list_idents(kasumi):
 
 
 def person_idents(kasumi):
-    """The characters whose Person.bin records and map inventories change: the pool, Kumos's slot while the second Eshmel is in."""
+    """Whose records and bosses change: the pool's, and Kumos's while my eshmel is in."""
     return list(POOL) + ([KASUMI_SLOT] if kasumi else [])
 
 
@@ -215,7 +204,7 @@ def _short(slots, spells):
     return " | ".join(", ".join(parts[t]) for t in (BLACK, WHITE) if parts[t])
 
 
-# ---- Growth.bin ------------------------------------------------------------------------------------------------------------------------
+# >> Growth.bin <<
 def _learn_table(b):
     at = next((at for at, name in b.labels if name == T_LEARN), None)
     if at is None:
@@ -227,9 +216,8 @@ def _learn_table(b):
 
 
 def apply_growth(data, seed, mode, kasumi=False, new_only=False):
-    """Growth.bin with every spell list drawn again and the new lists (NEW_LIST_IDENTS) added; new_only (the classes, with
-    randomize_spells off: a magic class must have spells to attack with): only the new lists, drawn as "shuffle". Returns (bytes, log
-    lines)."""
+    """Draws every spell list again and adds the new ones. Returns (bytes, log lines).
+    new_only: only the new lists; for randomize_classes without randomize_spells, so that a magic class can attack."""
     b = gamedata_bin.GameDataBin(bytes(data))
     at, t = _learn_table(b)
     if t is None:
@@ -237,6 +225,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
     f = {n: t.field(n).off for n in (F_LEVEL, F_KIND, F_RANK, F_SKILL)}
     e = gamedata_edit.Editor(bytes(data))
     lines, redrawn, spells_n = [], 0, 0
+
     for name, recs in [] if new_only else t.groups:
         slots, rows = [], []
         for r in recs:
@@ -244,6 +233,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
             if s is None:
                 continue
             kind, rank = b.d[H + r + f[F_KIND]], b.d[H + r + f[F_RANK]]
+
             if kind in (BLACK, WHITE) and rank:
                 slots.append((False, kind, rank, s))
             else:
@@ -251,6 +241,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
             rows.append(r)
         if not slots:
             continue
+
         new = draw_list(seed, mode, name, slots)
         for r, s, old in zip(rows, new, slots):
             if s is not old[3]:
@@ -258,6 +249,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
         redrawn += 1
         spells_n += len(slots)
         lines.append(_spell_line("%s: %s" % (name, _short(slots, new))))
+
     idents = new_list_idents(kasumi)
     groups = list(t.groups)
     names = {g for g, _ in groups}
@@ -265,6 +257,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
     if idents:
         first = b.ptr(at + 0x28)
         count = b.u32(at + 0x10) >> 16
+
         row = 0
         for g in range(count):
             go = first + 0x30 * g
@@ -272,7 +265,8 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
             child, n = b.ptr(go + 0x20), b.u32(go + 0x10) >> 16
             for i in range(n if child is not None else 0):
                 row = max(row, b.u32(child + t.rec_size * i + 0x14) >> 16)
-        tpl = next(r for _, recs in groups for r in recs)       # a vanilla row: its fields' bytes (an empty 必要条件)
+
+        tpl = next(r for _, recs in groups for r in recs)   # a vanilla row; the new rows copy its other fields
         gend = first + 0x30 * count
         e.u32(at + 0x10, (b.u32(at + 0x10) & 0xFFFF) | (count + len(idents)) << 16)   # before the insert: the table follows the groups
         e.insert(gend, bytes(0x30 * len(idents)))
@@ -280,6 +274,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
         rec = t.rec_size
         e.insert(rows_at, bytes(rec * len(NEW_LIST_RANKS) * len(idents)))
         k = rows_at
+
         for j, ident in enumerate(idents):
             name = new_list_name(ident)
             slots = [(False, ty, rank, None) for ty, rank in NEW_LIST_RANKS]
@@ -291,6 +286,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
             e.u32(go + 0x14, row << 16)
             e.set_ptr(go + 0x20, k)
             e.add_label(go, name)
+
             for i, ((_, ty, rank, _), s) in enumerate(zip(slots, new)):
                 e.data[k + 0x20:k + rec] = b.d[H + tpl + 0x20:H + tpl + rec]
                 row += 1
@@ -303,22 +299,22 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
                 e.set_ptr(k + f[F_SKILL], s.sid)
                 k += rec
             lines.append(_spell_line("%s: %s" % (name, _short(slots, new))))
+
     out = e.build() if (redrawn or idents) else bytes(data)
     head = "randomizer: spells: seed %d, %s: %d lists drawn again (%d spells), %d new lists" % (
         seed, "new lists for the classes" if new_only else mode, redrawn, spells_n, len(idents))
     return out, [head] + lines + ["randomizer: Growth.bin: spells (fnv1a64 %016x)" % fnv1a64(out)]
 
 
-# ---- Person.bin ------------------------------------------------------------------------------------------------------------------------
+# >> Person.bin <<
 def _array(b, at):
-    """A data[] field's strings."""
+    """A list field's strings."""
     word, arr = b.u32(at), b.ptr(at + 8)
     return [] if arr is None else [b.string(arr + (word >> 16) * i) for i in range(word & 0xFFFF)]
 
 
 def write_arrays(e, end, arrays):
-    """Each (field, [strings]) of `arrays` points at a new data[] array (16-byte elements) at the end of the data, `end`: records can
-    share an array (Dante's stand-in has his excluded magic), so an edited one is never written in place."""
+    """New lists go to the end of the data: records can share one, so none is edited in place."""
     if not arrays:
         return
     e.insert(end, bytes(sum(16 * len(x) for _, x in arrays)))
@@ -331,7 +327,7 @@ def write_arrays(e, end, arrays):
 
 
 def person_spell_lists(growth_data):
-    """The names of the lists that teach a spell (in a vanilla or edited Growth.bin)."""
+    """The lists that teach a spell."""
     b = gamedata_bin.GameDataBin(bytes(growth_data))
     _, t = _learn_table(b)
     f = t.field(F_SKILL).off
@@ -339,8 +335,7 @@ def person_spell_lists(growth_data):
 
 
 def main_lists(b, t, idents):
-    """{identifier: the list a record of it with no spell list gets}: its new list, or the own list most of its records name
-    (not an enemy list; the first in file order on a tie)."""
+    """{identifier: the list most of its records name}; never an enemy list, the first on a tie."""
     f_ident, f_lists = t.field(F_IDENT).off, t.field(F_LISTS).off
     counts = {}
     for rec in t.records():
@@ -351,6 +346,7 @@ def main_lists(b, t, idents):
             if x and x not in GENERIC_LISTS and not x.endswith(ENEMY_LIST_SUFFIX):
                 counts.setdefault(ident, {}).setdefault(x, 0)
                 counts[ident][x] += 1
+
     out = {}
     for ident in idents:
         c = counts.get(ident)
@@ -361,18 +357,19 @@ def main_lists(b, t, idents):
 
 
 def apply_person(data, seed, kasumi=False, new_only=False):
-    """Person.bin: the new lists on their characters' records (and a character's main list on a record of it that teaches no spell),
-    forced and excluded magic drawn again; new_only (see apply_growth): the new lists on their characters' records only. Returns
-    (bytes, log lines)."""
+    """Adds the new lists to their characters' records and draws forced and excluded magic again. Returns (bytes, log lines).
+    A record that teaches no spell gets its character's main list; new_only: the new lists alone."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table("個人")
     f_ident, f_lists = t.field(F_IDENT).off, t.field(F_LISTS).off
     f_force, f_excl = t.field(F_FORCE).off, t.field(F_EXCLUDE).off
+
     idents = person_idents(kasumi)
     new_idents = set(new_list_idents(kasumi))
     known = {i: new_list_name(i) for i in new_idents}
     main = main_lists(b, t, [i for i in idents if i not in new_idents])
     main.update(known)
+
     arrays, appended, forced, excluded = [], 0, 0, 0
     for rec in t.records():
         ident = b.string(rec + f_ident)
@@ -384,7 +381,8 @@ def apply_person(data, seed, kasumi=False, new_only=False):
         if ident not in NO_FILL_IDENTS and ident in main and (ident in new_idents or not own) and main[ident] not in lists:
             arrays.append((rec + f_lists, lists + [main[ident]]))
             appended += 1
-        for fld, key, allow in () if new_only else ((f_force, "強制魔法|", False), (f_excl, "除外魔法|", True)):
+
+        for fld, key, allow in () if new_only else ((f_force, "強制魔法|", False), (f_excl, "除外魔法|", True)):   # [forced magic], [excluded magic]
             items = _array(b, rec + fld)
             if not any(spell_by_iid(i) for i in items):
                 continue
@@ -395,6 +393,7 @@ def apply_person(data, seed, kasumi=False, new_only=False):
                 forced += 1
             else:
                 excluded += 1
+
     e = gamedata_edit.Editor(bytes(data))
     write_arrays(e, b.data_size, arrays)
     out = e.build() if arrays else bytes(data)
@@ -403,7 +402,7 @@ def apply_person(data, seed, kasumi=False, new_only=False):
 
 
 def boss_pids(person_data, kasumi=False):
-    """{PID: identifier} of the pool characters' records (the bosses, in a map)."""
+    """{PID: identifier} of the pool characters' records: the bosses, on a map."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table("個人")
     f_ident = t.field(F_IDENT).off
@@ -416,9 +415,9 @@ def boss_pids(person_data, kasumi=False):
     return out
 
 
-# ---- Item.bin ---------------------------------------------------------------------------------------------------------------------------
+# >> Item.bin <<
 def draw_uses(seed):
-    """{spell name: cast limit} for every spell of the catalogue (in its order), and its variants (their spell's)."""
+    """{spell: cast limit}, in the catalogue's order; a copy takes its spell's."""
     rng = SplitMix64(seed ^ USES_SALT)
     out = {}
     for s in CATALOGUE:
@@ -430,7 +429,7 @@ def draw_uses(seed):
 
 
 def apply_item(data, seed, mode, uses):
-    """Item.bin: the tomes' spells (mode) and the cast limits (uses). Returns (bytes, log lines)."""
+    """The tomes' spells (mode) and the cast limits (uses). Returns (bytes, log lines)."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(T_ITEM)
     f_uses, f_grant = t.field(F_USES).off, t.field(F_GRANT).off
@@ -438,6 +437,7 @@ def apply_item(data, seed, mode, uses):
     e = gamedata_edit.Editor(bytes(data))
     lines = []
     changed = False
+
     if mode:
         tomes, arrays = [], []
         for tome in TOMES:
@@ -446,6 +446,7 @@ def apply_item(data, seed, mode, uses):
                 continue
             grants = _array(b, r + f_grant)
             news = []
+
             for k, sid in enumerate(grants):
                 s = spell_by_sid(sid)
                 if s is None:
@@ -460,6 +461,7 @@ def apply_item(data, seed, mode, uses):
         write_arrays(e, b.data_size, arrays)
         changed = bool(arrays)
         lines.append("randomizer: spells: tomes: " + (", ".join(tomes) or "none found"))
+
     if uses:
         limits = draw_uses(seed)
         entries = []
@@ -474,14 +476,15 @@ def apply_item(data, seed, mode, uses):
         lines.append("randomizer: spell uses: seed %d: %d spells" % (seed, len(entries)))
         for i in range(0, len(entries), LINES_PER_ENTRY):
             lines.append("randomizer: spell uses:   " + ", ".join(entries[i:i + LINES_PER_ENTRY]))
+
     out = e.build() if changed else bytes(data)
     lines.append("randomizer: Item.bin: spells (fnv1a64 %016x)" % fnv1a64(out))
     return out, lines
 
 
-# ---- Dispos/*.bin ----------------------------------------------------------------------------------------------------------------------
+# >> Dispos/*.bin <<
 def apply_dispos(data, seed, bosses):
-    """A map's placements: every boss's (bosses: {PID: identifier}) spell items drawn again. Returns (bytes, spells changed)."""
+    """Draws the bosses' spells on a map again; bosses: {PID: identifier}. Returns (bytes, spells changed)."""
     b = gamedata_bin.parse(bytes(data))
     if b is None:
         return bytes(data), 0
@@ -493,6 +496,7 @@ def apply_dispos(data, seed, bosses):
         f_items = [t.field(n).off for n in F_CARRY]
     except KeyError:
         return bytes(data), 0
+
     e = gamedata_edit.Editor(bytes(data))
     changed = 0
     for rec in t.records():
@@ -502,6 +506,7 @@ def apply_dispos(data, seed, bosses):
         items = [b.string(rec + o) for o in f_items]
         if not any(spell_by_iid(i) for i in items):
             continue
+
         new = draw_items(seed, "carry|%s|%s" % (pid, "|".join(i or "" for i in items)), items, carried=True)
         for o, old, now in zip(f_items, items, new):
             if now != old:

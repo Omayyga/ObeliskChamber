@@ -1,6 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Hand-built GameData containers, skeletons and message files the tests share, and ROMFS (FEFW_ROMFS: a RomFS dump for the
-tests that check the game's own files)."""
+"""Hand-built game files the tests share; ROMFS is the dump, for the in-game tests."""
 import os
 import struct
 import gamedata_bin as gb
@@ -8,13 +6,13 @@ from randomizer import assets as ra, rigs as rr
 
 
 class Builder:
-    """Writes a GameData container: a schema at data offset 0, then one flat table (descriptor, object, records)."""
+    """Writes a GameData file: fill data, name its pointers and labels, build()."""
 
     def __init__(self):
         self.data = bytearray()
-        self.fix = []           # (data offset, string) pointers to strings
-        self.rel = []           # data offsets of pointers into the data (value already written)
-        self.labels = []        # (data offset, name)
+        self.fix = []   # (data offset, string)
+        self.rel = []   # pointers into the data, already written
+        self.labels = []   # (data offset, name)
 
     def strptr(self, at, s):
         if s is not None:
@@ -34,7 +32,7 @@ class Builder:
         for _, s in self.fix:
             soff(s)
         nptr = len(self.fix) + len(self.rel)
-        start = len(self.data) + 8 * nptr + 8 * len(self.labels)   # strings, as a data offset
+        start = len(self.data) + 8 * nptr + 8 * len(self.labels)   # where the strings start
         d = bytearray(self.data)
         for at, s in self.fix:
             struct.pack_into("<Q", d, at, start + where[s])
@@ -46,14 +44,14 @@ class Builder:
 
 
 PERSON_FIELDS = [("名前", "string", 8, 0x20), ("識別子", "string", 8, 0x28), ("性別", "u8", 1, 0x30), ("兵種", "data", 16, 0x38),
-                 ("アセット流用", "data", 16, 0x48), ("アセットフラグ", "string", 8, 0x58), ("オリジナル", "data", 16, 0x60)]
+                 ("アセット流用", "data", 16, 0x48), ("アセットフラグ", "string", 8, 0x58), ("オリジナル", "data", 16, 0x60)]   # [name], [identifier], [sex], [class], [borrowed asset], [asset flag], [original]
 
 
 REC = 0x70
 
 
 def person(rows):
-    """rows: (pid, mpid, ident, gender, job, reuse, aid[, original]). Returns Person.bin bytes."""
+    """Person.bin from rows: pid, mpid, ident, gender, job, reuse, aid[, original]."""
     b = Builder()
     d = b.data
     for name, typ, size, off in PERSON_FIELDS:
@@ -62,12 +60,14 @@ def person(rows):
         b.strptr(at, name)
         b.strptr(at + 8, typ)
         struct.pack_into("<II", d, at + 24, size, off)
+
     first = len(d)
     for i, row in enumerate(rows):
         pid, mpid, ident, gender, job, reuse, aid = row[:7]
         orig = row[7] if len(row) > 7 else None
         at = len(d)
         d += bytes(REC)
+
         b.strptr(at + 8, pid)
         struct.pack_into("<I", d, at + 0x10, 0x10000 | i)
         b.strptr(at + 0x20, mpid)
@@ -78,12 +78,14 @@ def person(rows):
         b.strptr(at + 0x58, aid)
         b.strptr(at + 0x60, orig)
         b.labels.append((at, pid))
+
     desc = len(d)
     d += bytes(0x40)
     struct.pack_into("<II", d, desc, gb.TABLE_VERSION, 1)
     b.strptr(desc + 8, "個人")
     struct.pack_into("<IIQ", d, desc + 16, REC, len(PERSON_FIELDS), 0)
-    b.rel.append(desc + 24)                       # the schema pointer: data offset 0
+    b.rel.append(desc + 24)   # the schema, at 0
+
     obj = desc + 0x20
     d += bytes(0x10)
     b.strptr(obj + 8, "個人")
@@ -95,7 +97,7 @@ def person(rows):
 
 
 def table(b, name, fields, rec_size, rows, write, label_records=False):
-    """Adds a flat table to Builder b: schema, records (write(at, row) fills each), descriptor and object."""
+    """Adds a flat table; write(at, row) fills each record."""
     d = b.data
     schema = len(d)
     for fname, typ, size, off in fields:
@@ -104,6 +106,7 @@ def table(b, name, fields, rec_size, rows, write, label_records=False):
         b.strptr(at, fname)
         b.strptr(at + 8, typ)
         struct.pack_into("<II", d, at + 24, size, off)
+
     first = len(d)
     for i, row in enumerate(rows):
         at = len(d)
@@ -113,12 +116,14 @@ def table(b, name, fields, rec_size, rows, write, label_records=False):
         if label_records and row[0]:
             b.labels.append((at, row[0]))
         write(at, row)
+
     desc = len(d)
     d += bytes(0x40)
     struct.pack_into("<II", d, desc, gb.TABLE_VERSION, 1)
     b.strptr(desc + 8, name)
     struct.pack_into("<IIQ", d, desc + 16, rec_size, len(fields), schema)
     b.rel.append(desc + 24)
+
     obj = desc + 0x20
     d += bytes(0x10)
     b.strptr(obj + 8, name)
@@ -129,8 +134,7 @@ def table(b, name, fields, rec_size, rows, write, label_records=False):
 
 
 def group_table(b, name, fields, rec_size, groups, write):
-    """Adds a table of groups (depth 2, as a map's 配置 or a HubDispos file's オブジェクト) to Builder b: schema, each group's records
-    (write(at, row) fills each), the groups, descriptor and object. groups: [(group name, rows)]."""
+    """Adds a table of groups, (name, rows) each; write(at, row) fills each record."""
     d = b.data
     schema = len(d)
     for fname, typ, size, off in fields:
@@ -139,6 +143,7 @@ def group_table(b, name, fields, rec_size, groups, write):
         b.strptr(at, fname)
         b.strptr(at + 8, typ)
         struct.pack_into("<II", d, at + 24, size, off)
+
     firsts, placed = [], []
     for gname, rows in groups:
         firsts.append(len(d) if rows else None)
@@ -148,8 +153,10 @@ def group_table(b, name, fields, rec_size, groups, write):
             b.strptr(at + 8, row[0])
             struct.pack_into("<I", d, at + 0x10, 0x10000 | i)
             placed.append((at, row))
-    for at, row in placed:          # after every record: write() may append (a string[]'s elements)
+
+    for at, row in placed:   # after every record; write() may append
         write(at, row)
+
     garr = len(d)
     for g, (gname, rows) in enumerate(groups):
         go = len(d)
@@ -159,12 +166,14 @@ def group_table(b, name, fields, rec_size, groups, write):
         if firsts[g] is not None:
             struct.pack_into("<Q", d, go + 0x20, firsts[g])
             b.rel.append(go + 0x20)
+
     desc = len(d)
     d += bytes(0x40)
     struct.pack_into("<II", d, desc, gb.TABLE_VERSION, 2)
     b.strptr(desc + 8, name)
     struct.pack_into("<IIQ", d, desc + 16, rec_size, len(fields), schema)
     b.rel.append(desc + 24)
+
     obj = desc + 0x20
     d += bytes(0x10)
     b.strptr(obj + 8, name)
@@ -175,7 +184,7 @@ def group_table(b, name, fields, rec_size, groups, write):
 
 
 def string_list(b, at, items, width=8):
-    """A string[] value at `at`: count | 8 << 16, then a pointer to an array of string pointers."""
+    """A string[] value: count and width, then a pointer to its strings."""
     d = b.data
     struct.pack_into("<I", d, at, len(items) | width << 16)
     if not items:
@@ -189,11 +198,10 @@ def string_list(b, at, items, width=8):
 
 
 def asset_table(entries, faces):
-    """entries: (key, [[condition strings], ...], look, [keywords]); faces: (FID key, voice, face, 特殊), each labelled as in the game.
-    Returns AssetTable.bin bytes."""
+    """AssetTable.bin from entries (key, alternatives, look, keywords) and faces (FID key, voice, face, special)."""
     b = Builder()
-    lists = []          # string lists to lay out after the tables: (at, items)
-    conds = []          # (at, alternatives)
+    lists = []   # laid out after the tables: (at, items)
+    conds = []   # (at, alternatives)
 
     def write_entry(at, row):
         _, alts, look, kws = row
@@ -207,9 +215,10 @@ def asset_table(entries, faces):
         b.data[at + 0x30] = row[3]
 
     table(b, "アセットテーブル", [("条件", "string[,]", 16, 0x20), ("容姿", "data", 16, 0x30), ("キーワード", "string[]", 16, 0x40)],
-          0x50, entries, write_entry)
+          0x50, entries, write_entry)   # [asset table]: [condition], [look], [keywords]
     table(b, "容姿情報", [("ボイス", "string", 8, 0x20), ("フェイス", "string", 8, 0x28), ("特殊", "u8", 1, 0x30)], 0x38, faces, write_face,
-          label_records=True)
+          label_records=True)   # [look info]: [voice], [face], [special]
+
     for at, alts in conds:
         struct.pack_into("<I", b.data, at, len(alts) | 16 << 16)
         arr = len(b.data)
@@ -218,6 +227,7 @@ def asset_table(entries, faces):
         b.rel.append(at + 8)
         for i, alt in enumerate(alts):
             string_list(b, arr + 16 * i, alt)
+
     for at, items in lists:
         string_list(b, at, items)
     b.labels.sort()
@@ -225,28 +235,29 @@ def asset_table(entries, faces):
 
 
 ROWS = [
-    ("PID_無し", None, None, 0, None, None, None),
-    ("PID_カイ", "MPID_Kai", "Kai", 1, "JID_無職", None, "AID_カイ"),
-    ("PID_トロイア", "MPID_Troja", "Tro", 2, "JID_バトルモンク", None, "AID_トロイア"),
-    ("PID_リンド", "MPID_Lindo", "Lin", 1, None, None, "AID_リンド"),
-    ("PID_イシュマール", "MPID_Ishmal", "Ism", 1, None, None, "AID_イシュマール"),
-    ("PID_ダグザ", "MPID_Dagda", "Dag", 1, None, None, "AID_ダグザ"),
-    ("PID_SC00_05_カイ", "MPID_Kai", "Kai", 1, "JID_オリハルディア", "PID_カイ", None),
-    ("PID_SC00_05_リンド", "MPID_Lindo", "Lin", 1, "JID_ハイエピタフ", "PID_リンド", None),
-    ("PID_SC00_06_ダグザ竜", "MPID_Dagda", "Dag", 0, "JID_ダグザ竜", None, None),
-    ("PID_SC00_06_ダグザ", "MPID_Dagda", "Dag", 1, "JID_ジ・エターナル", "PID_ダグザ", "AID_ダグザ_冥将"),
-    ("PID_SC00_13_アナトリア替", "MPID_WhitePeople", None, 1, None, None, "AID_モブ"),
-    ("PID_SC11_05_リンド代", "MPID_Lindo", "Lin", 1, None, "PID_カイ", None),     # borrows another character's base (as SC11_05_ザーコネ)
+    ("PID_無し", None, None, 0, None, None, None),   # [none]
+    ("PID_カイ", "MPID_Kai", "Kai", 1, "JID_無職", None, "AID_カイ"),   # [Cai], [no class]
+    ("PID_トロイア", "MPID_Troja", "Tro", 2, "JID_バトルモンク", None, "AID_トロイア"),   # [Troy], [War Monk]
+    ("PID_リンド", "MPID_Lindo", "Lin", 1, None, None, "AID_リンド"),   # [Lind]
+    ("PID_イシュマール", "MPID_Ishmal", "Ism", 1, None, None, "AID_イシュマール"),   # [Eshmel]
+    ("PID_ダグザ", "MPID_Dagda", "Dag", 1, None, None, "AID_ダグザ"),   # [Dagda]
+
+    ("PID_SC00_05_カイ", "MPID_Kai", "Kai", 1, "JID_オリハルディア", "PID_カイ", None),   # [Cai], [Orichaldia]
+    ("PID_SC00_05_リンド", "MPID_Lindo", "Lin", 1, "JID_ハイエピタフ", "PID_リンド", None),   # [Lind], [High Savant]
+    ("PID_SC00_06_ダグザ竜", "MPID_Dagda", "Dag", 0, "JID_ダグザ竜", None, None),   # [Dagda, the dragon], [The Skyblotter]
+    ("PID_SC00_06_ダグザ", "MPID_Dagda", "Dag", 1, "JID_ジ・エターナル", "PID_ダグザ", "AID_ダグザ_冥将"),   # [Dagda], [The Eternal], [Dagda, Underworld general]
+    ("PID_SC00_13_アナトリア替", "MPID_WhitePeople", None, 1, None, None, "AID_モブ"),   # [Anatolia's stand-in], [mob]
+    ("PID_SC11_05_リンド代", "MPID_Lindo", "Lin", 1, None, "PID_カイ", None),   # [Lind's stand-in]; borrows another character's base
 ]
 
 
 def skeleton(slots, version="4.1.24", nonessential=True, bones=2, strings=("00_Eye", "x")):
-    """A Spine binary skeleton up to its slots (then a byte the edit must keep): slot names as given, each on bone 0."""
+    """A Spine skeleton up to its slots, each on bone 0; then a byte the edit must keep."""
     s = rr._skel_string
     out = b"\x11" * 8 + s(version) + struct.pack(">4f", 0, 0, 100, 100) + bytes([nonessential])
     if nonessential:
         out += struct.pack(">f", 30) + s("./images/") + s("")
-    out += bytes([len(strings)]) + b"".join(s(x) for x in strings)  # the string table (attachment names)
+    out += bytes([len(strings)]) + b"".join(s(x) for x in strings)   # the string table
     out += bytes([bones])
     for i in range(bones):
         out += s("bone%d" % i) + (bytes([0]) if i else b"") + bytes(32) + bytes([0, 1]) + (b"\xff" * 4 if nonessential else b"")
@@ -257,12 +268,12 @@ def skeleton(slots, version="4.1.24", nonessential=True, bones=2, strings=("00_E
 
 
 def msbt(speakers, rec=20, tail=b"TAILDATA", labels=None):
-    """An MSBT file like Levelup.msbt: LBL1 (the labels, one hash slot; MID_LevelUp_Kra0_00, _01... unless given), ATR1 with a record a
-    line whose field 3 is the offset of its speaker's string in the area after the records (0 for none), and TXT2 (filler, `tail`)."""
+    """A message file like Levelup.msbt: labels, one speaker a line (field 3), then filler."""
     labels = labels or ["MID_LevelUp_Kra0_%02d" % i for i in range(len(speakers))]
     lbl = struct.pack("<III", 1, len(labels), 12)
     for i, name in enumerate(labels):
         lbl += bytes([len(name)]) + name.encode() + struct.pack("<I", i)
+
     area = bytearray()
     recs = bytearray()
     base = 8 + rec * len(speakers)
@@ -286,38 +297,41 @@ def msbt(speakers, rec=20, tail=b"TAILDATA", labels=None):
 
 
 def msbt_lines(lines, slots=3):
-    """An MSBT file laid out as Levelup.msbt is: LBL1 (`slots` hash slots, labels by quotes.label_slot), ATO1 (fields at 0, 4, 8, 12, 16
-    (1 byte) and 17: a 21-byte record), ATR1 (fields 0, 4, 8 point to "", 12 to the speaker or "", 16 the line's index, 17 to "z<index>"),
-    TSY1 (the index, 4 bytes), TXT2 (UTF-8 texts) and AOCM (the index + 0x10). lines: [(label, speaker or None, text)]."""
+    """A message file laid out as Levelup.msbt, every section; lines: (label, speaker or None, text)."""
     from randomizer.quotes import label_slot
     rec = 21
     buckets = [[] for _ in range(slots)]
     for i, (label, _, _) in enumerate(lines):
         buckets[label_slot(label.encode(), slots)].append((label.encode(), i))
+
     table, entries = struct.pack("<I", slots), b""
     for b in buckets:
         table += struct.pack("<II", len(b), 4 + 8 * slots + len(entries))
         for name, i in b:
             entries += bytes([len(name)]) + name + struct.pack("<I", i)
-    ato = struct.pack("<6I", 0, 4, 8, 12, 16, 17) + struct.pack("<I", 0xFFFFFFFF)
+
+    ato = struct.pack("<6I", 0, 4, 8, 12, 16, 17) + struct.pack("<I", 0xFFFFFFFF)   # the fields' offsets in a record
     base = 8 + rec * len(lines)
-    area, at = bytearray(b"\0"), {}               # "" first
+    area, at = bytearray(b"\0"), {}   # "" first
 
     def string(text):
         if text not in at:
             at[text] = base + len(area)
             area.extend(text.encode() + b"\0")
         return at[text]
+
     at[""] = base
     recs = bytearray()
     for i, (_, sp, _) in enumerate(lines):
-        recs += struct.pack("<IIII", base, base, base, string(sp or "")) + bytes([i]) + struct.pack("<I", string("z%d" % i))
+        recs += struct.pack("<IIII", base, base, base, string(sp or "")) + bytes([i]) + struct.pack("<I", string("z%d" % i))   # speaker at 12, index at 16, "z<index>" at 17
+
     atr = struct.pack("<II", len(lines), rec) + bytes(recs) + bytes(area)
     texts = [t.encode() + b"\0" for _, _, t in lines]
     offs, o = [], 4 + 4 * len(lines)
     for t in texts:
         offs.append(o)
         o += len(t)
+
     txt = struct.pack("<I", len(lines)) + struct.pack("<%dI" % len(lines), *offs) + b"".join(texts)
     tsy = b"".join(struct.pack("<I", i) for i in range(len(lines)))
     aocm = struct.pack("<H", len(lines)) + bytes(0x10 + i for i in range(len(lines)))
@@ -334,7 +348,7 @@ def msbt_lines(lines, slots=3):
 
 
 def voice_list(names):
-    """A voice list (Sound/V_EN.bin): (name, kind) records as given, each with the path stream/<name>.opus."""
+    """A voice list (Sound/V_EN.bin) from (name, kind)."""
     out = bytearray([1])
     for name, kind in names:
         out += bytes(~c & 0xFF for c in name.encode()) + b"\0" + bytes(~c & 0xFF for c in ("stream/%s.opus" % name).encode()) + b"\0"
@@ -343,9 +357,8 @@ def voice_list(names):
 
 
 def voice_elf(events, voices, extra=b""):
-    """A V_System voice-event file (randomizer/voices.py add_events() describes the layout): events [(name, [clip names])], voices
-    [(event name, clip name)], each entry with a pointer to "" at +0x58 as the game's have; `extra` is appended to .rodata.str1.1
-    unreferenced. Laid out as add_events() lays a file out (sections in order, each at its alignment)."""
+    """A voice event file; voices.py add_events() has the layout.
+    events: (name, clips); voices: (event, clip); extra: strings nothing names."""
     from randomizer import voices as rv
     ro = bytearray(b"\0")
     where = {b"": 0}
@@ -355,20 +368,22 @@ def voice_elf(events, voices, extra=b""):
             where[text] = len(ro)
             ro.extend(text + b"\0")
         return where[text]
-    data = bytearray(16)                                     # s_voiceDataList
+
+    data = bytearray(16)   # s_voiceDataList
     seq_at = len(data)
     data += bytes(rv.SEQ_SIZE * len(events))
     seq_list = len(data)
     data += bytes(16)
     voice_at = len(data)
     data += bytes(rv.VOICE_SIZE * len(voices))
-    rel = []                                                 # (offset, symbol: 1 .data / 2 .rodata, addend)
+    rel = []   # (offset, 1 .data or 2 .rodata, addend)
 
     def entry(at, key_fields, keys, name_field, name):
         for f, k in zip(key_fields, keys):
             struct.pack_into("<Q", data, at + f, k)
         rel.append((at + name_field, 2, sref(name)))
         rel.append((at + 0x58, 2, 0))
+
     for i, (ev, clips) in enumerate(events):
         at = seq_at + i * rv.SEQ_SIZE
         entry(at, rv.SEQ_KEYS, [rv.sound_key(ev)] * 3, rv.SEQ_NAME, ev)
@@ -378,6 +393,7 @@ def voice_elf(events, voices, extra=b""):
             entry(arr + j * rv.VOICE_SIZE, (0, 0x20), [rv.sound_key(c)] * 2, rv.VOICE_NAME, c)
         rel.append((at + rv.SEQ_CLIPS, 1, arr))
         struct.pack_into("<Q", data, at + rv.SEQ_COUNT, len(clips))
+
     for i, (ev, c) in enumerate(voices):
         entry(voice_at + i * rv.VOICE_SIZE, (0, 0x20), [rv.sound_key(ev), rv.sound_key(c)], rv.VOICE_NAME, c)
     rel += [(0, 1, voice_at), (seq_list, 1, seq_at)]
@@ -385,19 +401,23 @@ def voice_elf(events, voices, extra=b""):
     struct.pack_into("<Q", data, seq_list + 8, len(events))
     ro += extra
     rel.sort()
+
     strtab = bytearray(b"\0")
 
     def name(text):
         strtab.extend(text + b"\0")
         return len(strtab) - len(text) - 1
+
     sec_names = [name(n) for n in (b".strtab", b".text", b".data", b".rela.data", b".rodata.str1.1", b".symtab")]
     syms = [(0, 0, 0, 0, 0), (0, 3, 3, 0, 0), (0, 3, 5, 0, 0),
             (name(rv.VOICE_LIST.encode()), 0x11, 3, 0, 16), (name(rv.SEQ_LIST.encode()), 0x11, 3, seq_list, 16)]
     symtab = b"".join(struct.pack("<IBBHQQ", n, info, 0, shn, v, sz) for n, info, shn, v, sz in syms)
     rela = b"".join(struct.pack("<QQq", o, (s << 32) | rv.R_ABS64, a) for o, s, a in rel)
-    # sections: 1 .strtab, 2 .text, 3 .data, 4 .rela.data, 5 .rodata.str1.1, 6 .symtab; file order .text .data .rodata .symtab .rela .strtab
+
+    # >> 1 .strtab, 2 .text, 3 .data, 4 .rela.data, 5 .rodata.str1.1, 6 .symtab; in the file: 2 3 5 6 4 1 <<
     bodies = {1: bytes(strtab), 2: b"", 3: bytes(data), 4: rela, 5: bytes(ro), 6: symtab}
     kinds = {1: (3, 1, 0, 0, 0), 2: (1, 4, 0, 0, 0), 3: (1, 8, 0, 0, 0), 4: (4, 8, 6, 3, 24), 5: (1, 1, 0, 0, 1), 6: (2, 8, 1, 3, 24)}
+
     out = bytearray(rv.ELF_HEAD)
     offs = {}
     for i in (2, 3, 5, 6, 4, 1):
@@ -405,18 +425,20 @@ def voice_elf(events, voices, extra=b""):
         out += bytes((len(out) + a - 1) // a * a - len(out))
         offs[i] = len(out)
         out += bodies[i]
+
     out += bytes((len(out) + 7) // 8 * 8 - len(out))
     shoff = len(out)
     out += bytes(rv.SHDR)
     for i in range(1, 7):
         typ, align, link, info, ent = kinds[i]
         out += struct.pack("<IIQQQQIIQQ", sec_names[i - 1], typ, 0, 0, offs[i], len(bodies[i]), link, info, align, ent)
+
     out[:16] = b"\x7fELF\x02\x01\x01" + bytes(9)
     struct.pack_into("<HHIQQQIHHHHHH", out, 16, 1, 183, 1, 0, 0, shoff, 0, rv.ELF_HEAD, 0, 0, rv.SHDR, 7, 1)
     return bytes(out)
 
 
-KON = ("PID_コン・ムー", "MPID_KonMoe", "Kon", 1, None, None, "AID_コン・ムー")
+KON = ("PID_コン・ムー", "MPID_KonMoe", "Kon", 1, None, None, "AID_コン・ムー")   # [Kumos]
 
 
 def scramble(text):
@@ -424,18 +446,16 @@ def scramble(text):
 
 
 def mesh(key, uvs, tris, kind=2, path=0):
-    """A skin entry: a mesh (key ref, no name, type 2, path ref, colour, uvs, triangles, unweighted vertices, hull, no sequence, no
-    edges, width, height; nonessential)."""
+    """A mesh in a skin: uvs, triangles, unweighted vertices."""
     n = len(uvs) // 2
     return (bytes([key, 0, kind, path]) + b"\xff" * 4 + bytes([n]) + struct.pack(">%df" % len(uvs), *uvs) + bytes([len(tris)])
             + struct.pack(">%dH" % len(tris), *tris) + bytes([0]) + bytes(8 * n) + bytes([n, 0, 0]) + bytes(8))
 
 
 def anim_asset_table(entries):
-    """entries: ([[condition strings], ...], [animation sets], body model or None). Returns AssetTable.bin bytes: look entries with a
-    condition, a body model and animations (one portrait entry, which apply_assets needs)."""
+    """AssetTable.bin from (alternatives, animation sets, body model)."""
     b = Builder()
-    late = []           # (at, alternatives or None, items)
+    late = []   # (at, alternatives or None, items)
 
     def write_entry(at, row):
         alts, anims, body = row[1:]
@@ -448,10 +468,11 @@ def anim_asset_table(entries):
         b.strptr(at + 0x28, "017_Std")
 
     table(b, "アセットテーブル", [("条件", "string[,]", 16, 0x20), ("アニメ", "string[]", 16, 0x30), ("体モデル", "string", 8, 0x40),
-                                ("容姿", "data", 16, 0x48), ("キーワード", "string[]", 16, 0x58)], 0x68,
+                                ("容姿", "data", 16, 0x48), ("キーワード", "string[]", 16, 0x58)], 0x68,   # [condition], [animations], [body model], [look], [keywords]
           [(None,) + tuple(row) for row in entries], write_entry)
     table(b, "容姿情報", [("ボイス", "string", 8, 0x20), ("フェイス", "string", 8, 0x28), ("特殊", "u8", 1, 0x30)], 0x38,
-          [("FID_カイ",)], write_face, label_records=True)
+          [("FID_カイ",)], write_face, label_records=True)   # [Cai]
+
     for at, alts, items in late:
         if alts is None:
             string_list(b, at, items)
@@ -470,14 +491,13 @@ def anim_asset_table(entries):
 
 OUTFIT_COLUMNS = (("条件", "string[,]", 16, 0x20), ("アニメ", "string[]", 16, 0x30), ("体モデル", "string", 8, 0x40),
                   ("足音", "string", 8, 0x48), ("鎧(服)材質", "string", 8, 0x50), ("足跡エフェクト", "string[]", 16, 0x58),
-                  ("アクセサリ", "string[]", 16, 0x68))
+                  ("アクセサリ", "string[]", 16, 0x68))   # [condition], [animations], [body model], [footsteps], [armor material], [footprints], [accessories]
 
 
 def outfit_asset_table(entries):
-    """entries: ([[condition strings], ...], [animation sets], body model, footsteps, material, [footprints], [accessories]) (None:
-    no value). Returns AssetTable.bin bytes: look entries with the fields apply_outfits reads (rows 3, 4, 5...)."""
+    """AssetTable.bin from (alternatives, sets, body, footsteps, material, footprints, accessories); None -> no value."""
     b = Builder()
-    late = []           # (at, alternatives or None, items)
+    late = []   # (at, alternatives or None, items)
 
     def write_entry(at, row):
         alts, anims, body, sound, material, foot, acc = row[1:]
@@ -490,6 +510,7 @@ def outfit_asset_table(entries):
         late.append((at + 0x68, None, acc))
 
     table(b, "アセットテーブル", list(OUTFIT_COLUMNS), 0x78, [(None,) + tuple(row) for row in entries], write_entry)
+
     for at, alts, items in late:
         if alts is None:
             string_list(b, at, items)
@@ -506,8 +527,7 @@ def outfit_asset_table(entries):
 
 
 def outfit_entries(data):
-    """[(alternatives, sets, body, footsteps, material, footprints, accessories)] of an AssetTable.bin's look entries, and their
-    headers [(u32 at 0x10, u32 at 0x14)], read by field name."""
+    """The entries as outfit_asset_table took them, and their headers (0x10, 0x14)."""
     b = gb.GameDataBin(data)
     t = b.table("アセットテーブル")
     off = {f.name: f.off for f in t.fields}
@@ -527,7 +547,7 @@ def outfit_entries(data):
 
 
 def look_entries(data):
-    """[(alternatives, animation sets, body model)] of an AssetTable.bin's look entries."""
+    """(alternatives, animation sets, body model) of each look entry."""
     b = gb.GameDataBin(data)
     t = b.table("アセットテーブル")
     f_cond, f_anim = t.field("条件").off, t.field("アニメ").off
@@ -555,12 +575,11 @@ LOCO = ("IdleStart", "IdleLoop", "IdleDStart", "IdleDLoop", "RunStart", "RunLoop
 
 
 MARTILA_COLUMNS = (("条件", "string[,]", 16, 0x20), ("容姿", "data", 16, 0x30), ("体モデル", "string", 8, 0x40), ("足音", "string", 8, 0x48),
-                   ("鎧(服)材質", "string", 8, 0x50), ("足跡エフェクト", "string[]", 16, 0x58), ("頭モデル", "string", 8, 0x68))
+                   ("鎧(服)材質", "string", 8, 0x50), ("足跡エフェクト", "string[]", 16, 0x58), ("頭モデル", "string", 8, 0x68))   # [condition], [look], [body model], [footsteps], [armor material], [footprints], [head model]
 
 
 def martila_asset_table(entries):
-    """entries: ([[condition strings], ...], look, body model, footsteps, material, head) (None: no value). Returns AssetTable.bin
-    bytes: look entries with the fields martila.apply_assets reads (rows 3, 4, 5...), no footprints."""
+    """AssetTable.bin from (alternatives, look, body, footsteps, material, head); None -> no value."""
     b = Builder()
     late = []
 
@@ -588,7 +607,7 @@ def martila_asset_table(entries):
 
 
 def martila_entries(data):
-    """[(alternatives, look, body, footsteps, material, head)] of martila_asset_table's look entries, and their headers."""
+    """The entries as martila_asset_table took them, and their headers."""
     b = gb.GameDataBin(data)
     t = b.table("アセットテーブル")
     off = {f.name: f.off for f in t.fields}
@@ -608,9 +627,7 @@ def martila_entries(data):
 
 
 def story_msbt(lines, tail=b"TAILDATA"):
-    """An MSBT file like a story file (1_LED_Battle.msbt): LBL1 (one hash slot), ATR1 with a 28-byte record a line whose fields 12
-    (speaker), 16 (display name), 20 (portrait) and 24 (expression) point to strings in the area after the records ("" first), and
-    TXT2 (filler, `tail`). lines: [(label, speaker, display, portrait)]."""
+    """A message file like a story one; lines: (label, speaker, display name, portrait)."""
     lbl = struct.pack("<III", 1, len(lines), 12)
     for i, (name, *_) in enumerate(lines):
         lbl += bytes([len(name.encode())]) + name.encode() + struct.pack("<I", i)
@@ -623,14 +640,16 @@ def story_msbt(lines, tail=b"TAILDATA"):
             at[text] = base + len(area)
             area.extend(text.encode() + b"\0")
         return at[text]
+
     recs = bytearray()
     for _, speaker, display, portrait in lines:
-        recs += struct.pack("<7I", base, base, base, string(speaker), string(display), string(portrait), string("真剣"))
+        recs += struct.pack("<7I", base, base, base, string(speaker), string(display), string(portrait), string("真剣"))   # [serious]; the expression
     atr = struct.pack("<II", len(lines), rec) + bytes(recs) + bytes(area)
 
     def section(magic, data):
         out = magic + struct.pack("<I", len(data)) + bytes(8) + data
         return out + b"\xab" * (-len(out) % 16)
+
     body = section(b"LBL1", lbl) + section(b"ATR1", atr) + section(b"TXT2", tail)
     head = bytearray(b"MsgStdBn\xff\xfe" + bytes(22))
     struct.pack_into("<H", head, 0xE, 3)
@@ -639,7 +658,7 @@ def story_msbt(lines, tail=b"TAILDATA"):
 
 
 def story_fields(data):
-    """[(speaker, display, portrait, expression)] of story_msbt's lines (read back from the file as it is)."""
+    """(speaker, display name, portrait, expression) of each line of story_msbt."""
     p = 0x20
     for _ in range(struct.unpack_from("<H", data, 0xE)[0]):
         size = struct.unpack_from("<I", data, p + 4)[0]
@@ -655,11 +674,11 @@ def story_fields(data):
 
 
 def profile_table(rows):
-    """Profile.bin bytes: one table プロフィール of (key, 偽名) rows, the keys labelled."""
+    """Profile.bin from (key, alias)."""
     b = Builder()
 
     def write(at, row):
         b.strptr(at + 0x20, row[1])
-    table(b, "プロフィール", [("偽名", "string", 8, 0x20), ("身長(cm)", "u8", 1, 0x28)], 0x30, rows, write, label_records=True)
+    table(b, "プロフィール", [("偽名", "string", 8, 0x20), ("身長(cm)", "u8", 1, 0x28)], 0x30, rows, write, label_records=True)   # [profile]: [alias], [height (cm)]
     b.labels.sort()
     return b.build()

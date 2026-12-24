@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests of the unit swap (randomizer/units.py)."""
 import os
 import sys
@@ -16,11 +15,11 @@ class TestMapping(unittest.TestCase):
         self.p = ru.Person(self.data)
 
     def test_characters(self):
-        # base records only: an AID of their own and nothing borrowed; the mob stand-in has no identifier
+        # >> base records only; the stand-in has no identifier <<
         self.assertEqual([c.ident for c in self.p.chars], ["Kai", "Tro", "Lin", "Ism", "Dag"])
 
     def test_find(self):
-        for n in ("Kai", "kai", "MPID_Troja", "troja", "PID_リンド", "リンド"):
+        for n in ("Kai", "kai", "MPID_Troja", "troja", "PID_リンド", "リンド"):   # [Lind]
             self.assertIsNotNone(self.p.find(n), n)
         self.assertEqual(self.p.find("Lindo").ident, "Lin")
         self.assertIsNone(self.p.find("Anatolia"))
@@ -35,16 +34,16 @@ class TestMapping(unittest.TestCase):
         for seed in range(200):
             m, warn = ru.make_mapping(self.p, seed, self.POOL)
             self.assertEqual(warn, [])
-            self.assertEqual([o.ident for o, _ in m], ["Kai", "Tro", "Lin", "Dag"])      # Person.bin's order
+            self.assertEqual([o.ident for o, _ in m], ["Kai", "Tro", "Lin", "Dag"])   # Person.bin's order
             reps = [r.ident for _, r in m]
-            self.assertEqual(sorted(reps), sorted(self.POOL))                           # a shuffle of the pool: Ism never drawn
+            self.assertEqual(sorted(reps), sorted(self.POOL))   # >> Ism [Eshmel (MC)] never drawn <<
             self.assertTrue(all(o.ident != r.ident for o, r in m), (seed, reps))
             self.assertEqual(m, ru.make_mapping(self.p, seed, self.POOL)[0])
             seen.add(tuple(reps))
-        self.assertEqual(len(seen), 9)                                                  # every derangement of four turns up
+        self.assertEqual(len(seen), 9)   # every derangement of four
 
     def test_draw_is_even(self):
-        # each of the 9 derangements of four about equally often (a fix-up that hands a self-draw to a neighbour skews this)
+        # >> each about equally often; handing a self-draw to a neighbour skews this <<
         counts = {}
         for seed in range(2700):
             reps = tuple(r.ident for _, r in ru.make_mapping(self.p, seed, self.POOL)[0])
@@ -57,12 +56,13 @@ class TestMapping(unittest.TestCase):
 
     def test_force(self):
         m, warn = ru.make_mapping(self.p, 7, self.POOL, ru.parse_force("Lindo=Troy, Kai=Dagda")[0])
-        self.assertEqual(len(warn), 1)                       # "Troy" is not a name the data knows (Troja is)
+        self.assertEqual(len(warn), 1)   # "Troy" is not a name ID; Troja is
         m, warn = ru.make_mapping(self.p, 7, self.POOL, ru.parse_force("Lindo=Troja, Kai=Dag, Tro=Dag")[0])
-        self.assertEqual(len(warn), 1)                       # Dag is taken
+        self.assertEqual(len(warn), 1)   # Dag [Dagda] is taken
+
         pairs = self.idents(m)
         self.assertEqual(pairs[:2], [("Lin", "Tro"), ("Kai", "Dag")])
-        self.assertEqual([o for o, _ in pairs[2:]], ["Tro", "Dag"])          # the rest share what is left
+        self.assertEqual([o for o, _ in pairs[2:]], ["Tro", "Dag"])   # the rest share what is left
         self.assertEqual(sorted(r for _, r in pairs[2:]), ["Kai", "Lin"])
         self.assertEqual(ru.parse_force(" Kai , Lin = Tro,"), ([("Lin", "Tro")], ['randomize_force: "Kai" is not original=replacement']))
 
@@ -74,10 +74,10 @@ class TestMapping(unittest.TestCase):
     def test_force_outside_pool(self):
         m, _ = ru.make_mapping(self.p, 1, [], ru.parse_force("Dag=Kai")[0])
         self.assertEqual(self.idents(m), [("Dag", "Kai")])
-        for seed in range(20):   # Tro is the one original left and Kai a spare candidate: Tro never draws itself
+        for seed in range(20):   # one original, one spare candidate -> never itself
             m, warn = ru.make_mapping(self.p, seed, ["Kai", "Tro"], ru.parse_force("Kai=Ism")[0])
             self.assertEqual((self.idents(m), warn), ([("Kai", "Ism"), ("Tro", "Kai")], []))
-        m, warn = ru.make_mapping(self.p, 1, ["Kai", "Tro"], ru.parse_force("Ism=Kai")[0])   # one candidate (Tro) for two
+        m, warn = ru.make_mapping(self.p, 1, ["Kai", "Tro"], ru.parse_force("Ism=Kai")[0])   # one candidate for two
         self.assertEqual(self.idents(m)[0], ("Ism", "Kai"))
         self.assertEqual(len(m), 2)
         self.assertEqual(warn, ["pool: no replacement left for Tro"] if m[1][0].ident == "Kai" else ["pool: no replacement left for Kai"])
@@ -89,15 +89,17 @@ class TestMapping(unittest.TestCase):
     def test_pool_list(self):
         self.assertEqual(len(ru.POOL), 113)
         self.assertEqual(len(set(ru.POOL)), 113)
-        for out in ("Ism", "Bal", "Oct", "Ger", "Lan"):   # Eshmel, no model (Balor, Oktar), generic (Gervasio), stock model (Randa)
+        for out in ("Ism", "Bal", "Oct", "Ger", "Lan"):   # Eshmel, Balor, Oktar, Gervasio, Randa
             self.assertNotIn(out, ru.POOL)
-        self.assertEqual(len(ra.LIVING_LOOKS), 7)                 # the pool's Underworld-only looks
-        self.assertEqual(len(ra.UNDERWORLD_FORMS), 75)            # the pool characters with no Underworld form
+
+        self.assertEqual(len(ra.LIVING_LOOKS), 7)   # Underworld-only looks
+        self.assertEqual(len(ra.UNDERWORLD_FORMS), 75)   # no Underworld form
         self.assertEqual(len(set(ra.UNDERWORLD_FORMS)), 75)
-        self.assertTrue(all(x.endswith("冥闘士") for x in ra.LIVING_LOOKS))
-        for kept in ("Ara", "Ban", "Dra", "Kat"):         # portraits on Underworld entries (Arago, Vandahl, Drake); Katarina
+        self.assertTrue(all(x.endswith("冥闘士") for x in ra.LIVING_LOOKS))   # [Underworld warrior]
+
+        for kept in ("Ara", "Ban", "Dra", "Kat"):   # Arago, Vandahl, Drake, Katarina
             self.assertIn(kept, ru.POOL)
-        self.assertIn("Ma\uff44", ru.POOL)
+        self.assertIn("Ma\uff44", ru.POOL)   # Mandalan; a full-width ｄ
 
 
 class TestApply(unittest.TestCase):
@@ -117,7 +119,7 @@ class TestApply(unittest.TestCase):
         raise KeyError(key)
 
     def look(self, data, key):
-        """The model a record shows: its own AID, else the AID of the record it borrows from."""
+        """The model a record shows: its own, else the one it borrows."""
         r = self.rec(data, key)
         return r.get("アセットフラグ") or self.rec(data, r["アセット流用"]).get("アセットフラグ")
 
@@ -127,27 +129,30 @@ class TestApply(unittest.TestCase):
         kai = self.rec(out, "PID_カイ")
         self.assertEqual((kai["名前"], kai["アセットフラグ"], kai["性別"], kai["識別子"], kai["兵種"]),
                          ("MPID_Troja", "AID_トロイア", 2, "Kai", "JID_無職"))
+
         sc = self.rec(out, "PID_SC00_05_カイ")
         self.assertEqual((sc["名前"], sc["アセット流用"], sc["兵種"]), ("MPID_Troja", "PID_カイ", "JID_オリハルディア"))
-        tro = self.rec(out, "PID_トロイア")       # Troy takes Lind's look; Cai still got Troy's own
+        tro = self.rec(out, "PID_トロイア")   # Troy looks like Lind; Cai still like Troy
         self.assertEqual((tro["名前"], tro["アセットフラグ"], tro["性別"]), ("MPID_Lindo", "AID_リンド", 1))
+
         self.assertEqual(self.rec(out, "PID_リンド")["名前"], "MPID_Lindo")   # not in the mapping
         self.assertEqual([k for k, _ in changed], ["PID_カイ", "PID_トロイア", "PID_SC00_05_カイ"])
-        self.assertEqual(dict(changed)["PID_SC00_05_カイ"], ["name"])      # it keeps borrowing PID_カイ, which now looks like Troy
+        self.assertEqual(dict(changed)["PID_SC00_05_カイ"], ["name"])   # still borrows PID_カイ [Cai], which looks like Troy now
         self.assertEqual(skipped, [])
 
     def test_chain_keeps_each_look(self):
-        # The in-game seed 5664321453894125683 had Lin -> Tro and Tro -> Mhm: Lind's story slot borrowed PID_トロイア, which by then
-        # looked like Mahadu. Every slot must show its own replacement's original model, however the pairs chain.
+        # >> each slot shows its own replacement's original model, however the pairs chain <<
         before = {k: self.look(self.data, k) for k in ("PID_カイ", "PID_トロイア", "PID_リンド")}
         m = [self.pair("Lin", "Tro"), self.pair("Tro", "Kai"), self.pair("Kai", "Lin")]
         out, _, _ = ru.apply(self.data, m)
+
         self.assertEqual(self.look(out, "PID_SC00_05_リンド"), before["PID_トロイア"])
         self.assertEqual(self.look(out, "PID_リンド"), before["PID_トロイア"])
         self.assertEqual(self.look(out, "PID_トロイア"), before["PID_カイ"])
         self.assertEqual(self.look(out, "PID_SC00_05_カイ"), before["PID_リンド"])
         self.assertEqual(self.look(out, "PID_カイ"), before["PID_リンド"])
-        odd = self.rec(out, "PID_SC11_05_リンド代")       # borrowed Cai's base: now its own (Lind's), which looks like Troy
+
+        odd = self.rec(out, "PID_SC11_05_リンド代")   # borrowed Cai's base; now its own
         self.assertEqual((odd["アセット流用"], self.look(out, "PID_SC11_05_リンド代"), odd["名前"]),
                          ("PID_リンド", before["PID_トロイア"], "MPID_Troja"))
 
@@ -175,30 +180,32 @@ class TestApply(unittest.TestCase):
         self.assertTrue(set(diff) <= allowed)
 
     def test_borrower_without_identifier(self):
-        # Hannibal's Trial (PID_SC12_08_ハンニバル): no 識別子, borrows a pool character's base. It already wears the replacement through
-        # that base; its name and gender follow, nothing else (owner, 2026-12-05)
+        # >> Hannibal's Trial: no identifier, borrows a base; only name and sex follow <<
         data = person(ROWS + [("PID_SC12_08_リンド", "MPID_Lindo", None, 1, "JID_戦象兵", "PID_リンド", None)])
         p = ru.Person(data)
         out, changed, _ = ru.apply(data, [(p.by_ident["Lin"], p.by_ident["Tro"])])
+
         rec = self.rec(out, "PID_SC12_08_リンド")
         self.assertEqual((rec["名前"], rec["性別"], rec["アセット流用"], rec["兵種"], rec.get("識別子")),
                          ("MPID_Troja", 2, "PID_リンド", "JID_戦象兵", None))
         self.assertEqual(self.look(out, "PID_SC12_08_リンド"), "AID_トロイア")
         self.assertEqual(dict(changed)["PID_SC12_08_リンド"], ["name"])
-        out, changed, _ = ru.apply(data, [(p.by_ident["Kai"], p.by_ident["Tro"])])     # its character not replaced: as it was
+
+        out, changed, _ = ru.apply(data, [(p.by_ident["Kai"], p.by_ident["Tro"])])   # its character not replaced -> as it was
         self.assertEqual(self.rec(out, "PID_SC12_08_リンド"), self.rec(data, "PID_SC12_08_リンド"))
         self.assertNotIn("PID_SC12_08_リンド", dict(changed))
 
     def test_underworld_generals(self):
-        # PID_冥将_カイ: no 識別子, nothing borrowed, Cai's model: a speaker record that follows Cai's replacement (name, model, sex);
-        # the dragon one (PID_竜化_...) and a general of a character not replaced stay as they are
-        rows = ROWS + [("PID_冥将_カイ", "MPID_Kai", None, 1, None, None, "AID_カイ"),
-                       ("PID_冥将_リンド", "MPID_Lindo", None, 1, None, None, "AID_リンド"),
-                       ("PID_竜化_ダグザ冥将", "MPID_Dagda", None, 1, None, None, "AID_ダグザ")]
+        # >> they follow the character whose model they have; the dragon one and one not replaced stay <<
+        rows = ROWS + [("PID_冥将_カイ", "MPID_Kai", None, 1, None, None, "AID_カイ"),   # [Cai, Underworld general]
+                       ("PID_冥将_リンド", "MPID_Lindo", None, 1, None, None, "AID_リンド"),   # [Lind, Underworld general]
+                       ("PID_竜化_ダグザ冥将", "MPID_Dagda", None, 1, None, None, "AID_ダグザ")]   # [Dagda, Underworld general as a dragon]
+
         data = person(rows)
         p = ru.Person(data)
         mapping = [(p.by_ident["Kai"], p.by_ident["Tro"]), (p.by_ident["Dag"], p.by_ident["Kai"])]
         out, changed, _ = ru.apply(data, mapping)
+
         rec = self.rec(out, "PID_冥将_カイ")
         self.assertEqual((rec["名前"], rec["アセットフラグ"], rec["性別"], rec.get("識別子")), ("MPID_Troja", "AID_トロイア", 2, None))
         self.assertEqual(dict(changed)["PID_冥将_カイ"], ["name", "model"])
@@ -207,15 +214,16 @@ class TestApply(unittest.TestCase):
         self.assertEqual(ru.generals(data, mapping), {"PID_冥将_カイ": "AID_カイ"})
 
     def test_hub_copies(self):
-        # PID_拠点_止まり木フォトナ: no 識別子, nothing borrowed, a model of its own, オリジナル = a character's base: follows that
-        # character's replacement (name, model, sex); one whose character is not replaced, and one with no model (borrows), stay
-        rows = ROWS + [("PID_拠点_止まり木カイ", "MPID_Kai", None, 1, None, None, "AID_止まり木カイ", "PID_カイ"),
-                       ("PID_拠点_対戦前リンド", "MPID_Lindo", None, 1, None, None, "AID_リンド", "PID_リンド"),
-                       ("PID_拠点_借りカイ", "MPID_Kai", None, 1, None, "PID_カイ", None, "PID_カイ")]
+        # >> オリジナル [original] names the character they follow; one not replaced and one with no model stay <<
+        rows = ROWS + [("PID_拠点_止まり木カイ", "MPID_Kai", None, 1, None, None, "AID_止まり木カイ", "PID_カイ"),   # [Cai on the perch]
+                       ("PID_拠点_対戦前リンド", "MPID_Lindo", None, 1, None, None, "AID_リンド", "PID_リンド"),   # [Lind before the match]
+                       ("PID_拠点_借りカイ", "MPID_Kai", None, 1, None, "PID_カイ", None, "PID_カイ")]   # [borrowed Cai]
+
         data = person(rows)
         p = ru.Person(data)
         mapping = [(p.by_ident["Kai"], p.by_ident["Tro"]), (p.by_ident["Tro"], p.by_ident["Kai"])]
         out, changed, _ = ru.apply(data, mapping)
+
         rec = self.rec(out, "PID_拠点_止まり木カイ")
         self.assertEqual((rec["名前"], rec["アセットフラグ"], rec["性別"], rec["オリジナル"]), ("MPID_Troja", "AID_トロイア", 2, "PID_カイ"))
         self.assertEqual(dict(changed)["PID_拠点_止まり木カイ"], ["name", "model"])
@@ -241,8 +249,8 @@ class TestApply(unittest.TestCase):
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
 class TestHubCopiesInGame(unittest.TestCase):
-    """The two hub copies (units.original_records): the perch Fortuna of Part 3 Dagsion and the pre-match Alexandra."""
-    COPIES = {"PID_拠点_止まり木フォトナ": "Fot", "PID_拠点_対戦前アレキサンドラ": "Ale"}
+    """The game's two hub copies."""
+    COPIES = {"PID_拠点_止まり木フォトナ": "Fot", "PID_拠点_対戦前アレキサンドラ": "Ale"}   # [perch Fortuna], [pre-match Alexandra]
 
     @staticmethod
     def records(data):
@@ -255,16 +263,19 @@ class TestHubCopiesInGame(unittest.TestCase):
             data = fh.read()
         p = ru.Person(data)
         self.assertEqual({p.b.key(rec): o.ident for rec, o, _ in ru.original_records(p, {c.ident: (c, c) for c in p.chars})},
-                         self.COPIES)                                                    # exactly these two in the game's files
+                         self.COPIES)   # exactly these two
+
         mapping = [(p.by_ident["Fot"], p.by_ident["Yan"]), (p.by_ident["Ale"], p.by_ident["Cat"])]
         out, changed, _ = ru.apply(data, mapping)
         before, after = self.records(data), self.records(out)
         self.assertEqual({k for k in after if after[k] != before[k] and not after[k].get("識別子")}, set(self.COPIES))   # no other
-        for key, (aid, gender) in {"PID_拠点_止まり木フォトナ": ("AID_ヨーカイ", 1), "PID_拠点_対戦前アレキサンドラ": ("AID_カターニャ", 2)}.items():
+
+        for key, (aid, gender) in {"PID_拠点_止まり木フォトナ": ("AID_ヨーカイ", 1), "PID_拠点_対戦前アレキサンドラ": ("AID_カターニャ", 2)}.items():   # [Yang Jie], [Catania]
             name = after["PID_" + {"Fot": "ヨーカイ", "Ale": "カターニャ"}[self.COPIES[key]]]["名前"]
             self.assertEqual((after[key]["名前"], after[key]["アセットフラグ"], after[key]["性別"]), (name, aid, gender))
             self.assertEqual(dict(changed)[key], ["name", "model"])
-        # the second Eshmel as the replacement: her new name and model strings
+
+        # >> the second Eshmel as the replacement <<
         k = ru.kasumi_character(ru.draw_kasumi(1, hood=True))
         out, _, _ = ru.apply(data, [(p.by_ident["Fot"], k)])
         rec = self.records(out)["PID_拠点_止まり木フォトナ"]

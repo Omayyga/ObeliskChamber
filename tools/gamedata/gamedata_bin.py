@@ -1,26 +1,22 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Read Fortune's Weave's GameData tables (romfs/GameData/*.bin: Person, Dispos/*, Legion, AssetTable, ...).
-
-Every one of these files is the same container, laid out like the FE14 GameData files Ignis reads but with 64-bit pointers, and it
-describes itself: each table carries a schema that names its fields.
+"""Reads GameData tables (Person.bin, Dispos/*, AssetTable.bin...): one container, whose tables name their own fields.
 
     0x00  u32 file size        u32 data size        u32 pointer count        u32 label count
     0x10  u32 0                u32 1                u64 0
-    0x20  data (data size bytes). Every pointer in it is a u64 offset from 0x20.
-          u64 x pointer count: the data offsets that hold a pointer (the game relocates them on load, so a null field is never listed)
-          (u32 data offset, u32 name offset) x label count: named objects; names are offsets into the strings that follow
-          strings: NUL-terminated UTF-8 (IDs such as PID_カイ, and the schema's Japanese field names)
+    0x20  data; every pointer in it is a u64 offset from 0x20
+          u64 x pointer count: where the data holds a pointer; a null field is not listed
+          (u32 data offset, u32 name offset) x label count: named objects
+          strings: NUL-terminated UTF-8; name offsets count from here
 
-Objects in the data:
+In the data:
     table descriptor  u32 0x20251201 (a date), u32 depth (1 flat, 2 grouped), ptr name, u32 record size, u32 field count, ptr schema
     object header     u64 0, ptr name, u32 (count << 16 | index), u32 ?, u64 0          (0x20 bytes, every object starts with one)
     table             header right after its descriptor, then ptr descriptor, ptr children (the label is the table's name)
-    group             header, ptr children (records); depth-2 tables (Dispos: Player, Enemy, Reinforcement...) list groups
-    record            header (name = its key, e.g. PID_カイ), then its fields at the offsets the schema gives
+    group             header, ptr children (records); depth-2 tables list groups
+    record            header (name = its key, e.g. PID_カイ [Cai]), then its fields where the schema says
     schema field      ptr name, ptr type, f32 max, f32 min, u32 size, u32 offset              (0x20 bytes)
 
-Field types: u8 s8 b8 u16 s16 b16 u32 s32 b32 f32 color (4 bytes), string (ptr), data (ptr to a key string, then 8 bytes the game
-fills in), and arrays: data[] / string[] / data[,] / string[,] (u32 count | element size << 16, u32 0, ptr to the elements).
+Types: u8 s8 b8 u16 s16 b16 u32 s32 b32 f32 color (4 bytes), string (ptr), data (ptr to a key, then 8 bytes the game fills in),
+and arrays: data[] string[] data[,] string[,] (u32 count | element size << 16, u32 0, ptr to the elements).
 """
 import struct
 
@@ -44,11 +40,11 @@ class Field:
 
 
 class Table:
-    """One table: its name, record size, schema and records (data offsets of each record, in file order)."""
+    """Records are data offsets, in file order."""
 
     def __init__(self, name, depth, rec_size, fields, groups):
         self.name, self.depth, self.rec_size, self.fields = name, depth, rec_size, fields
-        self.groups = groups        # [(group name or None, [record offsets])]
+        self.groups = groups   # (group name or None, its records)
 
     def field(self, name):
         for f in self.fields:
@@ -70,19 +66,21 @@ class GameDataBin:
         strings = rel + 8 * nptr + 8 * nlab
         if size != len(data) or strings > len(data):
             raise FormatError("header sizes do not match the file")
+
         self.d = data
         self.data_size = dsz
         self.strings = strings
-        self.bad_tables = []        # tables() leaves these out: their records or fields do not fit the file
+        self.bad_tables = []   # left out by tables(): they do not fit the file
         self.ptrs = set(struct.unpack_from("<%dQ" % nptr, data, rel))
         if any(p > dsz - 8 for p in self.ptrs):
             raise FormatError("a pointer lies outside the data")
+
         self.labels = []
         for i in range(nlab):
             at, name = struct.unpack_from("<II", data, rel + 8 * nptr + 8 * i)
             self.labels.append((at, self.cstr(strings + name)))
 
-    # ---- raw access, by data offset ------------------------------------------------------------------------------------------------------
+    # >> raw access, by data offset <<
     def u32(self, off):
         return struct.unpack_from("<I", self.d, HEADER + off)[0]
 
@@ -94,11 +92,11 @@ class GameDataBin:
         return self.d[file_off:end].decode("utf-8", "replace") if end >= 0 else ""
 
     def ptr(self, off):
-        """The data offset a pointer field holds, or None when the field is not a pointer (null)."""
+        """Where a pointer field points; None for null."""
         return self.u64(off) if off in self.ptrs else None
 
     def string(self, off):
-        """The string a pointer field points to; None when null; "->0x.." when it points into the data instead."""
+        """The string a field names; None for null, "->0x.." for one into the data."""
         t = self.ptr(off)
         if t is None:
             return None
@@ -106,9 +104,9 @@ class GameDataBin:
             return self.cstr(HEADER + t)
         return "->0x%x" % t
 
-    # ---- tables ------------------------------------------------------------------------------------------------------------------------
+    # >> tables <<
     def has(self, off, size):
-        return off + size <= self.data_size     # inside the data
+        return off + size <= self.data_size   # inside the data
 
     def schema(self, at, count):
         out = []
@@ -124,6 +122,7 @@ class GameDataBin:
             desc = at - 0x20
             if desc < 0 or self.ptr(at + 0x20) != desc or self.u32(desc) != TABLE_VERSION:
                 continue
+
             depth = self.u32(desc + 4)
             rec_size, nfields = struct.unpack_from("<II", self.d, HEADER + desc + 16)
             schema = self.u64(desc + 24)
@@ -134,6 +133,7 @@ class GameDataBin:
             fits = fields is not None and all(f.off + f.size <= rec_size for f in fields)
             if fits and first is not None:
                 fits = rec_size >= 0x20 and self.has(first, (0x30 if depth == 2 else rec_size) * count)
+
             if fits and first is not None and depth == 1:
                 groups.append((None, [first + rec_size * i for i in range(count)]))
             elif fits and first is not None and depth == 2:
@@ -143,6 +143,7 @@ class GameDataBin:
                     child = self.ptr(go + 0x20)
                     fits = fits and (child is None or self.has(child, rec_size * n))
                     groups.append((self.string(go + 8), [child + rec_size * i for i in range(n)] if child is not None else []))
+
             if fits:
                 out.append(Table(name, depth, rec_size, fields, groups))
             else:
@@ -157,7 +158,7 @@ class GameDataBin:
             raise FormatError("table %s: its records or fields do not fit the file" % name)
         raise KeyError(name)
 
-    # ---- values ------------------------------------------------------------------------------------------------------------------------
+    # >> values <<
     def key(self, rec):
         return self.string(rec + 8)
 
@@ -168,6 +169,7 @@ class GameDataBin:
             return struct.unpack_from("<" + SCALARS[t], self.d, HEADER + off)[0]
         if t in ("string", "data"):
             return self.string(off)
+
         if t.endswith("]"):
             word = self.u32(off)
             n, es = word & 0xFFFF, word >> 16
@@ -188,7 +190,7 @@ class GameDataBin:
             if v in (None, 0, [], "") and f.type not in SCALARS:
                 continue
             name = f.name
-            while name in out:      # Person names several stat blocks the same (HP, 力, ...): keep each
+            while name in out:   # Person names several stat blocks the same; keep each
                 name += "'"
             out[name] = v
         return out
@@ -204,7 +206,7 @@ class GameDataBin:
 
 
 def parse(data):
-    """A GameDataBin, or None when the bytes are not one of these containers."""
+    """A GameDataBin; None when the bytes are not one."""
     try:
         b = GameDataBin(data)
     except (FormatError, struct.error, ValueError):

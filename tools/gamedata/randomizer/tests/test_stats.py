@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests of stat and growth randomization (randomizer/stats.py)."""
 import os
 import sys
@@ -22,8 +21,8 @@ class TestStats(unittest.TestCase):
             v = rst.allocate(rng, 50, [1, 2, 3, 4, 5, 6, 7, 8], 1, 15)
             self.assertEqual(sum(v), 50)
             self.assertTrue(all(1 <= x <= 15 for x in v))
-        self.assertEqual(rst.allocate(SplitMix64(1), 3, [1] * 8, 1, 15), [1] * 8)        # under the floor: the floor
-        self.assertEqual(rst.allocate(SplitMix64(1), 200, [1] * 8, 1, 15), [15] * 8)     # over the caps: the caps
+        self.assertEqual(rst.allocate(SplitMix64(1), 3, [1] * 8, 1, 15), [1] * 8)   # under the floor -> the floor
+        self.assertEqual(rst.allocate(SplitMix64(1), 200, [1] * 8, 1, 15), [15] * 8)   # over the caps -> the caps
 
     def test_shuffle(self):
         for seed in range(100):
@@ -57,20 +56,23 @@ class TestStats(unittest.TestCase):
         self.assertEqual(max(totals[rst.GROWTHS]), 40)
 
     def test_profile(self):
-        # a black magic boon and a sword bane on a line that only raises Magic (and HP): Magic and Res up, Speed and Str down
+        # >> a black magic boon and a sword bane on a magic line: Mag and Res up, Str and Spd down <<
         p = rst.profile(["a", "b"], {"a": [20, 0, 30, 0, 0, 0, 0, 0, 0], "b": [10, -5, 10, 0, 0, 0, 0, 0, 0]}, [5], [0], rst.STR)
         w = dict(zip(rst.STAT_NAMES[1:], p.weights))
         f, n = rst.W_FLOOR, rst.NUDGE
-        # a magic line: Defence gets MAGE_DEF_NUDGE (owner, 2026-12-04)
+
+        # >> a magic line gets more Defence <<
         self.assertEqual(w, {"Str": max(1, f - n), "Mag": f + 20 + n, "Dex": f, "Spd": max(1, f - n), "Lck": f,
                              "Def": f + rst.MAGE_DEF_NUDGE, "Res": f + n, "Cha": f})
         self.assertEqual(p.hp, 15)
-        # a physical line (an axe boon: Strength above Magic) and an even one: no nudge
+
+        # >> a physical line and an even one do not <<
         self.assertEqual(rst.profile([], {}, [2], [], rst.STR).weights[rst.DEF - 1], f)
         self.assertEqual(rst.profile([], {}, [], [], rst.STR).weights[rst.DEF - 1], f)
         self.assertEqual(rst.profile([], {}, [0], [], rst.DEX).weights[rst.DEX - 1], rst.W_FLOOR + rst.NUDGE)   # the sword's pick
-        self.assertEqual(rst.profile([], {}, [2, 10], [], rst.STR).hp, 2 * rst.NUDGE)                           # axe, armour: HP
-        # class HP: shifted by the lean, kept in vanilla's range
+        self.assertEqual(rst.profile([], {}, [2, 10], [], rst.STR).hp, 2 * rst.NUDGE)   # axes and armor give HP
+
+        # >> HP follows the line, within the game's range <<
         lean = rst.Profile([1] * 8, rst.HP_MID + 5 * rst.HP_SHIFT)
         flat = rst.Profile([1] * 8, rst.HP_MID)
         up = [rst.draw_vector(rst.CLASS, rst.BASES, CAI_BASES, lean, SplitMix64(s))[0] for s in range(200)]
@@ -79,7 +81,7 @@ class TestStats(unittest.TestCase):
         self.assertTrue(all(rst.BASES.hp_lo <= x <= rst.BASES.hp_hi for x in up))
 
     def test_line_types(self):
-        # the line's needed weapon types push their stats; a boon in a type the line never uses does not count, a bane always does
+        # >> needed types push their stats; a boon in an unused type does not count, a bane always does <<
         p = rst.profile([], {}, [5, 1], [10], rst.STR, needed=[1], used=[1])
         w = dict(zip(rst.STAT_NAMES[1:], p.weights))
         f, n = rst.W_FLOOR, rst.NUDGE
@@ -90,12 +92,13 @@ class TestStats(unittest.TestCase):
     def test_offsets(self):
         o = [0, -8, 0, 0, -3, 0, 15, 5, 0]
         phys, magic = [0, 45, 40, 0, 0, 0, 0, 0, 0], [0, 25, 70, 0, 0, 0, 0, 0, 0]
-        self.assertEqual(rst.move_offsets(o, rst.CLASS, None, phys, magic), [0, 0, -8, 0, -3, 0, 15, 5, 0])   # the nerf moves to Mag
+        self.assertEqual(rst.move_offsets(o, rst.CLASS, None, phys, magic), [0, 0, -8, 0, -3, 0, 15, 5, 0])   # the nerf moves to Magic
         self.assertEqual(rst.move_offsets(o, rst.CLASS, None, phys, phys), o)
         self.assertEqual(rst.move_offsets(o, rst.OFF, None, magic, phys), [0, 0, -8, 0, -3, 0, 15, 5, 0])
-        order = [2, 1, 0, 3, 4, 5, 6, 7]                                   # new Str = old Dex, new Dex = old Str
+        order = [2, 1, 0, 3, 4, 5, 6, 7]   # new Str = old Dex, new Dex = old Str
         self.assertEqual(rst.move_offsets(o, rst.SHUFFLE, order, phys, magic), [0, 0, 0, -8, -3, 0, 15, 5, 0])
-        # shuffle's order is the one draw_vector uses
+
+        # >> draw_vector shuffles in the same order <<
         for seed in range(50):
             v = list(range(10, 19))
             order = rst.shuffle_order(SplitMix64(seed), 8)
@@ -136,13 +139,14 @@ class TestStatsInGame(unittest.TestCase):
         before = self.blocks(self.person)
         for mode in range(1, len(rst.MODES)):
             for classes in (False, True):
-                # with randomize_classes, the named bosses outside the pool with stats of their own too
+                # >> with the classes on, the named bosses too <<
                 idents = set(rc.class_idents(False)) | (set(rc.BOSS_IDENTS) if classes else set())
                 out, lines = rst.apply_person(self.person, 777, mode, mode, self.job, classes)
                 self.assertEqual(len(out), len(self.person))
                 self.assertEqual(out, rst.apply_person(self.person, 777, mode, mode, self.job, classes)[0])
                 after = self.blocks(out)
-                # only the two blocks of these characters' records change: every other byte is the same
+
+                # >> only these stat blocks change <<
                 diff = [i for i in range(len(out)) if out[i] != self.person[i]]
                 b = gb.GameDataBin(self.person)
                 t = b.table("個人")
@@ -153,6 +157,7 @@ class TestStatsInGame(unittest.TestCase):
                         spans.append((H + r + o[0], H + r + o[-1] + 2))
                 spans.sort()
                 self.assertTrue(all(any(a <= i < z for a, z in spans) for i in diff[:2000]))
+
                 for pid, (ident, bases, growths) in before.items():
                     nb, ng = after[pid][1], after[pid][2]
                     if ident not in idents:
@@ -171,11 +176,11 @@ class TestStatsInGame(unittest.TestCase):
         return [rst.read_stats(b, r, rst.stat_fields(t, k)) for k in rst.OFFSET_BLOCKS]
 
     def test_offsets_in_game(self):
-        # Prologue Ch. 2's Cai (vanilla Str -8 on Normal and Hard): with a magic profile the nerf moves to Magic; shuffled growths:
-        # the offsets in the growths' order
-        before = self.offsets(self.person, "PID_SC00_05_カイ")
-        saved, rst.CEILING_RECORDS = rst.CEILING_RECORDS, {}       # the offsets alone (test_ceiling checks the ceiling)
+        # >> Prologue Ch. 2's Cai: the nerf on Strength moves to Magic when that is the attack stat <<
+        before = self.offsets(self.person, "PID_SC00_05_カイ")   # [Cai]
+        saved, rst.CEILING_RECORDS = rst.CEILING_RECORDS, {}   # the offsets alone; test_ceiling has the ceiling
         self.addCleanup(setattr, rst, "CEILING_RECORDS", saved)
+
         for seed in range(1, 40):
             out, lines = rst.apply_person(self.person, seed, rst.CLASS, rst.CLASS, self.job)
             g = self.blocks(out)["PID_カイ"][2]
@@ -183,21 +188,23 @@ class TestStatsInGame(unittest.TestCase):
             want = [rst.move_offsets(o, rst.CLASS, None, self.blocks(self.person)["PID_カイ"][2], g) if any(o) else o for o in before]
             self.assertEqual(after, want, seed)
             self.assertIn("difficulty offsets moved on", lines[-1])
+
         out, _ = rst.apply_person(self.person, 3, rst.OFF, rst.SHUFFLE, self.job)
         order = rst.shuffle_order(rst.rng_for(3, "growths|Kai"), 8)
         self.assertEqual(self.offsets(out, "PID_SC00_05_カイ"), [[o[0]] + [o[1 + k] for k in order] if any(o) else o for o in before])
 
     def test_ceiling(self):
-        # Prologue Ch. 2: on every difficulty, a ceiling record's modelled Strength and Magic stay within CEILING of its vanilla attack
+        # >> Strength and Magic are at most CEILING above the vanilla attack, on every difficulty <<
         mods, tiers = rst.job_mods(self.job)
         bonus = rst.job_bonuses(self.job)
         b0 = gb.GameDataBin(self.person)
         t = b0.table("個人")
         recs = {b0.key(r): r for r in t.records()}
-        f = {n: t.field(n).off for n in ("識別子", "性別", "兵種")}
+        f = {n: t.field(n).off for n in ("識別子", "性別", "兵種")}   # [identifier], [sex], [class]
         jobs = rc.Jobs(self.job)
         base_f, growth_f = rst.stat_fields(t, rst.BASE_BLOCK), rst.stat_fields(t, rst.GROWTH_BLOCK)
         offset_f = [rst.stat_fields(t, k) for k in rst.OFFSET_BLOCKS]
+
         capped = 0
         for seed in range(1, 31):
             for classes in (False, True):
@@ -208,6 +215,7 @@ class TestStatsInGame(unittest.TestCase):
                     r = recs[pid]
                     level = b0.d[H + r + t.field("固定成長").off]
                     ident = b0.string(r + f["識別子"])
+
                     new_plan = plan
                     if classes:
                         d = rc.draw_character(seed, ident, jobs, b0.d[H + recs[pid] + f["性別"]] == rc.FEMALE)
@@ -216,6 +224,7 @@ class TestStatsInGame(unittest.TestCase):
                                           s) for s in (rst.STR, rst.MAG)]
                     now = [rst.level_stat(rst.read_stats(b1, r, base_f), rst.read_stats(b1, r, growth_f), new_plan,
                                           b0.string(r + f["兵種"]), level, mods, bonus, s) for s in (rst.STR, rst.MAG)]
+
                     for offs in offset_f:
                         vo, no = rst.read_stats(b0, r, offs), rst.read_stats(b1, r, offs)
                         cap = max(van[0] + vo[rst.STR], van[1] + vo[rst.MAG]) + rst.CEILING
@@ -224,18 +233,18 @@ class TestStatsInGame(unittest.TestCase):
         self.assertGreater(capped, 0)
 
     def test_defence_ceiling(self):
-        # Prologue Ch. 2 (owner, 2026-12-11): on every difficulty, a ceiling record's modelled Defence stays within the player team's
-        # best Strength + DEFENCE_MARGIN and its Resistance within the team's best Magic + DEFENCE_MARGIN; nothing else changes
+        # >> Defence and Resistance stay within reach of the player team's best attack; nothing else changes <<
         mods, tiers = rst.job_mods(self.job)
         bonus = rst.job_bonuses(self.job)
         b0 = gb.GameDataBin(self.person)
         t = b0.table("個人")
         recs = {b0.key(r): r for r in t.records()}
-        f = {n: t.field(n).off for n in ("識別子", "性別", "兵種")}
+        f = {n: t.field(n).off for n in ("識別子", "性別", "兵種")}   # [identifier], [sex], [class]
         jobs = rc.Jobs(self.job)
         base_f, growth_f = rst.stat_fields(t, rst.BASE_BLOCK), rst.stat_fields(t, rst.GROWTH_BLOCK)
         offset_f = [rst.stat_fields(t, k) for k in rst.OFFSET_BLOCKS]
         defence = {r + o for pid in rst.CEILING_RECORDS for offs in offset_f for o in (offs[rst.DEF], offs[rst.RES]) for r in [recs[pid]]}
+
         cut = 0
         for seed in range(1, 31):
             for classes in (False, True):
@@ -246,8 +255,9 @@ class TestStatsInGame(unittest.TestCase):
                     free, _ = rst.apply_person(self.person, seed, rst.CLASS, rst.CLASS, self.job, classes)
                 finally:
                     rst.DEFENCE_MARGIN = margin
+
                 diff = {i - H for i in range(len(out)) if out[i] != free[i]}
-                self.assertTrue(all(any(x <= i < x + 2 for x in defence) for i in diff), seed)   # only the enemies' Def/Res offsets
+                self.assertTrue(all(any(x <= i < x + 2 for x in defence) for i in diff), seed)   # only the enemies' offsets
                 cut += bool(diff)
                 b1 = gb.GameDataBin(out)
 
@@ -260,9 +270,11 @@ class TestStatsInGame(unittest.TestCase):
                     level = b0.d[H + r + t.field("固定成長").off]
                     return [rst.level_stat(rst.read_stats(b1, r, base_f), rst.read_stats(b1, r, growth_f), new_plan,
                                            b0.string(r + f["兵種"]), level, mods, bonus, s) for s in stats]
+
                 team = [at_level(pid, own, plan, (rst.STR, rst.MAG)) for pid, (own, plan) in rst.TEAM_RECORDS.items()]
                 cap_def = max(x[0] for x in team) + rst.DEFENCE_MARGIN
                 cap_res = max(x[1] for x in team) + rst.DEFENCE_MARGIN
+
                 for pid, (own, plan) in rst.CEILING_RECORDS.items():
                     now = at_level(pid, own, plan, (rst.DEF, rst.RES))
                     for offs in offset_f:
@@ -275,23 +287,22 @@ class TestStatsInGame(unittest.TestCase):
         mods = {"A": [0, 10, 0, 0, 0, 0, 0, 0, 0], "B": [0, 20, 0, 0, 0, 0, 0, 0, 0]}
         bonus = {"B": [0, 3, 0, 0, 0, 0, 0, 0, 0]}
         base, growth = [0, 10, 0, 0, 0, 0, 0, 0, 0], [0, 50, 0, 0, 0, 0, 0, 0, 0]
-        # levels 1-4 in A (+60 each), 5-9 in B (+70 each): 1000 + 240 + 350 = 1590 -> 16, + B's bonus 3
+        # >> 1000 + 4 x 60 in A + 5 x 70 in B = 1590 -> 16, then B's bonus <<
         self.assertEqual(rst.level_stat(base, growth, [(1, "A"), (5, "B")], "B", 10, mods, bonus, rst.STR), 19)
         self.assertEqual(rst.level_stat(base, growth, [], "B", 10, mods, bonus, rst.STR), 16 + 3)   # no plan: 9 level-ups in B
 
     def test_records_follow(self):
-        # every record of a character keeps its own difference to the base record (Beltran's SC13_06 boss: Def +7, Res +7)
+        # >> Bertrand's SC13_06 boss has Def +7 and Res +7 over the base record <<
         out, _ = rst.apply_person(self.person, 5, rst.RANDOM, rst.RANDOM, self.job)
         before, after = self.blocks(self.person), self.blocks(out)
-        b0, b1 = before["PID_ベルトラン"][1], after["PID_ベルトラン"][1]
+        b0, b1 = before["PID_ベルトラン"][1], after["PID_ベルトラン"][1]   # [Bertrand]
         s0, s1 = before["PID_SC13_06_ベルトラン"][1], after["PID_SC13_06_ベルトラン"][1]
         self.assertEqual([max(0, n + s - o) for n, s, o in zip(b1, s0, b0)], s1)
         for pid in ("PID_SC00_05_カイ", "PID_SC11_05_カイ"):
             self.assertEqual(after[pid][1:], after["PID_カイ"][1:], pid)
 
     def test_bosses_outside_the_pool(self):
-        # with randomize_classes, Harrison, Gervasio, Huver, Ianuarius and Jarcham get stats and growths drawn with their class line
-        # (owner, 2026-12-05); a record of theirs with no stats (Ianuarius in Part 2) and the bosses with none keep 0
+        # >> the named bosses with stats of their own follow their class line; the others keep 0 <<
         before = self.blocks(self.person)
         for classes in (False, True):
             out, lines = rst.apply_person(self.person, 11, rst.CLASS, rst.CLASS, self.job, classes)
@@ -303,20 +314,20 @@ class TestStatsInGame(unittest.TestCase):
                     continue
                 if not classes or not any(bases + growths):
                     self.assertEqual(after[pid][1:], (bases, growths), pid)
-            self.assertEqual(after["PID_SC30_00_ヤヌアリウス"][1:], before["PID_SC30_00_ヤヌアリウス"][1:])
+            self.assertEqual(after["PID_SC30_00_ヤヌアリウス"][1:], before["PID_SC30_00_ヤヌアリウス"][1:])   # [Ianuarius]
             for pid in rc.BOSS_RECORDS:
                 self.assertEqual(after[pid][1:], before[pid][1:], pid)
-        self.assertNotEqual(after["PID_SCXX_06_ヤシン"][1:], before["PID_SCXX_06_ヤシン"][1:])
+        self.assertNotEqual(after["PID_SCXX_06_ヤシン"][1:], before["PID_SCXX_06_ヤシン"][1:])   # [Jarcham]
 
     def test_line_types_in_game(self):
         jobs = rc.Jobs(self.job)
-        needed, used = rst.line_types(["JID_猟兵", "JID_レンジャー"], jobs)     # Hunter, Ranger: swords and bows
+        needed, used = rst.line_types(["JID_猟兵", "JID_レンジャー"], jobs)   # [Hunter], [Ranger]: swords and bows
         self.assertEqual(needed, [0, 3])
-        self.assertIn(8, used)                                                   # strong in Infantry
+        self.assertIn(8, used)   # strong in Infantry
         self.assertNotIn(5, used)
 
     def test_class_leans(self):
-        # over many seeds, class mode gives the characters whose line and boons favour Magic more Magic growth than the others
+        # >> class lines that favour Magic get more Magic growth <<
         mods, _ = rst.job_mods(self.job)
         mag, other = [], []
         for seed in range(1, 6):
@@ -326,6 +337,7 @@ class TestStatsInGame(unittest.TestCase):
             t = b.table("個人")
             fg = t.field("性別").off
             after = self.blocks(out)
+
             for ident in rc.POOL:
                 pid = next((k for k, v in after.items() if v[0] == ident and any(v[2])), None)
                 if pid is None:

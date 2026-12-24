@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests of the enemy drops (randomizer/drops.py)."""
 import os
 import sys
@@ -12,8 +11,7 @@ from randomizer.tests.builders import ROMFS  # noqa: E402
 
 class TestDropRules(unittest.TestCase):
     def test_scope(self):
-        # owner, 2026-12-18: the story chapter maps (side stories too) and their _Display copies, not the tutorial battles, the
-        # skirmishes, clashes or duels
+        # >> the story maps and their _Display copies; no tutorials, skirmishes, clashes or duels <<
         for name in ("SC00_04.bin", "SC00_16.bin", "SC11_01.bin", "SC14_15_Display.bin", "SC30_06.bin", "SCXX_08.bin",
                      "SCXX_02_Display.bin"):
             self.assertTrue(rdr.in_scope(name), name)
@@ -22,7 +20,7 @@ class TestDropRules(unittest.TestCase):
         self.assertEqual(rdr.map_stem("SC30_06_Display.bin"), "SC30_06")
 
     def test_rates(self):
-        # owner: bosses 10 % weapon, 10 % item, 80 % nothing; generic enemies 0.25 % and 0.25 %
+        # >> 10 % and 10 % for bosses, 0.25 % and 0.25 % for the others <<
         n = 200000
         for named, (w, i) in ((True, (0.10, 0.10)), (False, (0.0025, 0.0025))):
             got = [0, 0, 0]
@@ -31,7 +29,7 @@ class TestDropRules(unittest.TestCase):
             self.assertAlmostEqual(got[1] / n, w, delta=max(0.004, w * 0.15))
             self.assertAlmostEqual(got[2] / n, i, delta=max(0.004, i * 0.15))
         self.assertEqual(sum(rdr.DROP_WEIGHTS), 1000)
-        self.assertEqual(rdr.DROP_WEIGHTS[3], 0)            # no materials (the gifts are among them)
+        self.assertEqual(rdr.DROP_WEIGHTS[3], 0)   # no materials
 
 
 @unittest.skipUnless(ROMFS and os.path.isdir(ROMFS or ""), "set FEFW_ROMFS to a RomFS dump to check the game's own files")
@@ -53,7 +51,7 @@ class TestDropsInGame(unittest.TestCase):
         return [b.record(t, r) for r in t.records()]
 
     def check_map(self, name, before, after, vanilla, records=None):
-        """Every change is one of the two outcomes, on an enemy; vanilla items and marks stay. Returns (weapons, items)."""
+        """Every change is one of the two outcomes, on an enemy. Returns (weapons, items)."""
         old, new, van = self.placements(before), self.placements(after), self.placements(vanilla)
         self.assertEqual(len(old), len(new), name)
         usable = {k for c in (0, 1, 2, 4, 5) for g in self.pool.categories[c] for k in g}
@@ -62,17 +60,19 @@ class TestDropsInGame(unittest.TestCase):
             changed = [i for i in range(5) if (o.get(rc.F_CARRY[i]), o.get(rc.F_DROP[i])) != (x.get(rc.F_CARRY[i]), x.get(rc.F_DROP[i]))]
             if not changed:
                 continue
+
             self.assertEqual(x.get(rc.F_ARMY), rdr.ENEMY_ARMY, (name, x.get(rc.F_PERSON)))
             self.assertEqual(len(changed), 1, (name, x.get(rc.F_PERSON)))
-            # the classes gave it no drop (their rules come first)
+
+            # >> the classes gave it no drop <<
             self.assertFalse(any(o.get(f) and not v.get(f) for f in rc.F_DROP), (name, x.get(rc.F_PERSON)))
             i = changed[0]
             self.assertEqual(x.get(rc.F_DROP[i]), 1)
-            if o.get(rc.F_CARRY[i]) is None:              # an item given in an empty slot
+            if o.get(rc.F_CARRY[i]) is None:   # an item, in an empty slot
                 self.assertIn(x.get(rc.F_CARRY[i]), usable, name)
                 self.assertNotIn(x.get(rc.F_CARRY[i]), self.pool.material_set, name)
                 items += 1
-            else:                                         # the weapon it fights with, now dropping
+            else:   # the weapon it fights with
                 self.assertEqual(o.get(rc.F_CARRY[i]), x.get(rc.F_CARRY[i]))
                 self.assertFalse(o.get(rc.F_DROP[i]))
                 pid = x.get(rc.F_PERSON)
@@ -97,12 +97,12 @@ class TestDropsInGame(unittest.TestCase):
                 total[0] += counts[0]
                 total[1] += counts[1]
                 again, _ = rdr.apply_dispos(data, data, seed, name, self.people, self.jobs, self.weapons, self.pool)
-                self.assertEqual(again, out)              # the same seed, the same maps
+                self.assertEqual(again, out)   # same seed -> same maps
         self.assertGreater(total[0], 20)
         self.assertGreater(total[1], 40)
 
     def test_display_copies(self):
-        # a map and its _Display copy: the same placement (PID, tile) draws the same
+        # >> the same placement draws the same in both <<
         for seed in (3, 4):
             for name in self.maps:
                 if not name.endswith(rdr.DISPLAY_SUFFIX + ".bin"):
@@ -121,13 +121,13 @@ class TestDropsInGame(unittest.TestCase):
                         seen[at] = k[-1] + 1
                         marks[k] = (tuple(o.get(f) for f in rc.F_CARRY), tuple(x.get(f) for f in rc.F_CARRY + rc.F_DROP))
                     got[n] = marks
+
                 for k in set(got[main]) & set(got[name]):
-                    if got[main][k][0] == got[name][k][0]:        # the same inventory: the same result
+                    if got[main][k][0] == got[name][k][0]:   # same inventory -> same result
                         self.assertEqual(got[main][k][1], got[name][k][1], (seed, name, k))
 
     def test_classes_first(self):
-        # with randomize_classes on, an enemy the classes gave a drop gets nothing from the drops; the class's draw decides the
-        # weapon it fights with
+        # >> a drop from the classes comes first; their draw decides the weapon <<
         jobs, weapons = rc.Jobs(self.read("Job.bin")), rc.Weapons(self.read("Item.bin"))
         for seed in (5, 6):
             person, _, recs = rc.apply_person(self.person, seed, jobs, weapons, False, self.pool)

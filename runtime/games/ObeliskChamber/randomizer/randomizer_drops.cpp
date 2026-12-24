@@ -1,44 +1,43 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Enemy drops ([fefw] randomize_enemydrops): the story maps' enemies, GameData/Dispos/*.bin. randomizer/drops.py in Python, which says
-// how and why.
+// >> enemy drops ([fefw] randomize_enemydrops): the story maps' enemies, Dispos/*.bin <<
 #include "randomizer_internal.h"
 
 #include <unordered_set>
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
-// Every enemy (army kEnemyArmy) of a story chapter map (every SC* map and its _Display copy, but the opening tutorial battles) draws
-// one of three outcomes: the weapon it fights with drops, a random item it gets drops, or nothing; bosses (any named character) by
-// kBossOdds, generic enemies by kGenericOdds (per kRateBase). The vanilla drops stay. With randomize_classes on, an enemy the classes
-// gave a drop (a mark the vanilla map does not have) gets nothing from this step: their rules come first.
+// >> each enemy draws: its weapon drops, it gets a random item that drops, or nothing; vanilla drops stay <<
+// >> randomize_classes comes first: an enemy it gave a drop gets nothing here <<
 namespace {
 constexpr uint64_t kDropsSalt = 0x44524F5053ull;   // "DROPS"
 constexpr uint64_t kRateBase = 10000;
-constexpr uint64_t kBossOdds[2] = {1000, 1000};    // out of kRateBase: the weapon drops, an item is given (10 %, 10 %, 80 % nothing)
-constexpr uint64_t kGenericOdds[2] = {25, 25};     // the generic enemies: 0.25 %, 0.25 %
-// the item: the pool's weighted draw (weapons, equipment, consumables, materials, valuables, class items; no materials or gifts)
+constexpr uint64_t kBossOdds[2] = {1000, 1000};   // bosses: 10 % the weapon, 10 % an item
+constexpr uint64_t kGenericOdds[2] = {25, 25};   // the others: 0.25 % each
+// >> per mille: weapons, equipment, consumables, materials, valuables, class items <<
 constexpr uint32_t kDropWeights[6] = {300, 300, 300, 0, 94, 6};
+
 constexpr uint8_t kEnemyArmy = 1;
-const char* const kTutorialMaps[] = {"SC00_00", "SC00_01", "SC00_02", "SC00_03"};
+const char* const kTutorialMaps[] = {"SC00_00", "SC00_01", "SC00_02", "SC00_03"};   // left out
 constexpr const char* kStoryPrefix = "SC";
 constexpr const char* kDisplaySuffix = "_Display";
-constexpr const char* kHannibalRecord = "PID_SC12_08_\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab";   // PID_SC12_08_ハンニバル
+constexpr const char* kHannibalRecord = "PID_SC12_08_\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab";   // PID_SC12_08_ハンニバル [Hannibal]; named, but with no identifier
 
-std::unordered_set<std::string> g_named;               // the named characters' records (an identifier, or kNamedRecords)
-std::unordered_map<std::string, std::string> g_job;    // each record's class, as Person.bin has it
+std::unordered_set<std::string> g_named;   // the named characters' records
+std::unordered_map<std::string, std::string> g_job;   // record -> its class
 bool g_people_known = false;
 
-// randomizer/drops.py map_stem(): without .bin and _Display
+// >> without .bin and _Display <<
 std::string map_stem(const std::string& name) {
     std::string stem = name.ends_with(".bin") ? name.substr(0, name.size() - 4) : name;
     if (stem.ends_with(kDisplaySuffix)) stem.erase(stem.size() - std::strlen(kDisplaySuffix));
     return stem;
 }
+
 bool in_scope(const std::string& name) {
     const std::string stem = map_stem(name);
     return stem.rfind(kStoryPrefix, 0) == 0 && std::find(std::begin(kTutorialMaps), std::end(kTutorialMaps), stem) == std::end(kTutorialMaps);
 }
-// randomizer/drops.py outcome(): 0 nothing, 1 the weapon drops, 2 an item is given
+
+// >> 0 nothing, 1 its weapon drops, 2 an item is given <<
 int outcome(uint64_t& s, bool named) {
     const uint64_t* odds = named ? kBossOdds : kGenericOdds;
     const uint64_t n = splitmix64(s) % kRateBase;
@@ -46,7 +45,7 @@ int outcome(uint64_t& s, bool named) {
 }
 }  // namespace
 
-// randomizer/drops.py People: Person.bin as it loads (its identifiers and classes are the ones the other edits leave)
+// >> reads Person.bin: who is named, and each record's class <<
 void read_person_drops(const NxModFile* file, void*) {
     Bin b;
     Table t;
@@ -56,6 +55,7 @@ void read_person_drops(const NxModFile* file, void*) {
         NXLOG_W(kTag, "randomizer: %s: not the person table the randomizer knows: enemy drops are left as they are", file->path);
         return;
     }
+
     g_named.clear();
     g_job.clear();
     for (const std::string& k : boss_records()) g_named.insert(k);
@@ -70,9 +70,10 @@ void read_person_drops(const NxModFile* file, void*) {
     }
     g_people_known = true;
 }
+
 bool drops_known() { return g_people_known && drop_tables_known() && pool_known(); }
 
-// randomizer/drops.py apply_dispos()
+// >> vanilla: the map as the game has it, to see what the classes added <<
 std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, const std::vector<uint8_t>& d, uint64_t seed,
                                         const std::string& name, size_t counts[2]) {
     counts[0] = counts[1] = 0;
@@ -84,16 +85,19 @@ std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, con
         !find_any_table(v, kTablePlace, &tv) || !find_field(b, t, kTablePerson, 16, &f_person) ||
         !find_field(b, t, kFieldArmy, 1, &f_army) || !find_field(b, t, kFieldPlaceX, 1, &f_x) || !find_field(b, t, kFieldPlaceZ, 1, &f_z))
         return d;
+
     for (size_t k = 0; k < 5; ++k)
         if (!find_field(b, t, kFieldCarry[k], 16, &f_items[k]) || !find_field(b, t, kFieldDrop[k], 4, &f_drops[k]) ||
             !find_field(v, tv, kFieldDrop[k], 4, &fv_drops[k]))
             return d;
+
     const std::vector<uint64_t> recs = t.records();
     std::vector<uint64_t> vrecs = tv.records();
     const bool aligned = vrecs.size() == recs.size();
     const std::string stem = map_stem(name);
-    std::map<std::string, size_t> seen;   // PID|x,z -> placements of it before
+    std::map<std::string, size_t> seen;   // the same PID on the same tile before
     Grow e(d.data(), d.size());
+
     for (size_t r = 0; r < recs.size(); ++r) {
         const uint64_t rec = recs[r];
         if (b.u8(rec + f_army) != kEnemyArmy) continue;
@@ -102,16 +106,19 @@ std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, con
         const std::string at = pid + "|" + std::to_string(b.u8(rec + f_x)) + "," + std::to_string(b.u8(rec + f_z));
         const size_t n = seen[at]++;
         uint64_t s = seed ^ kDropsSalt ^ fnv1a64_str("drops|" + stem + "|" + at + "|" + std::to_string(n));
+
         int got = outcome(s, g_named.count(pid) != 0);
         uint32_t drops[5];
-        bool given = false;   // randomize_classes gave it a drop: its rules come first
+        bool given = false;   // the classes gave it a drop
         for (size_t k = 0; k < 5; ++k) {
             drops[k] = b.u32(rec + f_drops[k]);
             if (aligned && drops[k] && !v.u32(vrecs[r] + fv_drops[k])) given = true;
         }
         if (given) continue;
+
         std::vector<std::string> items;
         for (uint32_t o : f_items) items.push_back(b.string(rec + o) ? b.string(rec + o) : "");
+
         if (got == 1) {
             std::string job = class_record_job(pid);
             if (job.empty()) {
@@ -127,6 +134,7 @@ std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, con
                 ++counts[0];
             }
         }
+
         if (got == 2) {
             const auto empty = std::find(items.begin(), items.end(), std::string());
             if (empty == items.end()) continue;
@@ -136,6 +144,8 @@ std::vector<uint8_t> apply_dispos_drops(const std::vector<uint8_t>& vanilla, con
             ++counts[1];
         }
     }
+
     return counts[0] || counts[1] ? e.build() : d;
 }
+
 }  // namespace nxrt::games::ObeliskChamber::randomizer

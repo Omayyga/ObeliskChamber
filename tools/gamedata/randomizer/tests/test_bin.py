@@ -1,5 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests of the GameData container reader and grower (gamedata_bin.py, gamedata_edit.py) and the seeded generator."""
+"""Tests of the container reader, the editor and the seeded generator."""
 import contextlib
 import io
 import os
@@ -32,7 +31,7 @@ class TestGameDataBin(unittest.TestCase):
         kai = list(t.records())[1]
         self.assertEqual(self.b.string(kai + 0x20), "MPID_Kai")
         self.assertEqual(self.b.value(kai, t.field("性別")), 1)
-        self.assertIsNone(self.b.ptr(kai + 0x48))                  # a null field is not in the pointer list
+        self.assertIsNone(self.b.ptr(kai + 0x48))   # null -> not in the pointer list
         rec = self.b.record(t, kai)
         self.assertEqual(rec["$key"], "PID_カイ")
         self.assertEqual(rec["アセットフラグ"], "AID_カイ")
@@ -47,13 +46,13 @@ class TestGameDataBin(unittest.TestCase):
         dsz = self.b.data_size
         for at, ok in ((dsz - 8, True), (dsz - 7, False), (2 ** 64 - 1, False)):
             d = bytearray(self.data)
-            struct.pack_into("<Q", d, gb.HEADER + dsz, at)     # the first of the pointer list
+            struct.pack_into("<Q", d, gb.HEADER + dsz, at)   # the first pointer
             self.assertEqual(gb.parse(bytes(d)) is not None, ok, at)
 
     def test_table_outside_the_data(self):
         obj = next(at for at, name in self.b.labels if name == "個人")
         schema = self.b.ptr(obj - 0x20 + 24)
-        for at in (schema + 28, obj - 0x20 + 20, obj + 0x10):      # a field's offset, the number of fields, the number of records
+        for at in (schema + 28, obj - 0x20 + 20, obj + 0x10):   # a field's offset, the field count, the record count
             d = bytearray(self.data)
             struct.pack_into("<I", d, gb.HEADER + at, 0xFFFFFFF0)
             b = gb.parse(bytes(d))
@@ -68,7 +67,6 @@ class TestGameDataBin(unittest.TestCase):
 
 
 class TestDamagedFiles(unittest.TestCase):
-    """The command line names a damaged file of the dump."""
 
     def dump(self, folder, person_bin):
         os.makedirs(os.path.join(folder, "GameData", "Gmap"))
@@ -91,7 +89,7 @@ class TestDamagedFiles(unittest.TestCase):
 
 class TestSplitMix(unittest.TestCase):
     def test_reference_values(self):
-        r = rc.SplitMix64(1234567)   # the reference implementation's published sequence
+        r = rc.SplitMix64(1234567)   # the reference implementation's values
         self.assertEqual([r.next() for _ in range(3)], [6457827717110365317, 3203168211198807973, 9817491932198370423])
 
     def test_fnv(self):
@@ -110,22 +108,23 @@ class TestEditor(unittest.TestCase):
         t = b.table("個人")
         recs = list(t.records())
         e = ge.Editor(data)
-        e.insert(recs[3], bytes(0x40))                          # 0x40 bytes before Lind's base record
-        e.set_ptr(recs[3], "PID_新しい")                        # a new pointer to a new string, in the inserted bytes
-        e.set_ptr(recs[3] + 8, "PID_カイ")                      # one to a string the pool already has
+        e.insert(recs[3], bytes(0x40))   # before Lind's base record
+        e.set_ptr(recs[3], "PID_新しい")   # [new]; a string the pool lacks
+        e.set_ptr(recs[3] + 8, "PID_カイ")   # one it has
         e.add_label(recs[3], "新しい")
+
         out = gb.GameDataBin(e.build())
         t2 = out.table("個人")
-        # the table still counts its records from the same first one: the inserted bytes now sit where Lind's base record was, and
-        # their key field was just pointed at PID_カイ
+        # >> records still count from the first, so the new bytes are now the 4th <<
         self.assertEqual([out.key(r) for r in t2.records()][:4], [r[0] for r in ROWS][:3] + ["PID_カイ"])
         self.assertEqual(out.string(recs[3]), "PID_新しい")
         self.assertEqual(out.string(recs[3] + 8), "PID_カイ")
+
         moved = recs[3] + 0x40
         self.assertEqual(out.key(moved), "PID_リンド")
         self.assertEqual(out.string(moved + 0x20), "MPID_Lindo")
         self.assertIn((recs[3], "新しい"), out.labels)
-        self.assertIn((moved, "PID_リンド"), out.labels)        # labels at or after the insert move
+        self.assertIn((moved, "PID_リンド"), out.labels)   # labels move too
         self.assertEqual(len(out.ptrs), len(b.ptrs) + 2)
 
 

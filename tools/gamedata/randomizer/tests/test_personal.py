@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests of personal skill randomization (randomizer/personal.py)."""
 import os
 import sys
@@ -27,27 +26,29 @@ class TestPersonal(unittest.TestCase):
         self.assertEqual(len(rp.SINGLE_ITEMS), 17)
         keys = [i.personal[0] for i in rp.ITEMS]
         self.assertEqual(len(keys), len(set(keys)))
-        for k in rp.FORCED_PERSONAL[2:] + ["SID_救世の光", "SID_毒攻撃", "SID_[e]生命力", "SID_水渡り", "SID_守護結界"]:
+        for k in rp.FORCED_PERSONAL[2:] + ["SID_救世の光", "SID_毒攻撃", "SID_[e]生命力", "SID_水渡り", "SID_守護結界"]:   # Siblings in Step, [Light of Salvation], [Poison Attack], [Regenerate], [Cross Water], [Protect Allies]
             self.assertNotIn(k, keys)
         for o in rp.LORDS:
             self.assertEqual(next(i for i in rp.ITEMS if i.owner == o).follow, [], o)
 
     def test_meets(self):
-        axe, bow_arts, chariot = self.item("SID_暴れ斧"), self.item("SID_狙い撃ち"), self.item("SID_車上の戦闘術")
-        heavy, brio = self.item(rp.HEAVYWEIGHT), self.item("SID_活発")
+        axe, bow_arts, chariot = self.item("SID_暴れ斧"), self.item("SID_狙い撃ち"), self.item("SID_車上の戦闘術")   # [Hellbent Axe], [Steady Aim], [Wheeled Warrior]
+        heavy, brio = self.item(rp.HEAVYWEIGHT), self.item("SID_活発")   # [Brio]
+
         self.assertTrue(rp.meets(axe, FakeLine(used=[2]), rp.FIT_CLASS))
         self.assertFalse(rp.meets(axe, FakeLine(used=[0, 1]), rp.FIT_CLASS))
         self.assertTrue(rp.meets(axe, FakeLine(used=[0, 1]), rp.FIT_RANDOM))
-        self.assertTrue(rp.meets(bow_arts, FakeLine(used=[3]), rp.FIT_CLASS))     # combat arts: any line
-        self.assertTrue(rp.meets(chariot, FakeLine(keys=["JID_戦車兵"]), rp.FIT_CLASS))
+        self.assertTrue(rp.meets(bow_arts, FakeLine(used=[3]), rp.FIT_CLASS))   # any line can use combat arts
+        self.assertTrue(rp.meets(chariot, FakeLine(keys=["JID_戦車兵"]), rp.FIT_CLASS))   # [Charioteer]
         self.assertFalse(rp.meets(chariot, FakeLine(used=[9]), rp.FIT_CLASS))
         self.assertTrue(rp.meets(brio, FakeLine(), rp.FIT_CLASS))
-        for fit in (rp.FIT_RANDOM, rp.FIT_CLASS):                                   # Heavyweight Class: never on a mounted line
+        for fit in (rp.FIT_RANDOM, rp.FIT_CLASS):   # never on a line that rides
             self.assertFalse(rp.meets(heavy, FakeLine(mounted=True), fit))
             self.assertTrue(rp.meets(heavy, FakeLine(), fit))
-        magic = self.item("SID_朱き魔力")
+
+        magic = self.item("SID_朱き魔力")   # [Zhu Ming]
         self.assertTrue(rp.meets(magic, FakeLine(used=[6]), rp.FIT_CLASS))
-        self.assertFalse(rp.meets(self.item("SID_淑光"), FakeLine(used=[5]), rp.FIT_CLASS))   # healing needs white magic
+        self.assertFalse(rp.meets(self.item("SID_淑光"), FakeLine(used=[5]), rp.FIT_CLASS))   # [Graceful Light]; healing needs white magic
 
     def test_shuffle(self):
         idents = [o for o in dict.fromkeys(i.owner for i in rp.ITEMS if i.owner)] + ["X%d" % n for n in range(30)]
@@ -55,8 +56,8 @@ class TestPersonal(unittest.TestCase):
             draws, extra, repeats = rp.draw(seed, rp.SHUFFLE, rp.FIT_RANDOM, {i: FakeLine() for i in idents}, FakeLine())
             self.assertEqual(list(draws), idents)
             got = [id(it) for it in draws.values()]
-            self.assertEqual(len(set(got)), len(rp.ITEMS))                          # every item dealt once ...
-            self.assertEqual(repeats, len(idents) - len(rp.ITEMS))                  # ... then repeats
+            self.assertEqual(len(set(got)), len(rp.ITEMS))   # everything once
+            self.assertEqual(repeats, len(idents) - len(rp.ITEMS))   # then repeats
             self.assertTrue(all(it.owner != i for i, it in draws.items()))
             self.assertIn(extra, rp.SINGLE_ITEMS)
             self.assertEqual(draws, rp.draw(seed, rp.SHUFFLE, rp.FIT_RANDOM, {i: FakeLine() for i in idents}, FakeLine())[0])
@@ -93,7 +94,8 @@ class TestPersonalInGame(unittest.TestCase):
                 self.assertEqual(kind[k], 10 if it.owner else 1, k)
             for _, k in it.follow:
                 self.assertEqual(kind[k], 1, k)
-        # every personal skill (種類 10) a drawing character learns or carries is in a kit, but the ones left out
+
+        # >> every personal skill these characters have is in a kit, but the ones left out <<
         p = gb.GameDataBin(self.person)
         t = p.table("個人")
         g = gb.GameDataBin(self.growth)
@@ -101,6 +103,7 @@ class TestPersonalInGame(unittest.TestCase):
         rows = {n: [g.string(r + gt.field("スキル").off) for r in rs] for n, rs in gt.groups}
         idents = set(rp.personal_idents(False))
         seen = set()
+
         for r in t.records():
             if p.string(r + t.field("識別子").off) not in idents:
                 continue
@@ -108,6 +111,7 @@ class TestPersonalInGame(unittest.TestCase):
                 if x not in spells.GENERIC_LISTS:
                     seen |= {k for k in rows.get(x, []) if kind.get(k) == 10}
             seen |= {k for k in rp._array(p, r + t.field("強制スキル").off) if kind.get(k) == 10}
+
         kits = {k for it in rp.ITEMS if it.owner for k in it.personal}
         self.assertEqual(seen - kits, set(rp.FORCED_PERSONAL[2:]))
         self.assertEqual(kits - seen, set())
@@ -133,23 +137,26 @@ class TestPersonalInGame(unittest.TestCase):
                     if None not in ls:
                         self.assertEqual(ls1, ls + [rp.new_list_name(ident)], pid)
                         self.assertEqual(forced1, [x for x in forced if x not in rp.FORCED_PERSONAL], pid)
-                elif ls1 != ls:      # a stand-in naming a list of one character alone gets its new list
+                elif ls1 != ls:   # a stand-in gets the new list of the character it copies
                     self.assertEqual(len(ls1), len(ls) + 1, pid)
                     self.assertTrue(ls1[-1].startswith(rp.NEW_LIST_PREFIX), pid)
                     self.assertEqual(forced1, forced, pid)
                 else:
                     self.assertEqual(forced1, forced, pid)
-            # Growth.bin: the cleared lists lost exactly their kit rows; the new lists teach their items; everything else stays
+
+            # >> Growth.bin: only kit skills go, and the new lists teach their items <<
             g0, g1 = gb.GameDataBin(self.growth), gb.GameDataBin(growth)
             t0, t1 = g0.table("技能習得"), g1.table("技能習得")
             rows0 = {n: [g0.record(t0, r) for r in rs] for n, rs in t0.groups}
             rows1 = {n: [g1.record(t1, r) for r in rs] for n, rs in t1.groups}
+
             for n, rs in rows0.items():
                 want = [r for r in rs if r["スキル"] not in rp.KIT_SKILLS] if n in plan.clear else rs
                 self.assertEqual(rows1[n], want, n)
             for n, rows in plan.new:
                 self.assertEqual([(r["レベル"], r["スキル"], r["技能タイプ"], r["技能レベル"]) for r in rows1[n]],
                                  [(lv, s, 0, 0) for lv, s in rows], n)
+
             for t0x, t1x in zip(g0.tables(), g1.tables()):
                 if t0x.name != "技能習得":
                     self.assertEqual([g0.record(t0x, r) for r in t0x.records()], [g1.record(t1x, r) for r in t1x.records()])
@@ -162,27 +169,31 @@ class TestPersonalInGame(unittest.TestCase):
         self.assertEqual(ge.Editor(out).build(), out)
         b0, b1 = gb.GameDataBin(self.skill), gb.GameDataBin(out)
         t0, t1 = b0.table("スキル"), b1.table("スキル")
-        def plain(rec):     # raw nested arrays (data[,]: offsets that move with the insert) left out
+        def plain(rec):   # nested arrays left out; their offsets move
             return {k: v for k, v in rec.items() if not (isinstance(v, list) and v and isinstance(v[0], str) and
                                                          all(len(x) == 32 and "_" not in x for x in v))}
+
         r0 = {b0.key(r): plain(b0.record(t0, r)) for r in t0.records()}
         r1 = {b1.key(r): plain(b1.record(t1, r)) for r in t1.records()}
-        self.assertEqual({k: v for k, v in r1.items() if k in r0}, r0)        # every vanilla skill as it was
+        self.assertEqual({k: v for k, v in r1.items() if k in r0}, r0)   # every vanilla skill stays
+
         for k, _, _ in rp.SINGLES:
             copy = dict(r1[k + rp.PERSONAL_SUFFIX])
             self.assertEqual((copy["種類"], copy["排他習得"], copy["装備優先"]), (10, 0, 0), k)
-            self.assertEqual(copy["表示アイコン"], rp.ICON_PREFIX + k)      # its original's sprite
+            self.assertEqual(copy["表示アイコン"], rp.ICON_PREFIX + k)   # the original's sprite
             for f in ("$key", "種類", "排他習得", "装備優先", "表示アイコン"):
                 copy.pop(f, None)
             want = {f: v for f, v in r0[k].items() if f not in ("$key", "種類", "排他習得", "装備優先", "表示アイコン")}
             self.assertEqual(copy, want, k)
+
             lasting = r1.get(k + rp.LASTING_SUFFIX)
             if rp.THERMAE_MARK in k:
                 self.assertEqual((lasting["種類"], lasting["排他習得"], lasting["表示アイコン"]),
                                  (r0[k]["種類"], 0, rp.ICON_PREFIX + k), k)
             else:
                 self.assertIsNone(lasting, k)
-        # a drawn single is learnt as its personal copy; Eshmel's thermae extra as its lasting copy
+
+        # >> learnt as the personal copy; Eshmel's thermae extra as the lasting one <<
         single = rp.SINGLE_ITEMS[0]
         self.assertEqual(single.rows(1), [(1, single.personal[0] + rp.PERSONAL_SUFFIX)])
         thermae = next(i for i in rp.SINGLE_ITEMS if rp.THERMAE_MARK in i.personal[0])
@@ -194,6 +205,7 @@ class TestPersonalInGame(unittest.TestCase):
         new = dict(plan.new)
         for lord in rp.LORDS:
             self.assertTrue(all(lv == 0 for lv, s in new[rp.new_list_name(lord)] if lv < 20), lord)
+
         jobs = rc.Jobs(self.job)
         mounted = 0
         for seed in range(1, 21):
