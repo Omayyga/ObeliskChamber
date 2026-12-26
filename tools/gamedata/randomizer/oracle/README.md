@@ -11,7 +11,7 @@ python3 -I tools/gamedata/randomizer/oracle/compare_py_cc.py /tmp/runs/*        
 tools/gamedata/randomizer/oracle/same_as.sh /tmp/runs-before /tmp/runs                          # nothing changed since /tmp/runs-before
 ```
 
-- `settings.txt`: one setting a line (`seed=42 units=on spells=full`), named as the `[fefw] randomize_*` keys. One left out is off; a misspelt one fails.
+- `settings.txt`: one setting a line (`seed=42 units=on spells=full`), named as the `[rand] randomize_*` keys. One left out is off; a misspelt one fails.
 - `JOBS=4 run_set.sh ...`: how many run at once (three quarters of the CPU's threads when not set). All 106 settings take about 6 GB.
 - `run_set.sh` checks first that damaged files are refused and errors are caught (`oracle --check`), and names every setting that fails.
 - `compare_py_cc.py` also compares the log lines. A file only the C++ wrote is an error, unless it is the game's own file again.

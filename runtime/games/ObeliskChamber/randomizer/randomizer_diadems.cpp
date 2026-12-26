@@ -1,4 +1,4 @@
-// >> Diadems ([fefw] randomize_diadems): Person.bin, Growth.bin, Skill.bin, Item.bin <<
+// >> Diadems ([rand] randomize_diadems): Person.bin, Growth.bin, Skill.bin, Item.bin <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {

@@ -1,4 +1,4 @@
-// >> the Dietrich route's duels ([fefw] randomize_duels): Person.bin, Skill.bin, the duel maps, SubQuest.msbt <<
+// >> the Dietrich route's duels ([rand] randomize_duels): Person.bin, Skill.bin, the duel maps, SubQuest.msbt <<
 #include <zstd.h>
 
 #include <cctype>

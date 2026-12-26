@@ -1,4 +1,4 @@
-"""Crates ([fefw] randomize_crates): what each one opens into, Item.bin.
+"""Crates ([rand] randomize_crates): what each one opens into, Item.bin.
 A crate gives one item of its group in the 抽選 [draw] table; the weights are the odds.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_crates.cpp.
 """

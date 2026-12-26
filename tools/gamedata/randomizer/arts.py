@@ -1,4 +1,4 @@
-"""Combat arts ([fefw] randomize_arts): Growth.bin, Person.bin, Smyrnos's boost tutorial (Script/hub/Hub_000_DIT.bin).
+"""Combat arts ([rand] randomize_arts): Growth.bin, Person.bin, Smyrnos's boost tutorial (Script/hub/Hub_000_DIT.bin).
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_arts.cpp.
 
     weapon arts      a row keeps its weapon and rank; shuffle: an art of the same tier; full: any art of the weapon

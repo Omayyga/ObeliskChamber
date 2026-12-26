@@ -446,35 +446,35 @@ namespace nxrt::games::ObeliskChamber {
 using namespace randomizer;
 
 void randomizer_install() {
-    g_set.on = config_get_bool("fefw", "randomize_units", false);
-    g_set.diadems = config_get_bool("fefw", "randomize_diadems", false);
+    g_set.on = config_get_bool("rand", "randomize_units", false);
+    g_set.diadems = config_get_bool("rand", "randomize_diadems", false);
 
-    const std::string spells = lower_nospace(config_get_str("fefw", "randomize_spells", "off"));
+    const std::string spells = lower_nospace(config_get_str("rand", "randomize_spells", "off"));
     if (spells == "shuffle") g_set.spells = 1;
     else if (spells == "full" || spells == "fullrand" || spells == "fullrand.") g_set.spells = 2;
     else if (!(spells.empty() || spells == "off" || spells == "false" || spells == "0" || spells == "no"))
         NXLOG_W(kTag, "randomizer: randomize_spells = \"%s\" is not off, shuffle or full: off", spells.c_str());
 
-    g_set.spell_uses = config_get_bool("fefw", "randomize_spell_uses", false);
-    g_set.classes = config_get_bool("fefw", "randomize_classes", false);
+    g_set.spell_uses = config_get_bool("rand", "randomize_spell_uses", false);
+    g_set.classes = config_get_bool("rand", "randomize_classes", false);
     g_set.stats = stats_mode("randomize_stats");
     g_set.growths = stats_mode("randomize_growths");
     const bool stats = g_set.stats || g_set.growths;
     g_set.personal = personal_mode();
     g_set.personal_fit = personal_fit();
 
-    g_set.chests = config_get_bool("fefw", "randomize_chests", false);
-    g_set.shops = config_get_bool("fefw", "randomize_shops", false);
-    g_set.boxdrops = config_get_bool("fefw", "randomize_boxdrops", false);
-    g_set.gifts = config_get_bool("fefw", "randomize_gifts", false);
-    g_set.mapchests = config_get_bool("fefw", "randomize_mapchests", false);
-    g_set.townitems = config_get_bool("fefw", "randomize_townitems", false);
+    g_set.chests = config_get_bool("rand", "randomize_chests", false);
+    g_set.shops = config_get_bool("rand", "randomize_shops", false);
+    g_set.boxdrops = config_get_bool("rand", "randomize_boxdrops", false);
+    g_set.gifts = config_get_bool("rand", "randomize_gifts", false);
+    g_set.mapchests = config_get_bool("rand", "randomize_mapchests", false);
+    g_set.townitems = config_get_bool("rand", "randomize_townitems", false);
 
     g_set.arts = art_mode();
-    g_set.duels = config_get_bool("fefw", "randomize_duels", false);
-    g_set.subquests = config_get_bool("fefw", "randomize_subquests", false);
-    g_set.drops = config_get_bool("fefw", "randomize_enemydrops", false);
-    g_set.crates = config_get_bool("fefw", "randomize_crates", false);
+    g_set.duels = config_get_bool("rand", "randomize_duels", false);
+    g_set.subquests = config_get_bool("rand", "randomize_subquests", false);
+    g_set.drops = config_get_bool("rand", "randomize_enemydrops", false);
+    g_set.crates = config_get_bool("rand", "randomize_crates", false);
 
     const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems || g_set.subquests || g_set.crates;
     const bool gifts = g_set.gifts || g_set.mapchests;
@@ -482,7 +482,7 @@ void randomizer_install() {
         !gifts && !g_set.arts && !g_set.duels && !g_set.drops)
         return;
 
-    const std::string seed = trim(config_get_str("fefw", "randomize_seed", "0"));
+    const std::string seed = trim(config_get_str("rand", "randomize_seed", "0"));
     char* end = nullptr;
     g_set.seed = std::strtoull(seed.c_str(), &end, 10);
     if (seed.empty() || (end && *end)) {
@@ -493,16 +493,16 @@ void randomizer_install() {
     if (g_set.seed == 0) {
         g_set.seed = new_seed();
         std::string err;
-        if (config_write("fefw", "randomize_seed", std::to_string(g_set.seed), &err))
+        if (config_write("rand", "randomize_seed", std::to_string(g_set.seed), &err))
             NXLOG_I(kTag, "randomizer: new seed %" PRIu64 " written to the ini (randomize_seed)", g_set.seed);
         else
             NXLOG_W(kTag, "randomizer: new seed %" PRIu64 " could not be written to the ini (%s): the next start picks another", g_set.seed,
                     err.c_str());
     }
 
-    g_set.force = config_get_str("fefw", "randomize_force", "");
+    g_set.force = config_get_str("rand", "randomize_force", "");
     // >> hood: always my eshmel; for testing <<
-    const std::string eshmel = lower_nospace(config_get_str("fefw", "randomize_eshmel", "off"));
+    const std::string eshmel = lower_nospace(config_get_str("rand", "randomize_eshmel", "off"));
     if (eshmel == "on" || eshmel == "true" || eshmel == "1" || eshmel == "yes") g_set.eshmel = 1;
     else if (eshmel == "hood") g_set.eshmel = 2;
     else if (!(eshmel.empty() || eshmel == "off" || eshmel == "false" || eshmel == "0" || eshmel == "no"))

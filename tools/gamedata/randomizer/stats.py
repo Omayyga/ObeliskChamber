@@ -1,4 +1,4 @@
-"""Stats and growth rates ([fefw] randomize_stats, randomize_growths): one draw per character, carried to all its records.
+"""Stats and growth rates ([rand] randomize_stats, randomize_growths): one draw per character, carried to all its records.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_stats.cpp.
 
     shuffle        the character's own values change places

@@ -1,4 +1,4 @@
-// >> combat arts ([fefw] randomize_arts): Person.bin, Growth.bin, the boost tutorial's script <<
+// >> combat arts ([rand] randomize_arts): Person.bin, Growth.bin, the boost tutorial's script <<
 #include <zstd.h>
 
 #include "randomizer_internal.h"
@@ -898,7 +898,7 @@ void edit_tutorial_script(const NxModFile* file, void*) {
 
 // >> shuffle: an art of the same tier; full: any art of the weapon <<
 int art_mode() {
-    const std::string v = lower_nospace(config_get_str("fefw", "randomize_arts", "off"));
+    const std::string v = lower_nospace(config_get_str("rand", "randomize_arts", "off"));
     if (v == "shuffle") return 1;
     if (v == "full") return 2;
     if (!(v.empty() || v == "off" || v == "false" || v == "0" || v == "no"))

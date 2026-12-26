@@ -1,4 +1,4 @@
-"""Items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops, randomize_townitems): the item pool and what draws from it.
+"""Items ([rand] randomize_chests, randomize_shops, randomize_boxdrops, randomize_townitems): the item pool and what draws from it.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_items.cpp.
 
 The pool, from Item.bin: weapons (base forms), others (equipment and consumables) and materials. A lord's own weapon is bound to

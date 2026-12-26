@@ -1,4 +1,4 @@
-// >> story gifts and battle-map chests ([fefw] randomize_gifts, randomize_mapchests): the scripts' items and the gift tables <<
+// >> story gifts and battle-map chests ([rand] randomize_gifts, randomize_mapchests): the scripts' items and the gift tables <<
 #include <zstd.h>
 
 #include <functional>

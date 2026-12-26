@@ -1,4 +1,4 @@
-"""The unit swap ([fefw] randomize_units) and the second Eshmel's draw (randomize_eshmel).
+"""The unit swap ([rand] randomize_units) and the second Eshmel's draw (randomize_eshmel).
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer.cpp.
 
 In Person.bin a character is an 識別子 [identifier] such as Kai: a base record with its own model (PID_カイ [Cai]) and one record per

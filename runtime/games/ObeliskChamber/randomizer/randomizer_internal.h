@@ -58,7 +58,7 @@ constexpr const char* kFieldAid = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\
 constexpr const char* kTableSkill = "\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // スキル [ability]; the table and the field
 constexpr const char* kTableLearn = "\xe6\x8a\x80\xe8\x83\xbd\xe7\xbf\x92\xe5\xbe\x97";   // 技能習得 [skill learning]
 
-// >> the second Eshmel ([fefw] randomize_eshmel): joins the pool as a look only, parts drawn from the seed <<
+// >> the second Eshmel ([rand] randomize_eshmel): joins the pool as a look only, parts drawn from the seed <<
 // >> Eshmel's own slot is never replaced: the game gives the avatar settings only to Eshmel's own record <<
 constexpr const char* kKasumiIdent = "Ksm";
 constexpr const char* kKasumiMpid = "MPID_Kasumi";   // >> second eshmel <<

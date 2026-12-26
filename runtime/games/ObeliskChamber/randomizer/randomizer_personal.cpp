@@ -1,4 +1,4 @@
-// >> personal skills ([fefw] randomize_personal, randomize_personal_fit): everyone draws a kit, or a master or thermae skill <<
+// >> personal skills ([rand] randomize_personal, randomize_personal_fit): everyone draws a kit, or a master or thermae skill <<
 // >> a kit is a character's personal skill and its level 20 and 35 skills; Eshmel keeps Light of Salvation and draws one extra <<
 #include "randomizer_internal.h"
 
@@ -159,7 +159,7 @@ bool in_list(const T (&a)[N], const std::string& s) {
 const char* personal_mode_name(int mode) { return kPersonalModes[mode >= 0 && mode < 3 ? mode : 0]; }
 
 int personal_setting(const char* key, const char* const* names, int n, int fallback) {
-    const std::string v = lower_nospace(config_get_str("fefw", key, names[fallback]));
+    const std::string v = lower_nospace(config_get_str("rand", key, names[fallback]));
     for (int i = 0; i < n; ++i)
         if (v == names[i]) return i;
     if (!(v.empty() || v == "false" || v == "0" || v == "no"))

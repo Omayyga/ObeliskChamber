@@ -1,4 +1,4 @@
-// >> stats and growth rates ([fefw] randomize_stats, randomize_growths): one draw per character, carried to all its records <<
+// >> stats and growth rates ([rand] randomize_stats, randomize_growths): one draw per character, carried to all its records <<
 // >> each record keeps its own difference to the base record, so a story buff stays a buff <<
 #include "randomizer_internal.h"
 
@@ -68,7 +68,7 @@ constexpr uint8_t kStatsDivine = 5, kStatsFemale = 2;
 const char* stats_mode_name(int mode) { return kStatsModes[mode >= 0 && mode < 5 ? mode : 0]; }
 
 int stats_mode(const std::string& key) {
-    const std::string v = lower_nospace(config_get_str("fefw", key.c_str(), "off"));
+    const std::string v = lower_nospace(config_get_str("rand", key.c_str(), "off"));
     for (int i = 0; i < 5; ++i)
         if (v == kStatsModes[i]) return i;
     if (!(v.empty() || v == "false" || v == "0" || v == "no"))

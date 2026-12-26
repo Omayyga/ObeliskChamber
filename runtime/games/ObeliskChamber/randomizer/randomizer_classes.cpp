@@ -1,4 +1,4 @@
-// >> classes ([fefw] randomize_classes): one draw per character, boons and banes then a class line, carried through all its records <<
+// >> classes ([rand] randomize_classes): one draw per character, boons and banes then a class line, carried through all its records <<
 // >> weapons are drawn again to match, so every unit can attack; the named bosses outside the pool change too <<
 #include "randomizer_internal.h"
 

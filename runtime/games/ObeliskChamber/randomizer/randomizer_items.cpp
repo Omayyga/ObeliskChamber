@@ -1,4 +1,4 @@
-// >> items ([fefw] randomize_chests, randomize_shops, randomize_boxdrops, randomize_townitems): the item pool and what draws from it <<
+// >> items ([rand] randomize_chests, randomize_shops, randomize_boxdrops, randomize_townitems): the item pool and what draws from it <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {

@@ -1,4 +1,4 @@
-"""Enemy drops ([fefw] randomize_enemydrops): the story maps' enemies, Dispos/*.bin.
+"""Enemy drops ([rand] randomize_enemydrops): the story maps' enemies, Dispos/*.bin.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_drops.cpp.
 
 Each enemy draws one of three: its weapon drops, it gets a random item that drops, or nothing. Named characters have higher odds.

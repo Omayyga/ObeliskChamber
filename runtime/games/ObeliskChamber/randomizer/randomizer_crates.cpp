@@ -1,4 +1,4 @@
-// >> crates ([fefw] randomize_crates): what each one opens into, Item.bin <<
+// >> crates ([rand] randomize_crates): what each one opens into, Item.bin <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {

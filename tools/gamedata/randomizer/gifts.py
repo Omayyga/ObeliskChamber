@@ -1,4 +1,4 @@
-"""Story gifts and battle-map chests ([fefw] randomize_gifts, randomize_mapchests): the scripts' items (asf.py) and the gift tables.
+"""Story gifts and battle-map chests ([rand] randomize_gifts, randomize_mapchests): the scripts' items (asf.py) and the gift tables.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_gifts.cpp.
 
     CHEST, PICKUP   on a battle map: drawn as a dungeon chest

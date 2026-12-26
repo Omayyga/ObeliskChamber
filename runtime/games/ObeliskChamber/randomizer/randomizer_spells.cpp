@@ -1,4 +1,4 @@
-// >> spells ([fefw] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin <<
+// >> spells ([rand] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {

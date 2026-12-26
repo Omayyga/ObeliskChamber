@@ -1,4 +1,4 @@
-"""Diadems ([fefw] randomize_diadems): Person.bin, Growth.bin, Skill.bin, Item.bin.
+"""Diadems ([rand] randomize_diadems): Person.bin, Growth.bin, Skill.bin, Item.bin.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_diadems.cpp.
 
 Every pool character loses its Diadems and draws 0 to 3 new ones, the same on all its records; Dagda always gets 3.

@@ -1,4 +1,4 @@
-"""Classes ([fefw] randomize_classes): one draw per character, carried through all its records.
+"""Classes ([rand] randomize_classes): one draw per character, carried through all its records.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_classes.cpp.
 
     draw      boons and banes, then a class line: an Advanced, a Master and a Divine class as one, weighted so the classes of a

@@ -1,4 +1,4 @@
-"""Spells ([fefw] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin.
+"""Spells ([rand] randomize_spells, randomize_spell_uses): Growth.bin, Person.bin, Item.bin, Dispos/*.bin.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_spells.cpp.
 
     spell lists      drawn again, no spell twice; a row keeps its type and its rank or level

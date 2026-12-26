@@ -1,4 +1,4 @@
-"""Personal skills ([fefw] randomize_personal, randomize_personal_fit): everyone draws a kit, or a master or thermae skill.
+"""Personal skills ([rand] randomize_personal, randomize_personal_fit): everyone draws a kit, or a master or thermae skill.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_personal.cpp.
 
 A kit is a character's personal skill and its level 20 and 35 skills. Eshmel keeps Light of Salvation and draws one extra.

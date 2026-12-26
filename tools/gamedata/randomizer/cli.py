@@ -539,10 +539,10 @@ def damaged_files(romfs):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("romfs", help="the RomFS folder (with GameData/Person.bin)")
-    ap.add_argument("--seed", type=int, required=True, help="the [fefw] randomize_seed the game logged")
-    ap.add_argument("--force", default="", help="as [fefw] randomize_force, e.g. Anh=Tro,Lin=Kou")
+    ap.add_argument("--seed", type=int, required=True, help="the [rand] randomize_seed the game logged")
+    ap.add_argument("--force", default="", help="as [rand] randomize_force, e.g. Anh=Tro,Lin=Kou")
     ap.add_argument("--eshmel", choices=["off", "on", "hood"], default="off",
-                    help="as [fefw] randomize_eshmel: the second Eshmel in the pool (hood: always the easter egg)")
+                    help="as [rand] randomize_eshmel: the second Eshmel in the pool (hood: always the easter egg)")
 
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
@@ -559,42 +559,42 @@ def main(argv=None):
     ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
                                        "900.skel, 900.spdb and the same for 901, uncompressed")
 
-    ap.add_argument("--diadems", action="store_true", help="as [fefw] randomize_diadems = on")
-    ap.add_argument("--no-units", action="store_true", help="as [fefw] randomize_units = off (with --diadems: the Diadems only)")
+    ap.add_argument("--diadems", action="store_true", help="as [rand] randomize_diadems = on")
+    ap.add_argument("--no-units", action="store_true", help="as [rand] randomize_units = off (with --diadems: the Diadems only)")
     ap.add_argument("--o-skill", help="with --diadems, --personal or --duels: write the edited Skill.bin here")
     ap.add_argument("--o-growth", help="with --diadems, --spells, --classes, --personal, --arts or --gifts: write the edited "
                                        "Growth.bin here")
-    ap.add_argument("--spells", choices=["shuffle", "full"], help="as [fefw] randomize_spells (shuffle: within each tier; full: "
+    ap.add_argument("--spells", choices=["shuffle", "full"], help="as [rand] randomize_spells (shuffle: within each tier; full: "
                                                                    "Full Rand.)")
-    ap.add_argument("--spell-uses", action="store_true", help="as [fefw] randomize_spell_uses = on")
+    ap.add_argument("--spell-uses", action="store_true", help="as [rand] randomize_spell_uses = on")
     ap.add_argument("--o-item", help="with --diadems, --spells, --spell-uses, --shops or --crates: write the edited Item.bin here")
     ap.add_argument("--o-dispos", help="with --spells, --classes, --duels or --drops: write each edited Dispos/*.bin here")
 
-    ap.add_argument("--classes", action="store_true", help="as [fefw] randomize_classes = on")
+    ap.add_argument("--classes", action="store_true", help="as [rand] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
     modes = ["off", "shuffle", "redistribute", "random", "class"]
-    ap.add_argument("--stats", choices=modes, default="off", help="as [fefw] randomize_stats (the bases)")
-    ap.add_argument("--growths", choices=modes, default="off", help="as [fefw] randomize_growths")
-    ap.add_argument("--personal", choices=["off", "shuffle", "random"], default="off", help="as [fefw] randomize_personal")
-    ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [fefw] randomize_personal_fit")
-    ap.add_argument("--arts", choices=["shuffle", "full"], help="as [fefw] randomize_arts (shuffle: within each tier; full: any art "
+    ap.add_argument("--stats", choices=modes, default="off", help="as [rand] randomize_stats (the bases)")
+    ap.add_argument("--growths", choices=modes, default="off", help="as [rand] randomize_growths")
+    ap.add_argument("--personal", choices=["off", "shuffle", "random"], default="off", help="as [rand] randomize_personal")
+    ap.add_argument("--personal-fit", choices=["random", "class"], default="random", help="as [rand] randomize_personal_fit")
+    ap.add_argument("--arts", choices=["shuffle", "full"], help="as [rand] randomize_arts (shuffle: within each tier; full: any art "
                                                                  "of the row's weapon)")
 
-    ap.add_argument("--duels", action="store_true", help="as [fefw] randomize_duels = on")
-    ap.add_argument("--chests", action="store_true", help="as [fefw] randomize_chests = on")
+    ap.add_argument("--duels", action="store_true", help="as [rand] randomize_duels = on")
+    ap.add_argument("--chests", action="store_true", help="as [rand] randomize_chests = on")
     ap.add_argument("--o-hubdispos", help="with --chests or --boxdrops: write each edited HubDispos/*.bin here")
-    ap.add_argument("--shops", action="store_true", help="as [fefw] randomize_shops = on (writes --o-item)")
-    ap.add_argument("--boxdrops", action="store_true", help="as [fefw] randomize_boxdrops = on")
+    ap.add_argument("--shops", action="store_true", help="as [rand] randomize_shops = on (writes --o-item)")
+    ap.add_argument("--boxdrops", action="store_true", help="as [rand] randomize_boxdrops = on")
     ap.add_argument("--o-dungeon", help="with --boxdrops: write the edited Dungeon.bin here")
-    ap.add_argument("--townitems", action="store_true", help="as [fefw] randomize_townitems = on")
+    ap.add_argument("--townitems", action="store_true", help="as [rand] randomize_townitems = on")
     ap.add_argument("--o-hub", help="with --townitems: write the edited Hub.bin here")
-    ap.add_argument("--subquests", action="store_true", help="as [fefw] randomize_subquests = on")
-    ap.add_argument("--drops", action="store_true", help="as [fefw] randomize_enemydrops = on")
-    ap.add_argument("--crates", action="store_true", help="as [fefw] randomize_crates = on (writes --o-item)")
+    ap.add_argument("--subquests", action="store_true", help="as [rand] randomize_subquests = on")
+    ap.add_argument("--drops", action="store_true", help="as [rand] randomize_enemydrops = on")
+    ap.add_argument("--crates", action="store_true", help="as [rand] randomize_crates = on (writes --o-item)")
     ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
 
-    ap.add_argument("--gifts", action="store_true", help="as [fefw] randomize_gifts = on")
-    ap.add_argument("--mapchests", action="store_true", help="as [fefw] randomize_mapchests = on")
+    ap.add_argument("--gifts", action="store_true", help="as [rand] randomize_gifts = on")
+    ap.add_argument("--mapchests", action="store_true", help="as [rand] randomize_mapchests = on")
     ap.add_argument("--o-scripts", help="with --gifts, --mapchests or --arts: write each edited script here, as "
                                         "<bmap|hub>/<name>.bin, decompressed")
     ap.add_argument("--o-gifts", help="with --gifts: write the edited Facility.bin, Reward.bin and SideStory.bin here")

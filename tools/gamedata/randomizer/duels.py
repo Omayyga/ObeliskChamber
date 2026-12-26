@@ -1,4 +1,4 @@
-"""The Dietrich route's duels ([fefw] randomize_duels): Person.bin, Skill.bin, Dispos/DB_01-09.bin, Msg/<language>/SubQuest.msbt.
+"""The Dietrich route's duels ([rand] randomize_duels): Person.bin, Skill.bin, Dispos/DB_01-09.bin, Msg/<language>/SubQuest.msbt.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_duels.cpp.
 
     art        nine different ones; randomize_arts on: any weapon art or hidden art, taught nowhere else

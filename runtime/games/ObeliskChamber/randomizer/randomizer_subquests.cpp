@@ -1,4 +1,4 @@
-// >> subquest rewards ([fefw] randomize_subquests): Subquest.bin <<
+// >> subquest rewards ([rand] randomize_subquests): Subquest.bin <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {

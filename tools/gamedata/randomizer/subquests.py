@@ -1,4 +1,4 @@
-"""Subquest rewards ([fefw] randomize_subquests): Subquest.bin.
+"""Subquest rewards ([rand] randomize_subquests): Subquest.bin.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_subquests.cpp.
 
 Each different item of a quest's reward is drawn again, then 0-3 extras join. A key item, the gold and everything else stay.

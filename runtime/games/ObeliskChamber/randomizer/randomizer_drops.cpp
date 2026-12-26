@@ -1,4 +1,4 @@
-// >> enemy drops ([fefw] randomize_enemydrops): the story maps' enemies, Dispos/*.bin <<
+// >> enemy drops ([rand] randomize_enemydrops): the story maps' enemies, Dispos/*.bin <<
 #include "randomizer_internal.h"
 
 #include <unordered_set>
