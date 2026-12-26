@@ -44,6 +44,7 @@ std::vector<Character> characters(const Bin& b, const PersonTable& t) {
 
         Character c;
         c.ident = ident;
+        c.rec = rec;
         c.key = b.string(rec + 8) ? b.string(rec + 8) : "";
         c.mpid = b.string(rec + t.f_name) ? b.string(rec + t.f_name) : "";
         c.name_ptr = b.is_ptr(rec + t.f_name) ? b.u64(rec + t.f_name) : 0;
@@ -293,6 +294,8 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
             g_speakers[rep->key.substr(4)] = o->key.substr(4);
         if (rep->kasumi && g_kasumi_speaker.empty() && o->key.rfind("PID_", 0) == 0) g_kasumi_speaker = o->key.substr(4);
     }
+
+    readTitles(b, t, mapping);
 
     g_mapped = true;
     NXLOG_I(kTag, "randomizer: seed %" PRIu64 ": %zu pairs", g_set.seed, mapping.size());
@@ -663,6 +666,7 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");
     if (!add_edit(&matchAnimset, &editAnimset, {"units"}) || !addMotions())
         NXLOG_W(kTag, "randomizer: too late to add the Blaze Arts animations");
+    addTitles();
     if (!add_edit(&match_profile, &edit_profile, {"units"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit Martila's profile");
 

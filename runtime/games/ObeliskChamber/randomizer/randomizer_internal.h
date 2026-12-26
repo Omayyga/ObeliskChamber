@@ -593,7 +593,7 @@ std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d);
 // >> what a replacement hands over, from its base record <<
 struct Character {
     std::string ident, key, mpid, aid;   // AID_カイ [Cai]
-    uint64_t name_ptr = 0, aid_ptr = 0, key_ptr = 0;
+    uint64_t rec = 0, name_ptr = 0, aid_ptr = 0, key_ptr = 0;
     uint8_t gender = 0;
     bool kasumi = false;   // the second Eshmel: no record, its strings are new
     std::string label() const {
@@ -603,6 +603,11 @@ struct Character {
     }
 };
 std::vector<Character> characters(const Bin& b, const PersonTable& t);
+
+// >> randomizer_titles.cpp <<
+void readTitles(const Bin& b, const PersonTable& t, const std::vector<std::pair<const Character*, const Character*>>& mapping);
+void editTitles(const NxModFile* file, void*);
+void addTitles();
 
 // >> randomizer_diadems.cpp <<
 using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn

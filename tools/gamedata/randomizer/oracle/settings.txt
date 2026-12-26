@@ -113,3 +113,4 @@ seed=1234 force=Kai=Pet,Bel=Naz,Dit=Gol,Tal=Dag,Orh=Sot,Seo=Fot,Led=Lyr,Anh=Ish,
 seed=1234 force=Kai=Dit,Dit=Tal,Tal=Kai,Seo=Led,Led=Seo,Orh=Mna,Mna=Anh,Bel=Coh,Coh=Bel,Anh=Ksm eshmel=hood units=on classes=on
 seed=1234 force=Kai=Sot,Bel=Fot,Dit=Lyr,Tal=Ish,Orh=Naz,Seo=Gol,Led=Dag,Anh=Kar,Mna=Dra,Coh=Sar units=on
 seed=1234 force=Kai=Seo,Seo=Kai,Dit=Led,Led=Dit,Tal=Mna,Mna=Tal,Orh=Bel,Bel=Ksm,Anh=Coh,Coh=Anh eshmel=hood units=on
+seed=1234 force=Kai=Har,Har=Bel units=on

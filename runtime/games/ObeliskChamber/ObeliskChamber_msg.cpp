@@ -60,6 +60,8 @@ struct Job {
 };
 Job g_system{"our messages", "MID_Sys_Yes", kMsgs, sizeof kMsgs / sizeof kMsgs[0], false};   // the yes / no dialogs' own label: the file every dialog can read
 Job g_names{"the randomizer's names", "MPID_Leda", kNames, sizeof kNames / sizeof kNames[0], true};
+std::vector<Msg> titleMsgs;
+Job titleJob{"the randomizer's titles", "MID_Roster_Position_Mar_001", nullptr, 0, false};   // the game leaves the anchor's tag empty, so ours need none
 
 struct Rd {
     const uint8_t* p;
@@ -397,6 +399,9 @@ bool match_msbt(const std::string& key) {
 bool match_person(const std::string& key) {
     return key.rfind("/msg/", 0) == 0 && (ends_with(key, "/person.msbt") || ends_with(key, "/person.msbt.zst"));
 }
+bool matchRoster(const std::string& key) {
+    return key.rfind("/msg/", 0) == 0 && (ends_with(key, "/roster.msbt") || ends_with(key, "/roster.msbt.zst"));
+}
 void edit_msbt(const NxModFile* f, void* user) {
     Job& job = *static_cast<Job*>(user);
     std::string path = f->path ? f->path : "", why;
@@ -459,6 +464,15 @@ void msg_install() {
 void msg_names_install() {
     if (!services::modapi::add_runtime_edit("randomizer", &match_person, &edit_msbt, &g_names))
         NXLOG_W(kTag, "too late to add the randomizer's names: Katarina and the second Eshmel have none");
+}
+
+void installTitles(const std::vector<TitleText>& titles) {
+    titleMsgs.clear();
+    for (const TitleText& t : titles) titleMsgs.push_back({t.label, t.text, t.text});
+    titleJob.msgs = titleMsgs.data();
+    titleJob.count = static_cast<uint32_t>(titleMsgs.size());
+    if (!services::modapi::add_runtime_edit("randomizer", &matchRoster, &edit_msbt, &titleJob))
+        NXLOG_W(kTag, "too late to add the randomizer's titles: some characters show none");
 }
 
 bool msg_ready() { return g_system.files.load() > 0; }

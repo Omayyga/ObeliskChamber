@@ -22,6 +22,7 @@ from .martila import MARTILA_FILES, apply_assets as apply_martila_assets, apply_
 from .martila import assets_line as martila_assets_line, martila_look, msbt_line as martila_msbt_line, profile_line
 from .martila import replacement as martila_replacement
 from .blaze import applyLooks, applySets, blazeSwaps, fitMotions, looksLine, motionsLine, setsLine
+from .titles import applyTitles, titlesLine, titleSwaps
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -388,7 +389,7 @@ def units_main(a, data, person):
     return edited, mapping, look
 
 
-def assets_main(a, files, data, mapping, look):
+def assets_main(a, files, person, mapping, look):
     """Returns the look Martila is shown in, or None."""
     face = None
     blazeSets = 0
@@ -399,7 +400,7 @@ def assets_main(a, files, data, mapping, look):
 
     if os.path.exists(os.path.join(a.romfs, "GameData", "AssetTable.bin")):
         assets, changes = apply_assets(files.vanilla("AssetTable.bin"), swaps=asset_swaps(mapping), kasumi=look,
-                                       generals=generals(data, mapping))
+                                       generals=generals(person.b.d, mapping))
         print(part3_line(changes))
         print(generals_line(changes))
         print(foot_line(changes))
@@ -432,10 +433,14 @@ def assets_main(a, files, data, mapping, look):
             print(kasumi_eye_line(dst, n, out))
             write(out, a.o_models, os.path.basename(dst)[:-len(".zst")])
 
-    if face is not None and os.path.exists(os.path.join(a.romfs, "GameData", "Profile.bin")):
-        profile, changed = apply_profile(files.vanilla("Profile.bin"), martila.mpid)
-        print(profile_line(changed, martila.mpid, profile))
-        if changed:
+    if os.path.exists(os.path.join(a.romfs, "GameData", "Profile.bin")):
+        profile, rows = applyTitles(files.vanilla("Profile.bin"), titleSwaps(person, mapping))
+        print(titlesLine(rows, profile))
+        changed = False
+        if face is not None:
+            profile, changed = apply_profile(profile, martila.mpid)
+            print(profile_line(changed, martila.mpid, profile))
+        if rows or changed:
             write(profile, a.o_profile)
     return face
 
@@ -565,7 +570,7 @@ def main(argv=None):
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
     ap.add_argument("--o-animset", help="write the edited AnimSet.bin here (the Blaze Arts animations)")
     ap.add_argument("--o-motions", help="write the Blaze Arts motions fitted to the other sex here, uncompressed")
-    ap.add_argument("--o-profile", help="write the edited Profile.bin here (Martila's profile, when Maria's slot is replaced)")
+    ap.add_argument("--o-profile", help="write the edited Profile.bin here (the titles; Martila's profile, when Maria's slot is replaced)")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
     ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "
                                     "and the second Eshmel's lines, the Martila files (MARTILA_FILES) that changed (and with --duels its "
@@ -638,7 +643,7 @@ def run(a):
     edited = parts_main(a, files, edited, look, mapping)
 
     if not a.no_units:
-        face = assets_main(a, files, data, mapping, look)
+        face = assets_main(a, files, person, mapping, look)
         lines_main(a, mapping, look, face)
         if look:
             voices_main(a, look)

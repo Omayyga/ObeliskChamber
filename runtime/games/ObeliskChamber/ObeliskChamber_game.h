@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "nxrt/game.h"
 
@@ -137,6 +138,11 @@ constexpr const char* kQuitMid = "MID_ObeliskChamber_Quit_Confirm";
 void msg_install();
 // The randomizer's names in Msg/<language>/Person.msbt; randomizer_install calls it.
 void msg_names_install();
+// The randomizer's character titles in Msg/<language>/Roster.msbt, in English in every language.
+struct TitleText {
+    const char *label, *text;
+};
+void installTitles(const std::vector<TitleText>& titles);
 bool msg_ready();
 // ObeliskChamber_optmenu.cpp: the recomp's settings as a screen of the game's own Options class, opened by that entry ([fefw] native_options)
 void optmenu_install(uint64_t base);

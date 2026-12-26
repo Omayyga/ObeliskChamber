@@ -19,6 +19,7 @@
 
 namespace nxrt::games::ObeliskChamber {
 void msg_names_install() {}   // not part of the randomizer's files
+void installTitles(const std::vector<TitleText>&) {}
 }  // namespace nxrt::games::ObeliskChamber
 
 namespace fs = std::filesystem;
