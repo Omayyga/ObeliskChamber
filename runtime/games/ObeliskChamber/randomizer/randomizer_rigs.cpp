@@ -1,7 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// The portrait rigs (UI/Face/<n>): red eyes for the pool characters' Underworld portraits, and the second Eshmel's rigs UI/Face/900 and
-// 901 (copies of Eshmel's, coloured; 901's texture with her colours baked in). randomizer/rigs.py rename_eye_slots(), kasumi_rig_file(),
-// bake_texture() in Python.
+// >> the portrait rigs, UI/Face/<number>: red eyes for Underworld portraits, and my eshmel's own rigs, 900 and 901 <<
 #include <zstd.h>
 
 #include "randomizer_internal.h"
@@ -9,36 +6,31 @@
 namespace nxrt::games::ObeliskChamber::randomizer {
 
 constexpr const char* kClipSlotSuffix = "_Clipping";
-// Each clip ends at a slot ..._Clipping_End showing a 1600 x 1600 quad (Clipping_End) with alpha 0; the Underworld effect draws every slot
-// opaque but Render, so that quad covers the head. In the Underworld rig its vertices sit at one point (it draws nothing); the clipping
-// stays (without it the hair shows through the hood) and still ends at that slot.
+
 constexpr const char* kClipEndSuffix = "_Clipping_End";
 
 constexpr uint8_t kAtlasKey[32] = {0x2d, 0x7a, 0x77, 0x7e, 0x3f, 0x50, 0x21, 0x60, 0x39, 0x3a, 0x51, 0x5c, 0x7d, 0x37, 0x3b, 0x2c,
-                                   0x24, 0x35, 0x49, 0x7a, 0x64, 0x5a, 0x70, 0x5e, 0x76, 0x34, 0x69, 0x69, 0x31, 0x5c, 0x27, 0x24};   // repeating
-constexpr uint32_t kBc7Unorm = 0x2001;   // nn::gfx ImageFormat of the portrait textures
-const char* const kTintSlots[] = {"_Skin", "_Lip", "_Hair"};                         // the game's order: skin, lip, hair
+                                   0x24, 0x35, 0x49, 0x7a, 0x64, 0x5a, 0x70, 0x5e, 0x76, 0x34, 0x69, 0x69, 0x31, 0x5c, 0x27, 0x24};   // an atlas is scrambled with this, repeating
+constexpr uint32_t kBc7Unorm = 0x2001;
+const char* const kTintSlots[] = {"_Skin", "_Lip", "_Hair"};
 
-// Red eyes (randomizer/rigs.py EYE_RIGS, EYE_SLOTS). The Underworld portrait effect (UI/Face/Hell.sprop) recolours the eye slots named in
-// a list in the executable: 00_eye, 00_eye_w, 00_eye_hi, each also with _l / _r, any case. These pool characters' portrait rigs name
-// theirs without the 00_ (Cara, Hurtando, Maxim, Fianna, Scirocco, Halvin, Alexandra, Cleobulus, Isheth, Hong Hua, Centlion), and
-// Gladius's (119) names the whites 00_EyeWhite, so the slots are renamed (edit_eye_rig): a prefix, or the name the list has. Of the Part
-// 3 portraits (UI/Face/<n>Later5y, shown tinted in Part 3's Underworld slots), Sarang's (052Later5y) numbers its eye slots 04_ and Cai's
-// (017Later5y) spells out its highlight.
+// >> the Underworld effect only turns an eye red when its slot is named 00_eye, 00_eye_w or 00_eye_hi (or with _l, _r) <<
+// >> these portraits name theirs differently, so the slots are renamed <<
+// >> Kalla, Ultand, Maxim, Fianna, Sirocco, Halvin, Alexandra, Cleobulus, Eishet, Hong Hua, Centurio, Gladius; Part 3: Cai, Sha Lan <<
 const char* const kEyeRigs[] = {"007", "027", "028", "037", "047", "054", "099", "100", "103", "107", "112", "119", "017Later5y", "052Later5y"};
+
 struct EyeSlot {
-    const char* lower;   // the slot's name, lower case
-    const char* to;      // a prefix (ends in _) or the new name
+    const char* lower;
+    const char* to;   // ends in _ -> goes in front of the name; else the new name
 };
 const EyeSlot kEyeSlots[] = {{"eye", "00_"},      {"eye_w", "00_"},   {"eye_hi", "00_"},   {"eye_l", "00_"},   {"eye_r", "00_"},
                              {"eye_w_l", "00_"},  {"eye_w_r", "00_"}, {"eye_hi_l", "00_"}, {"eye_hi_r", "00_"}, {"eye_highlight", "00_Eye_Hi"},
                              {"00_eyewhite", "00_Eye_W"}, {"00_eye_highlight", "00_Eye_Hi"}, {"04_eye", "00_Eye"},
                              {"04_eye_w", "00_Eye_W"},    {"04_eye_hi", "00_Eye_Hi"}};
-std::vector<uint8_t> g_kasumi_uw_atlas, g_kasumi_uw_skel;   // UI/Face/901's atlas and skeleton as copied (decompressed), for its texture
 
-// ---- red eyes: the portrait rigs -------------------------------------------------------------------------------------------------------
-// randomizer/rigs.py rename_eye_slots(), step for step: a Spine 4.1 binary skeleton (big-endian, variable-length integers, strings with
-// their length + 1 first) read as far as its slots, and the eye slots' names replaced. Empty when it is not one or a new name is taken.
+std::vector<uint8_t> g_kasumi_uw_atlas, g_kasumi_uw_skel;   // kept for 901's texture
+
+// >> reads a Spine 4.1 skeleton as far as its slots and renames the eyes; empty if it is another format or a name is taken <<
 std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector<std::pair<std::string, std::string>>* renames) {
     size_t p = 0;
     bool ok = true;
@@ -46,6 +38,7 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         if (!ok || p + n > d.size()) ok = false;
         else p += n;
     };
+
     auto varint = [&]() {
         uint32_t v = 0;
         for (int shift = 0; ok; shift += 7) {
@@ -59,6 +52,7 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         }
         return v;
     };
+
     auto string = [&]() {
         const uint32_t n = varint();
         if (!ok || n <= 1) return std::string();
@@ -66,9 +60,10 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         take(n - 1);
         return ok ? std::string(reinterpret_cast<const char*>(d.data() + at), n - 1) : std::string();
     };
+
     take(8);   // hash
     if (string().rfind("4.1.", 0) != 0) return damaged("not a Spine 4.1 skeleton");
-    take(16);  // x, y, width, height
+    take(16);   // x, y, width, height
     const bool nonessential = ok && p < d.size() && d[p] != 0;
     take(1);
     if (nonessential) {
@@ -76,15 +71,17 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         string();
         string();
     }
+
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) string();   // the string table
-    for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {           // bones
+    for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {   // bones
         string();
         if (i) varint();
         take(32);   // rotation, x, y, scale x, y, shear x, y, length
         varint();   // transform mode
-        take(1);    // skin required
+        take(1);   // skin required
         if (nonessential) take(4);
     }
+
     struct Slot {
         std::string name;
         size_t at, end;
@@ -95,17 +92,19 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
         std::string name = string();
         slots.push_back({std::move(name), at, p});
         varint();   // bone
-        take(8);    // colour, dark colour
+        take(8);   // colour, dark colour
         varint();   // attachment
         varint();   // blend mode
     }
     if (!ok) return damaged("not a Spine 4.1 skeleton");
+
     std::vector<std::string> names;
     for (const Slot& s : slots) names.push_back(lower(s.name));
     struct Rename {
         size_t at, end;
         std::string from, to;
     };
+
     std::vector<Rename> rs;
     for (const Slot& s : slots) {
         const std::string l = lower(s.name);
@@ -116,6 +115,7 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
             rs.push_back({s.at, s.end, s.name, to});
         }
     }
+
     std::vector<uint8_t> out(d);
     for (size_t i = rs.size(); i-- > 0;) {
         std::vector<uint8_t> enc;
@@ -132,7 +132,6 @@ std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector
     return out;
 }
 
-// "/ui/face/099/099.skel.zst" (lower case) for a folder of kEyeRigs: that folder
 const char* eye_rig(const std::string& key) {
     for (const char* n : kEyeRigs) {
         const std::string l = lower(n);
@@ -150,18 +149,21 @@ void edit_eye_rig(const NxModFile* file, void*) {
         g_damage = "not a zstd frame with its size";
         return;
     }
+
     std::vector<uint8_t> skel(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(skel.data(), skel.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
         g_damage = "does not decompress";
         return;
     }
+
     std::vector<std::pair<std::string, std::string>> renames;
     const std::vector<uint8_t> out = rename_eye_slots(skel, &renames);
     std::string what;
     for (const auto& [from, to] : renames) what += (what.empty() ? "" : ", ") + from + " -> " + to;
     NXLOG_I(kTag, "randomizer: UI/Face/%s/%s.skel.zst: %s", n, n, what.empty() ? "left as it is" : what.c_str());
     if (out.empty() || renames.empty()) return;
+
     std::vector<uint8_t> comp(ZSTD_compressBound(out.size()));
     const size_t csize = ZSTD_compress(comp.data(), comp.size(), out.data(), out.size(), 3);
     if (ZSTD_isError(csize)) {
@@ -171,13 +173,6 @@ void edit_eye_rig(const NxModFile* file, void*) {
     file->replace(file, comp.data(), csize);
 }
 
-// ---- the second Eshmel's portrait rig: UI/Face/900 ------------------------------------------------------------------------------------
-// randomizer/rigs.py kasumi_rig_file(), step for step. The four files are copies of rig 015's or 016's (add_runtime_copy, registered at
-// install) and are edited as they load: the folder name in the atlas's first line (XOR-scrambled: bytes change by src ^ dst), the BNTX
-// texture name and the .spdb paths; the skeleton's _Skin, _Lip, _Hair slots take the colours edit_assets read (so it is a late edit).
-// Empty with *note saying why when the file is not laid out as expected.
-
-// [(slot name, offset of its colour)] of a Spine 4.1 binary skeleton; false when it is not one
 bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std::string, size_t>>* slots) {
     size_t p = 0;
     bool ok = true;
@@ -185,6 +180,7 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
         if (!ok || p + n > d.size()) ok = false;
         else p += n;
     };
+
     auto varint = [&]() {
         uint32_t v = 0;
         for (int shift = 0; ok; shift += 7) {
@@ -198,6 +194,7 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
         }
         return v;
     };
+
     auto string = [&]() {
         const uint32_t n = varint();
         if (!ok || n <= 1) return std::string();
@@ -205,6 +202,7 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
         take(n - 1);
         return ok ? std::string(reinterpret_cast<const char*>(d.data() + at), n - 1) : std::string();
     };
+
     take(8);
     if (string().rfind("4.1.", 0) != 0) return false;
     take(16);
@@ -215,6 +213,7 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
         string();
         string();
     }
+
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) string();
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {
         string();
@@ -224,11 +223,12 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
         take(1);
         if (nonessential) take(4);
     }
+
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {
         std::string name = string();
         varint();
         slots->push_back({std::move(name), p});
-        take(8);    // colour, dark colour
+        take(8);
         varint();
         varint();
     }
@@ -237,11 +237,7 @@ bool skel_slot_colours(const std::vector<uint8_t>& d, std::vector<std::pair<std:
 
 bool ends_with_clip(const std::string& name) { return name.ends_with(kClipSlotSuffix); }
 
-// randomizer/rigs.py _clipping_entries(): the clipping attachments and their end markers in the skins, [(offset of its slot group's count,
-// entry start, entry end)], in file order. Each is alone in its slot's group "<slot> 01 <key ref>"; found by those bytes and checked field
-// by field: for a ..._Clipping slot, name ref none or a ..._Clipping string, type 6, end slot "<name>_End", 3 to 4096 vertices (weighted
-// or not), the colour (nonessential); for a ..._Clipping_End slot, a ...Clipping_End string, type 2 (mesh: path, colour, vertices, uvs,
-// triangles, vertices, hull, sequence, and with nonessential data edges, width, height).
+// >> the clips and their end quads, found by their bytes and then checked field by field <<
 std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& d, const std::vector<std::pair<std::string, size_t>>& slots) {
     size_t p = 0;
     bool ok = true;
@@ -254,10 +250,12 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
             if (!(b & 0x80) || shift >= 28) return true;
         }
     };
+
     auto take = [&](size_t n) {
         if (!ok || p + n > d.size()) ok = false;
         else p += n;
     };
+
     auto string = [&]() {
         uint32_t n = 0;
         if (!ok || !varint_at(p, &n)) {
@@ -269,6 +267,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
         take(n - 1);
         return ok ? std::string(reinterpret_cast<const char*>(d.data() + at), n - 1) : std::string();
     };
+
     take(8);
     string();
     take(16);
@@ -279,6 +278,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
         string();
         string();
     }
+
     uint32_t nstrings = 0;
     if (!ok || !varint_at(p, &nstrings)) return {};
     std::vector<uint32_t> clip_refs, end_refs;
@@ -288,7 +288,8 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
         if (t.ends_with("Clipping_End")) end_refs.push_back(i + 1);
     }
     if (!ok) return {};
-    // past the vertices at q (weighted: per vertex a bone count, then index, x, y, weight per bone; or x, y); false when out of the file
+
+    // >> skips a list of vertices; a weighted one lists the bones of each vertex, with x, y and weight <<
     auto vertices = [&](size_t& q, uint32_t vc) {
         if (q >= d.size()) return false;
         const bool weighted = d[q++] != 0;
@@ -304,6 +305,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
         if (!weighted) q += 8ull * vc;
         return true;
     };
+
     auto encode = [](uint32_t v) {
         std::vector<uint8_t> out;
         for (;;) {
@@ -312,6 +314,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
             if (!v) return out;
         }
     };
+
     std::vector<std::array<size_t, 3>> found;
     for (size_t k = 0; k < slots.size(); ++k) {
         const std::string& name = slots[k].first;
@@ -332,6 +335,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
                 if (!varint_at(q, &nref) || !(nref == 0 || std::find(refs.begin(), refs.end(), nref) != refs.end())) continue;
                 if (q >= d.size() || d[q] != (mesh ? 2 : 6)) continue;
                 ++q;
+
                 if (mesh) {
                     uint32_t path = 0, vc = 0, tris = 0, hull = 0, edges = 0;
                     if (!varint_at(q, &path)) continue;
@@ -342,12 +346,14 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
                     q += 2ull * tris;
                     if (!vertices(q, vc) || !varint_at(q, &hull) || q >= d.size()) continue;
                     bool good = true;
+
                     if (d[q++]) {   // a sequence
                         for (int s = 0; good && s < 4; ++s) {
                             uint32_t x = 0;
                             good = varint_at(q, &x);
                         }
                     }
+
                     if (good && nonessential) {
                         good = varint_at(q, &edges);
                         q += 2ull * edges + 8;
@@ -355,6 +361,7 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
                     if (good && q <= d.size()) found.push_back({count_at, at, q});
                     continue;
                 }
+
                 if (!varint_at(q, &endslot) || !varint_at(q, &vc)) continue;
                 if (endslot >= slots.size() || slots[endslot].first != name + "_End" || vc < 3 || vc > 4096 || q >= d.size() || d[q] > 1)
                     continue;
@@ -364,35 +371,31 @@ std::vector<std::array<size_t, 3>> clipping_entries(const std::vector<uint8_t>& 
             }
         }
     }
+
     std::sort(found.begin(), found.end());
     found.erase(std::unique(found.begin(), found.end()), found.end());
     return found;
 }
 
-// ---- the Underworld rig's texture: her colours baked in (randomizer/rigs.py bake_texture) ----------------------------------------------
-// The Underworld effect sets every slot's colour to one lavender grey, so in UI/Face/901 the 4x4 BC7 blocks the _Skin, _Lip, _Hair meshes
-// of the portrait's skins draw get their endpoint colours times hers, and those slots are white. The atlas packs by polygon, so the pixels
-// are the ones the mesh triangles cover, mapped through the atlas as Spine 4.1 maps them.
-
 struct AtlasRegion {
     int64_t x = 0, y = 0, w = 0, h = 0, ox = 0, oy = 0, ow = 0, oh = 0, deg = 0;
 };
 
-// randomizer/rigs.py atlas_regions(): the page's size and its regions (width, height unrotated); false when it is not one page of text.
-// A region named twice is left out.
 bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* height, std::map<std::string, AtlasRegion>* out) {
     std::string text(d.size(), '\0');
     for (size_t i = 0; i < d.size(); ++i) {
         text[i] = static_cast<char>(d[i] ^ kAtlasKey[i % sizeof kAtlasKey]);
         if (static_cast<uint8_t>(text[i]) >= 0x80) return false;
     }
+
     auto strip = [](const std::string& s) {
         const char* ws = " \t\n\r\x0b\x0c\x1c\x1d\x1e\x1f";
         const size_t a = s.find_first_not_of(ws);
         if (a == std::string::npos) return std::string();
         return s.substr(a, s.find_last_not_of(ws) - a + 1);
     };
-    auto to_int = [](const std::string& s, int64_t* v) {   // Python int(): optional sign, digits (spaces already stripped)
+
+    auto to_int = [](const std::string& s, int64_t* v) {
         size_t i = (!s.empty() && (s[0] == '-' || s[0] == '+')) ? 1 : 0;
         if (i >= s.size() || s.size() - i > 15) return false;
         int64_t n = 0;
@@ -403,6 +406,7 @@ bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* heigh
         *v = s[0] == '-' ? -n : n;
         return true;
     };
+
     std::vector<std::string> lines;
     for (size_t a = 0;;) {
         const size_t b = text.find('\n', a);
@@ -410,6 +414,7 @@ bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* heigh
         if (b == std::string::npos) break;
         a = b + 1;
     }
+
     struct Raw {
         std::array<int64_t, 9> v{};
         std::array<bool, 8> set{};
@@ -424,13 +429,15 @@ bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* heigh
             gap = cur != nullptr;
             continue;
         }
-        if (gap) return false;   // a second page
+        if (gap) return false;
+
         const size_t colon = line.find(':');
         if (colon == std::string::npos) {
             if (regions.count(line)) twice.insert(line);
             cur = &(regions[line] = Raw());
             continue;
         }
+
         const std::string key = line.substr(0, colon), value = line.substr(colon + 1);
         std::vector<std::string> values;
         for (size_t a = 0;;) {
@@ -439,6 +446,7 @@ bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* heigh
             if (b == std::string::npos) break;
             a = b + 1;
         }
+
         if (!cur) {
             if (key == "size") {
                 if (values.size() != 2 || !to_int(values[0], width) || !to_int(values[1], height)) return false;
@@ -458,6 +466,7 @@ bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* heigh
             else if (!to_int(v, &cur->v[8])) return false;
         }
     }
+
     if (!have_size) return false;
     for (auto& [name, r] : regions) {
         const int64_t deg = r.v[8];
@@ -470,14 +479,13 @@ bool atlas_regions(const std::vector<uint8_t>& d, int64_t* width, int64_t* heigh
 }
 
 struct SkelMesh {
-    int kind = 3;   // the index of the slot's kTintSlots suffix, or 3
+    int kind = 3;   // 0 skin, 1 lip, 2 hair, 3 anything else
     std::string region;
     std::vector<float> uvs;
     std::vector<uint16_t> tris;
 };
 
-// randomizer/rigs.py _skel_meshes(): the meshes and linked meshes of the skins named in skins (all when null; a linked mesh with its
-// parent's, from the skin it names or the default one, any skin); one with a sequence is left out; false when the file does not read.
+// >> the meshes of these skins (null: all); a linked mesh has its parent's shape <<
 bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* skins, std::vector<SkelMesh>* out) {
     size_t p = 0;
     bool ok = true;
@@ -490,6 +498,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         const uint8_t* b = take(1);
         return b ? int(*b) : 0;
     };
+
     auto varint = [&]() {
         uint32_t v = 0;
         for (int shift = 0; ok; shift += 7) {
@@ -499,6 +508,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         }
         return v;
     };
+
     using Opt = std::optional<std::string>;
     auto string = [&]() -> Opt {
         const uint32_t n = varint();
@@ -506,6 +516,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         const uint8_t* s = take(n - 1);
         return s ? Opt(std::string(reinterpret_cast<const char*>(s), n - 1)) : std::nullopt;
     };
+
     std::vector<Opt> strings;
     auto ref = [&]() -> Opt {
         const uint32_t n = varint();
@@ -513,6 +524,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         return ok && n ? strings[n - 1] : std::nullopt;
     };
     auto truthy = [](const Opt& s) { return s && !s->empty(); };
+
     take(8);
     const Opt version = string();
     if (!ok || !version || version->rfind("4.1.", 0) != 0) return false;
@@ -523,6 +535,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         string();
         string();
     }
+
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) strings.push_back(string());
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {   // bones
         string();
@@ -532,6 +545,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         take(1);
         if (nonessential) take(4);
     }
+
     std::vector<std::string> slots;
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {
         const Opt name = string();
@@ -541,6 +555,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         varint();
         varint();
     }
+
     const std::pair<int, size_t> constraints[3] = {{1, 12}, {1, 50}, {4, 24}};   // ik, transform, path constraints
     for (const auto& [varints, size] : constraints)
         for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {
@@ -551,6 +566,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
             for (int j = 0; j < varints; ++j) varint();
             take(size);
         }
+
     auto vertices = [&](uint32_t n) {
         if (byte()) {
             for (uint32_t v = 0; ok && v < n; ++v)
@@ -562,6 +578,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
             take(8ull * n);
         }
     };
+
     auto sequence = [&]() {
         if (!byte()) return false;
         for (int i = 0; i < 4; ++i) varint();
@@ -573,6 +590,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         return 3;
     };
     auto be32 = [](const uint8_t* b) { return uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3]; };
+
     struct Mesh {
         SkelMesh m;
         std::string skin;
@@ -584,9 +602,11 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
         Opt parent;
         std::string skin;
     };
-    std::vector<Mesh> meshes;   // in the order first seen (a Python dict), the key's later value replacing an earlier
+
+    std::vector<Mesh> meshes;   // in the order first seen, like Python's dict
     std::map<std::tuple<std::string, uint32_t, Opt>, size_t> by_key;
     std::vector<Linked> linked;
+
     auto skin = [&](const std::string& name) {
         for (uint32_t g = 0, groups = varint(); ok && g < groups; ++g) {
             const uint32_t k = varint();
@@ -597,15 +617,17 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
                 std::string region = truthy(nm) ? *nm : key ? *key : std::string();
                 const bool region_none = !truthy(nm) && !key;
                 switch (byte()) {
-                    case 0:   // region
+                    case 0:
                         ref();
                         take(32);
                         sequence();
                         break;
-                    case 1:   // bounding box
+
+                    case 1:
                         vertices(varint());
                         take(nonessential ? 4 : 0);
                         break;
+
                     case 2: {   // mesh: path, colour, uvs, triangles, vertices, hull, sequence
                         const Opt path = ref();
                         bool none = region_none;
@@ -643,6 +665,7 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
                         }
                         break;
                     }
+
                     case 3: {   // linked mesh: path, colour, skin, parent, timelines, sequence
                         const Opt path = ref();
                         if (truthy(path)) region = *path;
@@ -654,7 +677,8 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
                         take(nonessential ? 8 : 0);
                         break;
                     }
-                    case 4: {   // path
+
+                    case 4: {
                         take(2);
                         const uint32_t vc = varint();
                         vertices(vc);
@@ -662,20 +686,24 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
                         take(nonessential ? 4 : 0);
                         break;
                     }
-                    case 5:   // point
+
+                    case 5:
                         take(12 + (nonessential ? 4 : 0));
                         break;
-                    case 6:   // clipping
+
+                    case 6:
                         varint();
                         vertices(varint());
                         take(nonessential ? 4 : 0);
                         break;
+
                     default:
                         ok = false;
                 }
             }
         }
     };
+
     skin("default");
     for (uint32_t i = 0, n = varint(); ok && i < n; ++i) {
         const Opt name = ref();
@@ -683,10 +711,12 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
             for (uint32_t j = 0, m = varint(); ok && j < m; ++j) varint();
         skin(truthy(name) ? *name : std::string());
     }
+
     if (!ok) return false;
     auto wanted = [&](const std::string& s) { return !skins || std::find(skins->begin(), skins->end(), s) != skins->end(); };
     for (const Mesh& m : meshes)
         if (wanted(m.skin)) out->push_back(m.m);
+
     for (const Linked& l : linked) {
         const auto at = by_key.find(std::make_tuple(l.of, l.slot, l.parent));
         if (at == by_key.end() || !wanted(l.skin)) continue;
@@ -698,14 +728,14 @@ bool skel_meshes(const std::vector<uint8_t>& d, const std::vector<std::string>* 
     return true;
 }
 
-// randomizer/rigs.py _cover(): mark in maps[k] the pixels whose centres the mesh's triangles cover, inside the region's packed rectangle;
-// for a tint kind, add the 4x4 blocks touched. Positions as Spine 4.1 has them (exact in doubles), in 1/256 pixel rounded half up.
+// >> marks the pixels a mesh covers in its part of the atlas; for skin, lip and hair also the 4x4 blocks <<
 void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t width, int64_t height, int k, const AtlasRegion& r,
            const SkelMesh& m) {
     const bool turned = r.deg == 90 || r.deg == 270;
     const int64_t pw = turned ? r.h : r.w, ph = turned ? r.w : r.h;
     const int64_t rx0 = std::max<int64_t>(r.x, 0), ry0 = std::max<int64_t>(r.y, 0);
     const int64_t rx1 = std::min<int64_t>(r.x + pw, width) - 1, ry1 = std::min<int64_t>(r.y + ph, height) - 1;
+
     std::vector<std::pair<int64_t, int64_t>> pts;
     for (size_t i = 0; i + 1 < m.uvs.size(); i += 2) {
         const double u = m.uvs[i], v = m.uvs[i + 1];
@@ -723,10 +753,11 @@ void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t 
             const double a = u * double(r.ow), b = v * double(r.oh);
             px = double(r.x - r.ox) + a, py = double(r.y - (r.oh - r.oy - r.h)) + b;
         }
-        if (!(std::fabs(px) < double(1 << 20) && std::fabs(py) < double(1 << 20))) return;   // far off the page, or not a number
+        if (!(std::fabs(px) < double(1 << 20) && std::fabs(py) < double(1 << 20))) return;
         const double sx = px * 256, sy = py * 256;
         pts.push_back({static_cast<int64_t>(std::floor(sx + 0.5)), static_cast<int64_t>(std::floor(sy + 0.5))});
     }
+
     std::vector<uint8_t>& map = maps[k];
     const int64_t bw = (width + 3) / 4;
     for (size_t t = 0; t + 2 < m.tris.size(); t += 3) {
@@ -736,13 +767,15 @@ void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t 
         const int64_t area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
         if (area == 0) continue;
         if (area < 0) std::swap(x1, x2), std::swap(y1, y2);
+
         const int64_t edges[3][4] = {{x0, y0, x1, y1}, {x1, y1, x2, y2}, {x2, y2, x0, y0}};
         const int64_t lo_y = std::max(ry0, -floor_div<int64_t>(128 - std::min({y0, y1, y2}), 256));
         const int64_t hi_y = std::min(ry1, floor_div(std::max({y0, y1, y2}) - 128, int64_t(256)));
+
         for (int64_t row = lo_y; row <= hi_y; ++row) {
             const int64_t yc = row * 256 + 128;
             int64_t lo = rx0, hi = rx1;
-            for (const auto& e : edges) {   // (xb - xa)(yc - ya) - (yb - ya)(px - xa) >= 0, px = 256 x + 128
+            for (const auto& e : edges) {   // the pixel has to be on the inner side of all three
                 const int64_t xa = e[0], ya = e[1], xb = e[2], yb = e[3];
                 const int64_t den = 256 * (ya - yb);
                 const int64_t num = -((xb - xa) * (yc - ya) + (yb - ya) * xa) - 128 * (ya - yb);
@@ -750,6 +783,7 @@ void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t 
                 else if (den < 0) hi = std::min(hi, floor_div(num, den));
                 else if (num > 0) hi = lo - 1;
             }
+
             if (lo > hi) continue;
             std::fill(map.begin() + row * width + lo, map.begin() + row * width + hi + 1, uint8_t(1));
             if (k < 3)
@@ -758,8 +792,7 @@ void cover(std::vector<uint8_t> (&maps)[4], std::set<int64_t>* touched, int64_t 
     }
 }
 
-// randomizer/rigs.py bake_blocks(): {block index: kind} for the blocks a tint kind touches: the kind covering most of the block's pixels
-// (ties: kTintSlots order), unless the other attachments cover more
+// >> the blocks to tint: each takes the colour that covers most of it, unless other art covers more <<
 std::map<int64_t, int> bake_blocks(int64_t width, int64_t height, const std::map<std::string, AtlasRegion>& regions,
                                    const std::vector<SkelMesh>& meshes) {
     std::vector<uint8_t> maps[4];
@@ -769,6 +802,7 @@ std::map<int64_t, int> bake_blocks(int64_t width, int64_t height, const std::map
         const auto r = regions.find(m.region);
         if (r != regions.end()) cover(maps, &touched, width, height, m.kind, r->second, m);
     }
+
     const int64_t bw = (width + 3) / 4;
     std::map<int64_t, int> out;
     for (const int64_t blk : touched) {
@@ -777,8 +811,9 @@ std::map<int64_t, int> bake_blocks(int64_t width, int64_t height, const std::map
         for (int k = 0; k < 4; ++k)
             for (int64_t row = 4 * by; row < std::min(4 * by + 4, height); ++row) {
                 const int64_t s = row * width + 4 * bx, e = std::min(s + 4, (row + 1) * width);
-                for (int64_t p = s; p < e; ++p) cnt[k] += maps[k][static_cast<size_t>(p)];   // std::count here never ends with g++ 16 -O2
+                for (int64_t p = s; p < e; ++p) cnt[k] += maps[k][static_cast<size_t>(p)];   // std::count never ends here with g++ 16 -O2
             }
+
         int best = 0;
         for (int k = 1; k < 3; ++k)
             if (cnt[k] > cnt[best]) best = k;
@@ -787,44 +822,46 @@ std::map<int64_t, int> bake_blocks(int64_t width, int64_t height, const std::map
     return out;
 }
 
-// randomizer/rigs.py bntx_texture(): the one texture of a BNTX file; false when it is not one block-linear 2D texture with its data
 struct BntxTexture {
     uint32_t format = 0, width = 0, height = 0, gob_y = 0;
     uint64_t at = 0, size = 0;
 };
+
 bool bntx_texture(const std::vector<uint8_t>& d, BntxTexture* t) {
     static const char brti[4] = {'B', 'R', 'T', 'I'};
     const auto first = std::search(d.begin(), d.end(), brti, brti + 4);
     if (first == d.end() || std::search(first + 4, d.end(), brti, brti + 4) != d.end()) return false;
     const size_t i = static_cast<size_t>(first - d.begin());
     if (i + 0x78 > d.size()) return false;
+
     auto le = [&](size_t at, int n) {
         uint64_t v = 0;
         for (int b = n - 1; b >= 0; --b) v = v << 8 | d[at + b];
         return v;
     };
+
     const uint64_t tile = le(i + 0x12, 2), mips = le(i + 0x16, 2), table = le(i + 0x70, 8);
     t->format = static_cast<uint32_t>(le(i + 0x1C, 4));
     t->width = static_cast<uint32_t>(le(i + 0x24, 4)), t->height = static_cast<uint32_t>(le(i + 0x28, 4));
     t->gob_y = 1u << (le(i + 0x34, 4) & 7);
     t->size = le(i + 0x50, 4);
+
     if (tile != 0 || mips < 1 || table > d.size() || d.size() - table < 8) return false;
     t->at = le(static_cast<size_t>(table), 8);
     return t->at <= d.size() && t->size <= d.size() - t->at;
 }
 
-// randomizer/rigs.py block_linear(): where block (bx, by) of a block-linear surface bw blocks wide sits, in bytes; inside a GOB the Switch
-// 2's order (tegra_tiling.h gob_switch2: offset bits 4..8 = row bit 0, row bit 1, byte column bit 4, row bit 2, byte column bit 5)
+// >> switch 2 orders rows differently to switch 1 as a 4x4 row is in texture  <<
 uint64_t block_linear(uint64_t bx, uint64_t by, uint64_t bw, uint64_t gob_y, uint64_t bpb = 16) {
     const uint64_t x = bx * bpb, row_gobs = (bw * bpb + 63) / 64;
     return (by / (8 * gob_y)) * row_gobs * gob_y * 512 + (x / 64) * gob_y * 512 + ((by % (8 * gob_y)) / 8) * 512 + ((x % 64) / 32) * 256 +
            ((by % 8) / 4) * 128 + ((x % 32) / 16) * 64 + ((by % 4) / 2) * 32 + (by % 2) * 16 + (x % 16);
 }
 
-// randomizer/rigs.py bc7_tint(): a BC7 block with each endpoint's red, green and blue times rgb / 255 (rounded, then the nearest the mode
-// holds with the same p-bit; modes 4 and 5 with a rotation keep that channel in the alpha field); alpha, p-bits and indices kept
+// >> tints one BC7 block: its end colours times rgb, rounded to what the block's mode can hold <<
 void bc7_tint(uint8_t* blk, const uint8_t rgb[3]) {
-    // subsets, partition bits, rotation bits, index selection bits, colour bits, alpha bits, p-bit per endpoint, p-bit per subset
+
+    // >> per mode: subsets, then the bits of partition, rotation, index selection, colour, alpha, and the two kinds of p-bit <<
     static const int kModes[8][8] = {{3, 4, 0, 0, 4, 0, 1, 0}, {2, 6, 0, 0, 6, 0, 0, 1}, {3, 6, 0, 0, 5, 0, 0, 0}, {2, 6, 0, 0, 7, 0, 1, 0},
                                      {1, 0, 2, 1, 5, 6, 0, 0}, {1, 0, 2, 0, 7, 8, 0, 0}, {1, 0, 0, 0, 7, 7, 1, 0}, {2, 6, 0, 0, 5, 5, 1, 0}};
     auto get = [&](int pos, int n) {
@@ -832,24 +869,29 @@ void bc7_tint(uint8_t* blk, const uint8_t rgb[3]) {
         for (int i = 0; i < n; ++i) v |= uint32_t((blk[(pos + i) >> 3] >> ((pos + i) & 7)) & 1) << i;
         return v;
     };
+
     auto put = [&](int pos, int n, uint32_t v) {
         for (int i = 0; i < n; ++i) {
             const uint8_t bit = uint8_t(1u << ((pos + i) & 7));
             blk[(pos + i) >> 3] = static_cast<uint8_t>((v >> i & 1) ? blk[(pos + i) >> 3] | bit : blk[(pos + i) >> 3] & ~bit);
         }
     };
+
     auto value = [](uint32_t q, int n) {
         q <<= 8 - n;
         return int(q | (q >> n));
     };
-    if (blk[0] == 0) return;   // mode 8 (reserved)
+
+    if (blk[0] == 0) return;
     int mode = 0;
     while (!(blk[0] >> mode & 1)) ++mode;
+
     const int ns = kModes[mode][0], cb = kModes[mode][4], ab = kModes[mode][5], epb = kModes[mode][6], spb = kModes[mode][7];
     int pos = mode + 1 + kModes[mode][1];
     const uint32_t rot = get(pos, kModes[mode][2]);
     pos += kModes[mode][2] + kModes[mode][3];
     const int colour = pos, alpha = pos + 6 * ns * cb, pbits = alpha + 2 * ns * ab;
+
     for (int ch = 0; ch < 3; ++ch) {
         const bool swapped = rot == uint32_t(ch + 1);
         const int bits = swapped ? ab : cb;
@@ -868,9 +910,8 @@ void bc7_tint(uint8_t* blk, const uint8_t rgb[3]) {
     }
 }
 
-// randomizer/rigs.py bake_texture(): the texture (decompressed BNTX) with colours[skin, lip, hair] (4 bytes RGBA; empty: that kind left)
-// baked into the blocks bake_blocks() picks from the rig's atlas and skeleton (decompressed), the meshes of skins (null: all); empty with
-// *why when one of them does not read as expected
+// >> the Underworld effect paints every slot in one grey, so slot colours cannot carry hers: they go into the texture <<
+// >> skins: only the ones her portrait shows; in another skin the same part can be hair or skin <<
 std::vector<uint8_t> bake_texture(const std::vector<uint8_t>& d, const std::vector<uint8_t>& atlas, const std::vector<uint8_t>& skel,
                                   const std::string (&colours)[3], const std::vector<std::string>* skins, std::string* why) {
     BntxTexture t;
@@ -878,22 +919,26 @@ std::vector<uint8_t> bake_texture(const std::vector<uint8_t>& d, const std::vect
         *why = "not one BC7 block-linear texture";
         return {};
     }
+
     int64_t width = 0, height = 0;
     std::map<std::string, AtlasRegion> regions;
     if (!atlas_regions(atlas, &width, &height, &regions) || width != t.width || height != t.height) {
         *why = "the atlas does not read as one page the texture's size";
         return {};
     }
+
     std::vector<SkelMesh> meshes;
     if (!skel_meshes(skel, skins, &meshes)) {
         *why = "the skeleton's skins do not read";
         return {};
     }
+
     const uint64_t bw = (t.width + 3) / 4, bh = (t.height + 3) / 4;
     if (bw == 0 || bh == 0 || block_linear(bw - 1, bh - 1, bw, t.gob_y) + 16 > t.size) {
         *why = "the texture data is too short";
         return {};
     }
+
     std::vector<uint8_t> out = d;
     int counts[3] = {0, 0, 0};
     for (const auto& [blk, k] : bake_blocks(width, height, regions, meshes)) {
@@ -902,12 +947,13 @@ std::vector<uint8_t> bake_texture(const std::vector<uint8_t>& d, const std::vect
         bc7_tint(out.data() + t.at + block_linear(uint64_t(blk) % bw, uint64_t(blk) / bw, bw, t.gob_y), rgb);
         ++counts[k];
     }
+
     *why = "blocks tinted: skin " + std::to_string(counts[0]) + ", lip " + std::to_string(counts[1]) + ", hair " + std::to_string(counts[2]) +
            " (" + std::to_string(meshes.size()) + " meshes)";
     return out;
 }
 
-// With bake (the source rig's atlas and skeleton, decompressed, and the skins to take), the texture gets the colours baked in.
+// >> my eshmel's rigs are copies of 015 or 016: the folder name inside each file changes, and her colours go in <<
 std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<uint8_t>& d, const std::string& src, const std::string& dst,
                                      bool collapse_ends, const std::string (&colours)[3], const std::vector<uint8_t>* atlas,
                                      const std::vector<uint8_t>* skel, const std::vector<std::string>* skins, std::string* note) {
@@ -922,6 +968,7 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
             it += static_cast<std::ptrdiff_t>(needle.size());
         }
     };
+
     if (kind == "atlas.zst") {
         const std::string want = src + ".png\n";
         for (size_t i = 0; i < want.size(); ++i)
@@ -933,6 +980,7 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
         *note = "page " + dst + ".png";
         return out;
     }
+
     if (kind == "bntx.zst") {
         const std::string old = std::string("\x03", 1) + std::string(1, '\0') + src + std::string(1, '\0');
         size_t at = 0;
@@ -951,6 +999,7 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
         }
         return out;
     }
+
     if (kind == "spdb") {
         for (const char* ext : {".atlas", ".skel"}) {
             const std::string old = src + "/" + src + ext, nw = dst + "/" + dst + ext;
@@ -964,12 +1013,14 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
         *note = dst + "/" + dst + ".atlas, " + dst + "/" + dst + ".skel";
         return out;
     }
+
     if (kind == "skel.zst") {
         std::vector<std::pair<std::string, size_t>> slots;
         if (!skel_slot_colours(d, &slots)) {
             *note = "not a Spine 4.1 skeleton";
             return {};
         }
+
         int counts[3] = {0, 0, 0};
         for (const auto& [name, at] : slots)
             for (int k = 0; k < 3; ++k) {
@@ -980,6 +1031,7 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
                     ++counts[k];
                 }
             }
+
         auto hex = [](const std::string& c) {
             if (c.empty()) return std::string("none");
             char buf[9];
@@ -988,7 +1040,8 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
         };
         *note = "slots coloured: skin " + std::to_string(counts[0]) + " (" + hex(colours[0]) + "), lip " + std::to_string(counts[1]) + " (" +
                 hex(colours[1]) + "), hair " + std::to_string(counts[2]) + " (" + hex(colours[2]) + ")";
-        if (collapse_ends) {   // each clip's end marker (an unweighted Clipping_End mesh) with every vertex at 0, 0: it draws nothing
+
+        if (collapse_ends) {
             int collapsed = 0, kept = 0;
             for (const auto& entry : clipping_entries(out, slots)) {
                 size_t q = entry[1];
@@ -1003,18 +1056,18 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
                 };
                 varint(&v);   // key
                 varint(&v);   // name
-                if (q >= out.size() || out[q] != 2) {   // a clipping attachment: kept
+                if (q >= out.size() || out[q] != 2) {   // a clip: stays
                     ++kept;
                     continue;
                 }
                 ++q;
                 varint(&v);   // path
-                q += 4;       // colour
+                q += 4;   // colour
                 varint(&vc);
                 q += 8ull * vc;   // uvs
                 varint(&tris);
                 q += 2ull * tris;
-                if (q < out.size() && out[q] == 0 && out.size() - q - 1 >= 8ull * vc) {   // unweighted: x, y for each vertex
+                if (q < out.size() && out[q] == 0 && out.size() - q - 1 >= 8ull * vc) {   // unweighted: x and y per vertex
                     const auto from = out.begin() + static_cast<std::ptrdiff_t>(q + 1);
                     std::fill(from, from + static_cast<std::ptrdiff_t>(8ull * vc), uint8_t(0));
                     ++collapsed;
@@ -1024,11 +1077,11 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
         }
         return out;
     }
+
     *note = "not a rig file";
     return {};
 }
 
-// "/ui/face/900/900.<kind>" or 901: the kind, and *dst the folder; empty for another file
 std::string kasumi_rig_kind(const std::string& key, std::string* dst = nullptr) {
     for (const char* folder : {kKasumiFace, kKasumiFaceUw}) {
         const std::string pre = std::string("/ui/face/") + folder + "/" + folder + ".";
@@ -1040,16 +1093,18 @@ std::string kasumi_rig_kind(const std::string& key, std::string* dst = nullptr) 
     }
     return std::string();
 }
-// the files edited after AssetTable.bin, whose edit reads the colours: 900's skeleton (the slots) and 901's texture (baked in); 901's atlas
-// and skeleton go before them (they keep the source files for the texture)
+
+// >> these need the colours, so they come after AssetTable.bin <<
 bool kasumi_rig_late(const std::string& kind, const std::string& dst) {
     return (dst == kKasumiFace && kind == "skel.zst") || (dst == kKasumiFaceUw && kind == "bntx.zst");
 }
+
 bool match_kasumi_rig(const std::string& key) {
     std::string dst;
     const std::string kind = kasumi_rig_kind(key, &dst);
     return !kind.empty() && !kasumi_rig_late(kind, dst);
 }
+
 bool match_kasumi_late(const std::string& key) {
     std::string dst;
     const std::string kind = kasumi_rig_kind(key, &dst);
@@ -1062,6 +1117,7 @@ void edit_kasumi_rig(const NxModFile* file, void*) {
     const std::string kind = kasumi_rig_kind(key, &dst);
     const bool zst = kind.ends_with(".zst");
     std::vector<uint8_t> data(file->data, file->data + file->size);
+
     if (zst) {
         const unsigned long long size = ZSTD_getFrameContentSize(file->data, static_cast<size_t>(file->size));
         if (size == ZSTD_CONTENTSIZE_ERROR || size == ZSTD_CONTENTSIZE_UNKNOWN || size > (64ull << 20)) {
@@ -1075,25 +1131,30 @@ void edit_kasumi_rig(const NxModFile* file, void*) {
             return;
         }
     }
+
     if (kasumi_rig_late(kind, dst) && !g_kasumi_coloured)
         NXLOG_W(kTag, "randomizer: %s: edited before AssetTable.bin, so without the colours", file->path);
     const bool uw = dst == kKasumiFaceUw;
     if (uw && kind == "atlas.zst") g_kasumi_uw_atlas = data;
     if (uw && kind == "skel.zst") g_kasumi_uw_skel = data;
-    // the Underworld rig: her colours in the texture, the tinted slots white
+
+    // >> 901 has her colours in its texture, so its slots are white <<
     static const std::string kWhite[3] = {std::string(4, '\xff'), std::string(4, '\xff'), std::string(4, '\xff')};
     const bool bake = uw && kind == "bntx.zst";
     if (bake && (g_kasumi_uw_atlas.empty() || g_kasumi_uw_skel.empty()))
         NXLOG_W(kTag, "randomizer: %s: its atlas or skeleton was not seen first: not baked", file->path);
     const bool baked = bake && !g_kasumi_uw_atlas.empty() && !g_kasumi_uw_skel.empty();
+
     const std::vector<std::string> skins = {"default", g_kasumi.face_skin()};
     std::string note;
     const std::string(*colours)[3] = uw && kind == "skel.zst" ? &kWhite : &g_kasumi_colours;
     std::vector<uint8_t> out = kasumi_rig_file(kind, data, g_kasumi.rig(), dst, uw && kind == "skel.zst", *colours,
                                                baked ? &g_kasumi_uw_atlas : nullptr, baked ? &g_kasumi_uw_skel : nullptr, &skins, &note);
+
     NXLOG_I(kTag, "randomizer: UI/Face/%s/%s.%s: from %s: %s", dst.c_str(), dst.c_str(), kind.c_str(), g_kasumi.rig().c_str(), note.c_str());
     if (out.empty()) g_damage = note;
     if (out.empty()) return;
+
     if (zst) {
         std::vector<uint8_t> comp(ZSTD_compressBound(out.size()));
         const size_t csize = ZSTD_compress(comp.data(), comp.size(), out.data(), out.size(), 3);

@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Stand-in for nxrt/log.h: every line to stdout, warnings marked, errors counted (main.cpp fails on one)
+// >> stand-in for nxrt/log.h: every line goes to stdout; errors are counted, as main.cpp fails on one <<
 #pragma once
 #include <cstdarg>
 #include <cstdio>

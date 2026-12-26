@@ -10,12 +10,7 @@
 // a message) that holds one entry a message gets MID_Sys_Yes's again; otherwise it is copied as it is (logged). A file with an ATR1 string area after its records, or a label
 // table with another hash, is left as it is, and our dialog then falls back to the overlay's prompt.
 //
-// The unit randomizer adds names the same way (msg_names_install) to each language's Msg/<language>/Person.msbt.zst, after MPID_Leda:
-// Katarina, who is in its pool, has a name ID (MPID_Katarina) but no text in any language; the second Eshmel ([fefw] randomize_eshmel)
-// has two name IDs of its own: MPID_Eshmel for a random draw, whose text is a copy of the file's own MPID_Ishmal (the vanilla "Eshmel",
-// イシュマール, 伊修玛尔 / 伊修瑪爾...; MPID_Ishmal itself shows the player's custom name in game), and MPID_Kasumi for the hooded easter egg
-// (as Persona 5 Royal spells her: かすみ, 카스미, 霞). A name starts with the control tags MPID_Leda's text starts with (Spanish and Italian
-// names begin with one); a copied name is the source's text as it is, tags and all.
+// The randomizer adds names to Msg/<language>/Person.msbt.zst the same way (msg_names_install).
 #include "ObeliskChamber_game.h"
 
 #include <zstd.h>
@@ -39,33 +34,31 @@ struct Msg {
     const char* label;
     const char* en;
     const char* zh;
-    const char* ja = nullptr;   // nullptr: the English text
+    const char* ja = nullptr;
     const char* ko = nullptr;
-    const char* copy = nullptr; // a label whose text, in the same file, is copied as it is (the text above when the file has none)
+    const char* copy = nullptr; // a label whose text is copied instead
     const char* text(Lang l) const { return l == Lang::Zh ? zh : l == Lang::Ja && ja ? ja : l == Lang::Ko && ko ? ko : en; }
 };
 const Msg kMsgs[] = {
     {kQuitMid, "Quit the game?\nProgress since your last save will be lost.", "要退出游戏吗？\n上次存档之后的进度将会丢失。"},
 };
-// The randomizer's names (msg_names_install): Katarina is in its pool, and has a name ID but no text in any language; the second
-// Eshmel's name IDs are new (tools/gamedata/randomizer/units.py KASUMI_MPID / ESHMEL_MPID: Kasumi for the hooded easter egg, Eshmel
-// otherwise)
+// Katarina has no name in the game; my eshmel needs names of her own, as MPID_Ishmal shows the player's
 const Msg kNames[] = {
     {"MPID_Katarina", "Katarina", "卡塔琳娜", "カタリナ", "카타리나"},
     {"MPID_Kasumi", "Kasumi", "霞", "かすみ", "카스미"},
     {"MPID_Eshmel", "Eshmel", "Eshmel", nullptr, nullptr, "MPID_Ishmal"},
 };
 
-// One kind of edit: messages added after an anchor label (whose attributes and style they copy) in the files its match names
+// Messages added after an anchor label, with its attributes and style
 struct Job {
-    const char* what;            // for the log
+    const char* what;
     const char* anchor;
     const Msg* msgs;
     uint32_t count;
-    bool lead_tags;              // each text starts with the control tags the anchor's text starts with
+    bool lead_tags;              // Spanish and Italian names start with control tags, so copy the anchor's
     std::atomic<int> files{0}, skipped{0};
 };
-Job g_system{"our messages", "MID_Sys_Yes", kMsgs, sizeof kMsgs / sizeof kMsgs[0], false};   // the yes / no dialogs' own label
+Job g_system{"our messages", "MID_Sys_Yes", kMsgs, sizeof kMsgs / sizeof kMsgs[0], false};   // the yes / no dialogs' own label: the file every dialog can read
 Job g_names{"the randomizer's names", "MPID_Leda", kNames, sizeof kNames / sizeof kNames[0], true};
 
 struct Rd {
@@ -140,7 +133,6 @@ uint32_t label_hash(const std::string& s, uint32_t slots) {
 struct Section { char magic[5] = {}; size_t at = 0, size = 0; };   // at: the data (after the 16-byte section header)
 
 // The file with our messages added, or empty when it is not one to change (no anchor, ours already there, or a layout not handled).
-// warn: a copied name whose source the file does not have (its fallback text used instead).
 std::vector<uint8_t> add_messages(const uint8_t* p, size_t n, Lang lang, const Job& job, std::string* why, std::string* notes = nullptr,
                                   std::string* warn = nullptr) {
     if (n < 0x20 || std::memcmp(p, "MsgStdBn", 8) != 0) { *why = "not an MSBT file"; return {}; }
@@ -190,7 +182,7 @@ std::vector<uint8_t> add_messages(const uint8_t* p, size_t n, Lang lang, const J
     const uint32_t msgs = r.u32(txt->at);
     if (!r.ok || slots == 0 || msgs == 0) return {};   // not a file we can read: left alone (the dialogs' file is checked below)
     int anchor = -1;
-    std::vector<int> copy_of(job.count, -1);   // the index of each copied name's source
+    std::vector<int> copy_of(job.count, -1);
     for (const Label& l : labels) {
         if (l.name == job.anchor) anchor = static_cast<int>(l.index);
         for (uint32_t i = 0; i < job.count; ++i) {
@@ -258,7 +250,7 @@ std::vector<uint8_t> add_messages(const uint8_t* p, size_t n, Lang lang, const J
 
     const uint32_t add = job.count;
     for (uint32_t i = 0; i < add; ++i) labels.push_back({job.msgs[i].label, msgs + i});
-    // the control tags the anchor's text starts with (0x0E, group, type, parameter size in bytes, each a code unit; then the parameters)
+    // a control tag: 0x0E, group, type, parameter size, parameters
     std::vector<uint8_t> lead;
     if (job.lead_tags) {
         const size_t unit = enc == 1 ? 2 : enc == 2 ? 4 : 1;
@@ -332,7 +324,7 @@ std::vector<uint8_t> add_messages(const uint8_t* p, size_t n, Lang lang, const J
             for (uint32_t i = 0; i < add; ++i) {
                 d.put_u32(offs_at + i * 4, static_cast<uint32_t>(d.b.size()));
                 if (copy_of[i] >= 0) {
-                    // the source's text, up to the next text in the section (texts follow one another; the last ends the section)
+                    // the source's text, up to the next one
                     const uint32_t a = r.u32(s.at + 4 + size_t(copy_of[i]) * 4);
                     uint32_t z = static_cast<uint32_t>(s.size);
                     for (uint32_t k = 0; k < msgs; ++k) {

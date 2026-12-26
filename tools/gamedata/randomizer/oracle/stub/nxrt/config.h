@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Stand-in for nxrt/config.h: the [fefw] keys come from main.cpp's arguments
+// >> stand-in for nxrt/config.h: the settings come from main.cpp's arguments <<
 #pragma once
 #include <map>
 #include <string>

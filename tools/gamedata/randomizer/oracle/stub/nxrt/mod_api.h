@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Stand-in for nxrt/mod_api.h: the file edit interface only
+// >> stand-in for nxrt/mod_api.h: only the file edits <<
 #pragma once
 #include <cstdint>
 typedef struct NxModFile {

@@ -79,7 +79,7 @@ seed=17943407074539531472 force=Dit=Esm eshmel=on units=on diadems=on spells=shu
 seed=16802579915346099121 eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on
 seed=5 force=Fot=Ksm,Ale=Fot eshmel=on units=on
 seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on
-# subquest rewards (2026-12-14): alone, with the shops, with every item part, the owner's full setting
+# >> subquest rewards <<
 seed=42 subquests=on
 seed=9 shops=on subquests=on
 seed=77 chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on subquests=on
@@ -88,8 +88,7 @@ seed=155 diadems=on
 seed=110 eshmel=on units=on diadems=on shops=on
 seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on
 seed=17943407074539531472 force=Dit=Esm eshmel=on units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on
-# enemy drops (randomize_enemydrops, 2026-12-18): alone, with the spells' map pass, with the classes, with the gifts' pool line, with the
-# unit swap, and everything on
+# >> enemy drops <<
 seed=1161 enemydrops=on
 seed=1 spells=shuffle enemydrops=on
 seed=1161 classes=on enemydrops=on
@@ -97,14 +96,12 @@ seed=10000207053 eshmel=on units=on classes=on gifts=on enemydrops=on
 seed=77 eshmel=on units=on diadems=on mapchests=on enemydrops=on
 seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on
 seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on
-# Martila (martila.py): Maria's replacement with a Part 3 look (Noctula), the hooded second Eshmel, without one (Troy), Gilkirus (his
-# confused face as his Part 3 look), and everything on
+# >> Martila, played by Noctula, my hooded eshmel, Troy (no Part 3 look) and Gilchris <<
 seed=1234 force=Mna=Noc units=on
 seed=1234 force=Mna=Ksm eshmel=hood units=on
 seed=77 force=Mna=Tro units=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on
 seed=77 force=Mna=Gil,Dit=Ksm eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on
-# crates (randomize_crates, 2026-12-20): alone, with the shops (Item.bin edited before), with the spells and classes (Item.bin edited
-# before that), with the unit swap and the subquests, and everything on
+# >> crates <<
 seed=1161 crates=on
 seed=10000207053 shops=on crates=on
 seed=77 diadems=on spells=full spell_uses=on classes=on shops=on crates=on

@@ -1,6 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Level-up, death, retreat and hub speakers, the second Eshmel's lines: Msg/<language>/Levelup.msbt, Die.msbt and the hub files (late
-// edits, after Person.bin's mapping). randomizer/quotes.py rewrite_speakers() and copy_lines() in Python.
+// >> quote speakers: level-up, death, retreat and hub lines; and my eshmel's own lines <<
 #include <zstd.h>
 
 #include <cctype>
@@ -10,18 +8,12 @@
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
-// ---- quote speakers: Msg/<language>/Levelup.msbt and Die.msbt ---------------------------------------------------------------------------
-// randomizer/quotes.py rewrite_speakers(), step for step. A level-up, death or retreat quote (MID_LevelUp_[Min_|Max_]<voice>_NN,
-// MID_Skill_LevelUp_[Max_]<voice>_NN, MID_DIE_<voice>_NN, MID_RETREAT_<voice>_NN) is picked by the unit's voice code, which follows its
-// look, but names its speaker in attribute field 3 (クラプカ), and the game shows that speaker's slot, which wears someone else. Each such
-// line (by its LBL1 label: the story's own deaths, MID_EV_DIE_* and MID_DIE_SCXX_*, name a role and stay) naming a speaker of g_speakers
-// names the slot that wears its look instead: a string the ATR1 string area already has (its first), else one appended to it; ATR1 grows
-// and the sections after it move. Empty when nothing changes or the file is not laid out so.
-constexpr size_t kSpeakerField = 12;   // the speaker's string offset in an ATR1 record
+// >> quotes follow the look, but their speaker may look like someone else now; so name the slot with that look <<
+constexpr size_t kSpeakerField = 12;
 const char* const kQuotePrefixes[] = {"MID_LevelUp_",       "MID_LevelUp_Min_", "MID_LevelUp_Max_", "MID_Skill_LevelUp_",
                                       "MID_Skill_LevelUp_Max_", "MID_DIE_",      "MID_RETREAT_"};
 
-// A voice code (letters, a digit, at most one letter: Kra0, Ism0F), _, digits
+// >> like Kra0_01 or Ism0F_00 <<
 bool voice_and_number(const std::string& rest) {
     auto alpha = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
     auto digit = [](char c) { return c >= '0' && c <= '9'; };
@@ -35,13 +27,8 @@ bool voice_and_number(const std::string& rest) {
         if (!digit(rest[k])) return false;
     return true;
 }
-// The hub's lines picked by the look (randomizer/quotes.py HUB_FILES), with the same speaker field: Classchange by the voice code
-// (MID_SV_ClassChange_Nuz0_00); GiftReaction, Gmap_Explore and LikesDislikes by the facility key (Profile.bin 施設会話用識別子) that the game
-// reaches through the unit's look (builder 0x98b150). Every line of these files naming a speaker is such a line, so every one is
-// rewritten, whatever its label. The facilities (Arena_Train, Meal, Serve, Thermae, Bird, Stage_Act, Stage_Watch) build their labels
-// from the unit's own profile (0x14c5c80), which the swap leaves the slot's: their lines already name the slot and stay as they are
-// (owner's test, 2026-12-13); Gmap_Wait is not traced and stays too. Left out (owner, 2026-12-13: no problem seen there): Scout, the
-// LG_* monthly hub talk, Audience, SubQuest, Gmap_CaptureAnimal.
+
+// >> hub lines that follow the look; not the facilities (Meal, Bird...): already right, and renaming them crashed the game <<
 const char* const kHubFiles[] = {"classchange", "giftreaction", "gmap_explore", "likesdislikes"};
 
 bool is_quote_label(const std::string& label) {
@@ -58,9 +45,11 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         std::memcpy(&v, b.data() + at, 4);
         return v;
     };
+
     if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn\xff\xfe", 10) != 0 || d[0xC] != 0) return damaged("not laid out as a message file");
     uint16_t nsec = 0;
     std::memcpy(&nsec, d.data() + 0xE, 2);
+
     size_t p = 0x20, at = 0, size = 0, lat = 0, lsize = 0;
     bool found = false, lfound = false;
     for (uint16_t i = 0; i < nsec; ++i) {
@@ -71,12 +60,14 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         p = (p + 16 + n + 15) & ~size_t(15);
     }
     if (!found || !lfound || at + 16 + size > d.size() || lat + 16 + lsize > d.size()) return damaged("not laid out as a message file");
-    std::vector<uint32_t> quotes;   // the indices of the lines whose label is a quote's
+
+    std::vector<uint32_t> quotes;
     {
         const std::vector<uint8_t> lb(d.begin() + static_cast<std::ptrdiff_t>(lat + 16), d.begin() + static_cast<std::ptrdiff_t>(lat + 16 + lsize));
         if (lb.size() < 4) return damaged("not laid out as a message file");
         const uint64_t slots = u32(lb, 0);
         if (4 + 8 * slots > lb.size()) return damaged("not laid out as a message file");
+
         for (uint64_t i = 0; i < slots; ++i) {
             const uint32_t n = u32(lb, static_cast<size_t>(4 + 8 * i));
             size_t q = u32(lb, static_cast<size_t>(8 + 8 * i));
@@ -89,11 +80,13 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         }
         std::sort(quotes.begin(), quotes.end());
     }
+
     std::vector<uint8_t> area(d.begin() + static_cast<std::ptrdiff_t>(at + 16), d.begin() + static_cast<std::ptrdiff_t>(at + 16 + size));
     if (area.size() < 8) return damaged("not laid out as a message file");
     const uint64_t count = u32(area, 0), rec = u32(area, 4), recs_end = 8 + count * rec;
     if (rec < kSpeakerField + 4 || recs_end > area.size()) return damaged("not laid out as a message file");
-    std::unordered_map<std::string, size_t> starts;   // text -> its first offset in the string area
+
+    std::unordered_map<std::string, size_t> starts;
     for (size_t i = recs_end; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), uint8_t(0));
         if (z == area.end()) return damaged("not laid out as a message file");
@@ -101,6 +94,7 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), end - i), i);
         i = end + 1;
     }
+
     for (uint64_t k = 0; k < count; ++k) {
         const size_t f = static_cast<size_t>(8 + k * rec + kSpeakerField);
         const uint32_t v = u32(area, f);
@@ -109,6 +103,7 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
             *changed = 0;
             return damaged("not laid out as a message file");
         }
+
         const auto z = std::find(area.begin() + v, area.end(), uint8_t(0));
         const std::string old(reinterpret_cast<const char*>(area.data() + v), static_cast<size_t>(z - area.begin()) - v);
         const auto it = renames.find(old);
@@ -123,6 +118,7 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
         std::memcpy(area.data() + f, &nv, 4);
         ++*changed;
     }
+
     if (!*changed) return {};
     std::vector<uint8_t> out(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(at + 16));
     const uint32_t asz = static_cast<uint32_t>(area.size());
@@ -130,21 +126,14 @@ std::vector<uint8_t> rewrite_speakers(const std::vector<uint8_t>& d, const std::
     out.insert(out.end(), area.begin(), area.end());
     while (out.size() % 16) out.push_back(0xAB);
     out.insert(out.end(), d.begin() + static_cast<std::ptrdiff_t>(std::min(d.size(), (at + 16 + size + 15) & ~size_t(15))), d.end());
+
     const uint32_t total = static_cast<uint32_t>(out.size());
     std::memcpy(out.data() + 0x12, &total, 4);
     return out;
 }
 
-// ---- the second Eshmel's lines: randomizer/quotes.py copy_lines(), step for step --------------------------------------------------
-// Her portrait entries have a voice code of her own (KasumiLook::voice(): Ksm0M, Ksm0F; randomizer_voices.cpp gives it Eshmel's clips),
-// so the game looks for lines labelled with it: each line whose label has Eshmel's code of her sex as one of its _-separated parts is
-// copied (MID_LevelUp_Ism0F_00 -> MID_LevelUp_Ksm0F_00; Levelup.msbt, Die.msbt and Classchange.msbt have such labels), naming as its
-// speaker the slot that wears her (a line without a speaker keeps none). The sections: LBL1, ATO1 (the record's fields: byte offsets,
-// sizes from the next), ATR1 (records, then the strings every 4-byte field points to), TSY1 (4 bytes a line), TXT2 (count, offsets
-// from the section's start, texts), AOCM (count, 1 byte a line). The new lines go after the others, in the order of their sources;
-// ATR1's records grow, so every string offset moves by the records added; LBL1 is laid out again (each slot's labels in order, the new
-// ones last in theirs). Empty when there is none, a copy's label is already there, or the file is not laid out so.
-constexpr uint32_t kLabelHash = 0x492;   // an LBL1 label's slot: h = h * kLabelHash + byte (32 bits), modulo the slot count
+// >> my eshmel has her own voice code, so she gets a copy of every line with Eshmel's <<
+constexpr uint32_t kLabelHash = 0x492;
 
 uint32_t label_slot(const std::string& label, uint32_t slots) {
     uint32_t h = 0;
@@ -161,11 +150,13 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         return v;
     };
     auto put32 = [](std::vector<uint8_t>& b, size_t at, uint32_t v) { std::memcpy(b.data() + at, &v, 4); };
+
     if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn\xff\xfe", 10) != 0 || d[0xC] != 0) return damaged("not laid out as a message file");
     struct Section {
         std::string magic;
         std::vector<uint8_t> body, rest;
     };
+
     std::vector<Section> secs;
     uint16_t nsec = 0;
     std::memcpy(&nsec, d.data() + 0xE, 2);
@@ -174,6 +165,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         if (p + 16 > d.size()) return damaged("not laid out as a message file");
         const size_t n = u32(d, p + 4);
         if (p + 16 + n > d.size()) return damaged("not laid out as a message file");
+
         Section s;
         s.magic.assign(reinterpret_cast<const char*>(d.data() + p), 4);
         s.rest.assign(d.begin() + static_cast<std::ptrdiff_t>(p + 8), d.begin() + static_cast<std::ptrdiff_t>(p + 16));
@@ -182,39 +174,47 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         p = (p + 16 + n + 15) & ~size_t(15);
     }
     if (p != d.size()) return damaged("not laid out as a message file");
+
     auto find = [&](const char* magic) -> Section* {
         for (Section& s : secs)
             if (s.magic == magic) return &s;
         return nullptr;
     };
+
     Section *lbs = find("LBL1"), *atos = find("ATO1"), *atrs = find("ATR1"), *tsys = find("TSY1"), *txts = find("TXT2"), *aocms = find("AOCM");
     if (!lbs || !atos || !atrs || !tsys || !txts || !aocms) return damaged("not laid out as a message file");
     const std::vector<uint8_t> &lb = lbs->body, &ato = atos->body, &atr = atrs->body, &tsy = tsys->body, &txt = txts->body, &aocm = aocms->body;
     if (lb.size() < 4 || atr.size() < 8 || txt.size() < 4 || aocm.size() < 2) return damaged("not laid out as a message file");
+
     const uint64_t count = u32(atr, 0), rec = u32(atr, 4), recs_end = 8 + count * rec;
     uint16_t acount = 0;
     std::memcpy(&acount, aocm.data(), 2);
     if (recs_end > atr.size() || tsy.size() != 4 * count || u32(txt, 0) != count || 4 + 4 * count > txt.size() || acount != count ||
         aocm.size() != 2 + count || ato.size() % 4)
         return damaged("not laid out as a message file");
+
     std::vector<uint32_t> offs;
     for (size_t i = 0; i < ato.size(); i += 4)
         if (u32(ato, i) != 0xFFFFFFFFu) offs.push_back(u32(ato, i));
     std::sort(offs.begin(), offs.end());
     offs.erase(std::unique(offs.begin(), offs.end()), offs.end());
     if (offs.empty() || offs.back() >= rec || rec < kSpeakerField + 4) return damaged("not laid out as a message file");
-    std::vector<uint32_t> fields;   // the string offsets
+
+    std::vector<uint32_t> fields;
     for (size_t i = 0; i < offs.size(); ++i)
         if ((i + 1 < offs.size() ? offs[i + 1] : rec) - offs[i] == 4) fields.push_back(offs[i]);
     if (std::find(fields.begin(), fields.end(), kSpeakerField) == fields.end()) return damaged("not laid out as a message file");
+
     const uint64_t slots = u32(lb, 0);
     if (slots == 0 || 4 + 8 * slots > lb.size()) return damaged("not laid out as a message file");
     std::vector<std::vector<std::pair<std::string, uint32_t>>> buckets(static_cast<size_t>(slots));
     std::unordered_set<std::string> names;
-    std::vector<std::pair<uint32_t, std::string>> copies;   // (source line, new label)
+
+    std::vector<std::pair<uint32_t, std::string>> copies;
     for (uint64_t i = 0; i < slots; ++i) {
         const uint32_t n = u32(lb, static_cast<size_t>(4 + 8 * i));
         size_t q = u32(lb, static_cast<size_t>(8 + 8 * i));
+
         for (uint32_t k = 0; k < n; ++k) {
             if (q >= lb.size() || q + 1 + lb[q] + 4 > lb.size()) return damaged("not laid out as a message file");
             const std::string name(reinterpret_cast<const char*>(lb.data() + q + 1), lb[q]);
@@ -227,19 +227,23 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
             q += 1 + lb[q] + 4;
         }
     }
+
     std::sort(copies.begin(), copies.end());
     if (copies.empty()) return {};
     for (const auto& [index, label] : copies) {
         if (index >= count) return damaged("not laid out as a message file");
         if (names.count(label) || label.size() > 255) return {};
     }
+
     std::vector<uint32_t> toff(static_cast<size_t>(count));
     for (size_t i = 0; i < toff.size(); ++i) {
         toff[i] = u32(txt, 4 + 4 * i);
         if (toff[i] < 4 + 4 * count || toff[i] >= txt.size()) return damaged("not laid out as a message file");
     }
+
     const size_t k = copies.size();
-    // ATR1: every record's strings move by the k records added; the copies' speaker
+
+    // >> the speakers <<
     const size_t shift = static_cast<size_t>(rec) * k;
     std::vector<uint8_t> area(8);
     put32(area, 0, static_cast<uint32_t>(count + k));
@@ -247,7 +251,8 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
     area.insert(area.end(), atr.begin() + 8, atr.begin() + static_cast<std::ptrdiff_t>(recs_end));
     area.insert(area.end(), shift, 0);
     area.insert(area.end(), atr.begin() + static_cast<std::ptrdiff_t>(recs_end), atr.end());
-    std::unordered_map<std::string, size_t> starts;   // text -> its first offset in the string area
+
+    std::unordered_map<std::string, size_t> starts;
     for (size_t i = static_cast<size_t>(recs_end) + shift; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), uint8_t(0));
         if (z == area.end()) return damaged("not laid out as a message file");
@@ -255,6 +260,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), end - i), i);
         i = end + 1;
     }
+
     for (size_t j = 0; j < k; ++j)
         std::memcpy(area.data() + 8 + (count + j) * rec, atr.data() + 8 + copies[j].first * rec, static_cast<size_t>(rec));
     for (uint64_t r = 0; r < count + k; ++r)
@@ -263,6 +269,7 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
             const uint32_t v = u32(area, at);
             if (v >= recs_end && v < atr.size()) put32(area, at, static_cast<uint32_t>(v + shift));
         }
+
     for (size_t j = 0; j < k; ++j) {
         const size_t f = static_cast<size_t>(8 + (count + j) * rec + kSpeakerField);
         const uint32_t v = u32(area, f);
@@ -277,7 +284,8 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         }
         put32(area, f, static_cast<uint32_t>(s->second));
     }
-    // TSY1 and AOCM: the source's entry; TXT2: the source's text, the offsets after a table k entries longer
+
+    // >> the texts <<
     std::vector<uint8_t> new_tsy = tsy, new_aocm = aocm;
     for (const auto& c : copies) {
         new_tsy.insert(new_tsy.end(), tsy.begin() + 4 * c.first, tsy.begin() + 4 * c.first + 4);
@@ -285,10 +293,12 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
     }
     const uint16_t ncount = static_cast<uint16_t>(count + k);
     std::memcpy(new_aocm.data(), &ncount, 2);
+
     std::vector<uint32_t> ends(toff);
     ends.push_back(static_cast<uint32_t>(txt.size()));
     std::sort(ends.begin(), ends.end());
     ends.erase(std::unique(ends.begin(), ends.end()), ends.end());
+
     std::vector<uint8_t> texts(txt.begin() + static_cast<std::ptrdiff_t>(4 + 4 * count), txt.end());
     std::vector<uint32_t> new_off;
     for (const uint32_t o : toff) new_off.push_back(static_cast<uint32_t>(o + 4 * k));
@@ -298,13 +308,16 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         new_off.push_back(static_cast<uint32_t>(4 + 4 * (count + k) + texts.size()));
         texts.insert(texts.end(), txt.begin() + o, txt.begin() + e);
     }
+
     std::vector<uint8_t> new_txt(4 + 4 * new_off.size());
     put32(new_txt, 0, static_cast<uint32_t>(new_off.size()));
     for (size_t i = 0; i < new_off.size(); ++i) put32(new_txt, 4 + 4 * i, new_off[i]);
     new_txt.insert(new_txt.end(), texts.begin(), texts.end());
-    // LBL1: laid out again, the new labels last in their slots
+
+    // >> the labels <<
     for (size_t j = 0; j < k; ++j)
         buckets[label_slot(copies[j].second, static_cast<uint32_t>(slots))].push_back({copies[j].second, static_cast<uint32_t>(count + j)});
+
     std::vector<uint8_t> table(4 + 8 * slots), entries;
     put32(table, 0, static_cast<uint32_t>(slots));
     for (size_t i = 0; i < buckets.size(); ++i) {
@@ -318,12 +331,14 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
             put32(entries, at, index);
         }
     }
+
     table.insert(table.end(), entries.begin(), entries.end());
     lbs->body = std::move(table);
     atrs->body = std::move(area);
     tsys->body = std::move(new_tsy);
     txts->body = std::move(new_txt);
     aocms->body = std::move(new_aocm);
+
     std::vector<uint8_t> out(d.begin(), d.begin() + 0x20);
     for (const Section& s : secs) {
         out.insert(out.end(), s.magic.begin(), s.magic.end());
@@ -334,12 +349,12 @@ std::vector<uint8_t> copy_lines(const std::vector<uint8_t>& d, const std::string
         out.insert(out.end(), s.body.begin(), s.body.end());
         while (out.size() % 16) out.push_back(0xAB);
     }
+
     put32(out, 0x12, static_cast<uint32_t>(out.size()));
     *added = static_cast<int>(k);
     return out;
 }
 
-// "/msg/<language>/levelup.msbt.zst", "/msg/<language>/die.msbt.zst" and the hub files'
 bool is_hub_file(const std::string& key) {
     for (const char* name : kHubFiles) {
         const std::string tail = std::string("/") + name + ".msbt.zst";
@@ -349,7 +364,6 @@ bool is_hub_file(const std::string& key) {
 }
 
 namespace {
-// "/msg/<language>/levelup.msbt.zst", die.msbt.zst or one of kHubFiles (key: lower case, with the leading slash)
 bool is_quote_file(const std::string& key) {
     std::vector<std::string> tails = {"/levelup.msbt.zst", "/die.msbt.zst"};
     for (const char* name : kHubFiles) tails.push_back(std::string("/") + name + ".msbt.zst");
@@ -361,7 +375,6 @@ bool is_quote_file(const std::string& key) {
 }
 }  // namespace
 
-// the quote files, and the files with Martila's lines (randomizer_martila.cpp)
 bool match_quotes(const std::string& key) { return is_quote_file(key) || (key.size() > 1 && is_martila_file(key.substr(1))); }
 
 void edit_quotes(const NxModFile* file, void*) {
@@ -375,12 +388,14 @@ void edit_quotes(const NxModFile* file, void*) {
         g_damage = "not a zstd frame with its size";
         return;
     }
+
     std::vector<uint8_t> msbt(static_cast<size_t>(size));
     const size_t got = ZSTD_decompress(msbt.data(), msbt.size(), file->data, static_cast<size_t>(file->size));
     if (ZSTD_isError(got) || got != size) {
         g_damage = "does not decompress";
         return;
     }
+
     int changed = 0;
     const std::string key = lower(path);
     const bool quotes = is_quote_file("/" + key);
@@ -389,15 +404,17 @@ void edit_quotes(const NxModFile* file, void*) {
         out = rewrite_speakers(msbt, g_speakers, is_hub_file(key), &changed);
         NXLOG_I(kTag, "randomizer: %s: %d quote lines name the unit that wears their look", path.c_str(), changed);
     }
+
     if (is_martila_file(key) && !g_martila_ready && !g_martila_aid.empty())
         NXLOG_W(kTag, "randomizer: %s: edited before AssetTable.bin: Martila's lines left as they are", path.c_str());
-    if (is_martila_file(key) && !g_martila_look.empty()) {   // Martila's lines (randomizer/martila.py apply_msbt)
+    if (is_martila_file(key) && !g_martila_look.empty()) {
         int lines = 0, faces = 0;
         std::vector<uint8_t> more = martila_lines(out.empty() ? msbt : out, g_martila_look, &lines, &faces);
         NXLOG_I(kTag, "randomizer: %s: Martila: %d lines with the speaker's name, %d portraits %s", path.c_str(), lines, faces,
                 g_martila_look.c_str());
         if (!more.empty()) out = std::move(more);
     }
+
     if (quotes && g_set.eshmel && !g_kasumi_speaker.empty()) {
         int added = 0;
         std::vector<uint8_t> more =
@@ -408,6 +425,7 @@ void edit_quotes(const NxModFile* file, void*) {
             out = std::move(more);
         }
     }
+
     if (out.empty()) return;
     std::vector<uint8_t> comp(ZSTD_compressBound(out.size()));
     const size_t csize = ZSTD_compress(comp.data(), comp.size(), out.data(), out.size(), 3);

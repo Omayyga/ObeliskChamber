@@ -1,6 +1,5 @@
 #!/bin/bash
-# same_as.sh <old root> <new root> [py|cc|both]: two run_set.sh outputs (e.g. before and after a change that must not change
-# anything) give the same files and the same logs, run by run.
+# >> same_as.sh <old root> <new root> [py|cc|both]: checks that two run_set.sh outputs are identical <<
 B="$1"; N="$2"; what="${3:-both}"; bad=0
 for d in "$B"/*/; do
   n=$(basename "$d")

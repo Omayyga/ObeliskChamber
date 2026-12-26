@@ -1,23 +1,21 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Martila: Maria's disguise on Leda's route, played by whoever replaces Maria, and her Part 3 look. AssetTable.bin (edit_assets, after
-// the class outfits), Msg/<language>/1_LED_Battle.msbt and the other files that name her (edit_quotes), Profile.bin (edit_profile).
-// randomizer/martila.py in Python (its docstring says what and why).
+// >> Martila is Maria's disguise on Leda's route, so whoever replaces Maria plays her; she is also Mahna's Part 3 look <<
 #include "randomizer_internal.h"
 
 namespace nxrt::games::ObeliskChamber::randomizer {
 
 namespace {
 using Strings = std::vector<std::string>;
-// the lines: ATR1 fields (byte offsets in a record), Maria's slot's speaker, the name Martila's lines show, the files that have them
-constexpr size_t kSpeakerField = 12, kDisplayField = 16, kPortraitField = 20;
-constexpr const char* kMahnaSpeaker = "\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\x8a";   // マーナ
-constexpr const char* kMartilaDisplay = "Martira";
-const char* const kMartilaFiles[] = {"1_led_battle", "1_led_c04", "1_led_c09", "1_led_c11", "mv14_05", "die"};   // lower case
-constexpr const char* kProfileTable = "\xe3\x83\x97\xe3\x83\xad\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\xab";   // プロフィール
-constexpr const char* kProfileKey = "PRF_\xe3\x83\x9e\xe3\x83\xab\xe3\x83\x86\xe3\x82\xa3\xe3\x83\xa9";              // PRF_マルティラ
-constexpr const char* kAliasField = "\xe5\x81\xbd\xe5\x90\x8d";                                                     // 偽名
 
-// The asset table's look entries and their conditions (empty when the table is not the one this knows)
+// >> where a line keeps its speaker, shown name and portrait <<
+constexpr size_t kSpeakerField = 12, kDisplayField = 16, kPortraitField = 20;
+constexpr const char* kMahnaSpeaker = "\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\x8a";   // マーナ [Mahna]
+constexpr const char* kMartilaDisplay = "Martira";
+const char* const kMartilaFiles[] = {"1_led_battle", "1_led_c04", "1_led_c09", "1_led_c11", "mv14_05", "die"};
+
+constexpr const char* kProfileTable = "\xe3\x83\x97\xe3\x83\xad\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\xab";   // プロフィール [profile]
+constexpr const char* kProfileKey = "PRF_\xe3\x83\x9e\xe3\x83\xab\xe3\x83\x86\xe3\x82\xa3\xe3\x83\xa9";   // PRF_マルティラ [Martila]
+constexpr const char* kAliasField = "\xe5\x81\xbd\xe5\x90\x8d";   // 偽名 [alias]
+
 struct Looks {
     Bin b;
     Table assets;
@@ -37,6 +35,7 @@ bool read_looks(const std::vector<uint8_t>& d, Looks* l) {
     for (size_t i = 0; ok && i < std::size(kOutfitFields); ++i)
         ok = find_field(b, l->assets, kOutfitFields[i], kOutfitFieldSizes[i], &l->f_out[i]);
     if (!ok) return false;
+
     auto strings = [&](uint64_t at) {
         Strings out;
         if (b.is_ptr(at + 8))
@@ -46,6 +45,7 @@ bool read_looks(const std::vector<uint8_t>& d, Looks* l) {
             }
         return out;
     };
+
     for (uint32_t i = 0; i < l->assets.count; ++i) {
         const uint64_t rec = l->assets.rec(i);
         std::vector<Strings> alts;
@@ -61,13 +61,7 @@ bool has(const std::vector<Strings>& alts, const Strings& alt) { return std::fin
 bool has(const Strings& alt, const std::string& t) { return std::find(alt.begin(), alt.end(), t) != alt.end(); }
 }  // namespace
 
-// randomizer/martila.py apply_assets(): a new look entry "AID_マーナ & 3部" right after the Martila entry (a copy of it: its pointers
-// but its condition, a list of its own, and kOutfitFields: none, a list's element size kept), which also gets "AID_マーナ & 3部 & <g>"
-// for each g of kOutfitGate; and with `rep` (the replacement's asset key, when it has an "rep & 3部" entry with a look): in every look
-// entry with no kEshmelAid alternative, each alternative with rep and 3部 gets a twin with kMartilaFlag in its place, those of rep's
-// personal outfit entry (it has "rep & 3部 & JID_無職"; rep & 3部 & <g>) one alternative "rep & kMartilaFlag" instead, and each with rep
-// and !3部 also !kMartilaFlag. The new condition list, then the rebuilt ones (the Martila entry's first, then file order), at the end of
-// the data; every look entry's header then follows its position (as assets_outfits). `d` unchanged when there is nothing to do.
+// >> Mahna's Part 3 look is a copy of the Martila entry, without the dress, so that class outfits show <<
 std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::string& rep, size_t* added, std::string* rep_change) {
     *added = 0;
     rep_change->clear();
@@ -87,7 +81,8 @@ std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::st
             martila = i;
         mahna_part3 = mahna_part3 || has(l.conds[i], {mahna, part3});
     }
-    std::map<size_t, std::vector<Strings>> rebuilt;   // entry index -> its new alternatives
+
+    std::map<size_t, std::vector<Strings>> rebuilt;
     const bool insert = martila < entries.size() && !mahna_part3;
     if (insert) {
         std::vector<Strings> a = l.conds[martila];
@@ -95,6 +90,7 @@ std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::st
         rebuilt[martila] = a;
         *added = 1;
     }
+
     if (!rep.empty() && rep != mahna) {
         bool look3 = false;
         for (size_t i = 0; i < entries.size() && !look3; ++i) look3 = has(l.conds[i], {rep, part3}) && !l.str(entries[i] + l.f_look).empty();
@@ -110,6 +106,7 @@ std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::st
                 const bool outfit_entry = has(l.conds[i], {rep, part3, kOutfitGate[0]});
                 std::vector<Strings> now_alts;
                 bool worn = false;
+
                 for (const Strings& alt : l.conds[i]) {
                     now_alts.push_back(alt);
                     if (has(alt, rep) && has(alt, part3)) {
@@ -133,24 +130,28 @@ std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::st
             *rep_change = rep + ": Part 3 look as Martila (" + std::to_string(n) + " look entries)";
         }
     }
+
     if (!insert && rebuilt.empty()) return d;
     auto cond_size = [](const std::vector<Strings>& a) {
         uint64_t n = 16 * a.size();
         for (const Strings& alt : a) n += 8 * alt.size();
         return n;
     };
-    std::vector<size_t> order;   // the Martila entry first, then file order
+
+    std::vector<size_t> order;
     if (rebuilt.count(martila)) order.push_back(martila);
     for (const auto& [i, a] : rebuilt)
         if (i != martila) order.push_back(i);
     const std::vector<Strings> new_alts = insert ? std::vector<Strings>{{mahna, part3}} : std::vector<Strings>{};
     uint64_t aux_size = cond_size(new_alts);
     for (size_t i : order) aux_size += cond_size(rebuilt[i]);
+
     const uint64_t data_end = b.data_size(), pos = insert ? entries[martila] : 0;
     Grow e(d.data(), d.size());
     e.set_u32(l.assets.obj + 0x10, uint32_t(l.assets.count + (insert ? 1 : 0)) << 16);
     e.insert(data_end, std::vector<uint8_t>(aux_size, 0));
     if (insert) e.insert(pos + size, std::vector<uint8_t>(d.data() + kHeader + pos, d.data() + kHeader + pos + size));
+
     auto now = [&](uint64_t at) { return at + (insert && pos + size <= at ? size : 0) + (at >= data_end ? aux_size : 0); };
     auto cond_list = [&](uint64_t at, const std::vector<Strings>& a) {
         uint64_t strs = at + 16 * a.size();
@@ -162,30 +163,34 @@ std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::st
         }
         return strs;
     };
+
     uint64_t lists = now(data_end) - aux_size;
     if (insert) {
-        const uint64_t rec = pos + size;   // the new entry: the bytes copied, its pointers not yet
+        const uint64_t rec = pos + size;
         auto skipped = [&](uint32_t o) {
             if (o == l.f_cond + 8) return true;
             for (size_t f = 0; f < std::size(kOutfitFields); ++f)
                 if (o >= l.f_out[f] && o < l.f_out[f] + kOutfitFieldSizes[f]) return true;
             return false;
         };
+
         for (uint32_t o = 0; o < size; o += 8)
             if (b.is_ptr(pos + o) && !skipped(o)) e.copy_ptr(rec + o, pos + o);
         for (size_t f = 0; f < std::size(kOutfitFields); ++f) {
             std::memset(e.data().data() + rec + l.f_out[f], 0, kOutfitFieldSizes[f]);
-            if (kOutfitFieldSizes[f] == 16) e.set_u32(rec + l.f_out[f], b.u32(pos + l.f_out[f]) & 0xFFFF0000u);   // a list: empty
+            if (kOutfitFieldSizes[f] == 16) e.set_u32(rec + l.f_out[f], b.u32(pos + l.f_out[f]) & 0xFFFF0000u);
         }
         e.set_u32(rec + l.f_cond, uint32_t(new_alts.size()) | 16u << 16);
         e.set_ptr(rec + l.f_cond + 8, lists);
         lists = cond_list(lists, new_alts);
     }
+
     for (size_t i : order) {
         e.set_u32(now(entries[i]) + l.f_cond, uint32_t(rebuilt[i].size()) | 16u << 16);
         e.set_ptr(now(entries[i]) + l.f_cond + 8, lists);
         lists = cond_list(lists, rebuilt[i]);
     }
+
     const uint32_t last_row = b.u32(entries.back() + 0x14) >> 16;
     for (uint64_t i = 0; i < entries.size() + (insert ? 1 : 0); ++i) {
         const uint64_t at = entries[0] + uint64_t(size) * i;
@@ -196,7 +201,7 @@ std::vector<uint8_t> assets_martila(const std::vector<uint8_t>& d, const std::st
     return e.build();
 }
 
-// randomizer/martila.py martila_look(): the look of aid's last "aid & 3部" entry with one, else of its last "aid" entry with one
+// >> the look aid plays Martila in: the Part 3 one, else the plain one <<
 std::string martila_look(const std::vector<uint8_t>& d, const std::string& aid) {
     Looks l;
     if (aid.empty() || !read_looks(d, &l)) return "";
@@ -211,9 +216,7 @@ std::string martila_look(const std::vector<uint8_t>& d, const std::string& aid) 
     return "";
 }
 
-// randomizer/martila.py apply_msbt(): the lines of Maria's slot (kSpeakerField kMahnaSpeaker) named kMartilaDisplay show no display
-// name, and their kPortraitField naming kMartilaLook names `look`; a string is one the attribute area has (its first), else one
-// appended; ATR1 grows. Empty when nothing changes or the file is not laid out as expected.
+// >> Martila's lines show the speaker's own name and portrait <<
 std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::string& look, int* lines, int* faces) {
     *lines = *faces = 0;
     auto rd32 = [&](size_t at) {
@@ -222,6 +225,7 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         return v;
     };
     if (d.size() < 0x20 || std::memcmp(d.data(), "MsgStdBn", 8) != 0 || d[8] != 0xFF || d[9] != 0xFE || d[0xC] != 0) return damaged("not laid out as a message file");
+
     const uint16_t nsec = static_cast<uint16_t>(d[0xE] | d[0xF] << 8);
     size_t p = 0x20, at = 0, size = 0;
     bool found = false;
@@ -232,12 +236,14 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         p = (p + 16 + sz + 15) & ~size_t(15);
     }
     if (!found || at + 16 + size > d.size()) return damaged("not laid out as a message file");
+
     std::vector<uint8_t> area(d.begin() + static_cast<std::ptrdiff_t>(at + 16), d.begin() + static_cast<std::ptrdiff_t>(at + 16 + size));
     if (area.size() < 8) return damaged("not laid out as a message file");
     uint32_t count = 0, rec = 0;
     std::memcpy(&count, area.data(), 4), std::memcpy(&rec, area.data() + 4, 4);
     const size_t recs_end = 8 + size_t(count) * rec;
     if (rec < kPortraitField + 4 || recs_end > area.size()) return damaged("not laid out as a message file");
+
     std::map<std::string, size_t> starts;
     for (size_t i = recs_end; i < area.size();) {
         const auto z = std::find(area.begin() + static_cast<std::ptrdiff_t>(i), area.end(), 0);
@@ -245,6 +251,7 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         starts.emplace(std::string(reinterpret_cast<const char*>(area.data() + i), static_cast<size_t>(z - area.begin()) - i), i);
         i = static_cast<size_t>(z - area.begin()) + 1;
     }
+
     auto text = [&](size_t f, std::string* out) {
         uint32_t v = 0;
         std::memcpy(&v, area.data() + f, 4);
@@ -253,6 +260,7 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         out->assign(reinterpret_cast<const char*>(area.data() + v), static_cast<size_t>(z - area.begin()) - v);
         return true;
     };
+
     auto put = [&](size_t f, const std::string& now) {
         auto s = starts.find(now);
         if (s == starts.end()) {
@@ -263,6 +271,7 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         const uint32_t nv = static_cast<uint32_t>(s->second);
         std::memcpy(area.data() + f, &nv, 4);
     };
+
     for (uint32_t k = 0; k < count; ++k) {
         const size_t base = 8 + size_t(k) * rec;
         std::string speaker, shown, portrait;
@@ -273,6 +282,7 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
         ++*lines;
         if (text(base + kPortraitField, &portrait) && portrait == kMartilaLook) put(base + kPortraitField, look), ++*faces;
     }
+
     if (!*lines) return {};
     std::vector<uint8_t> out(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(at + 16));
     const uint32_t asz = static_cast<uint32_t>(area.size());
@@ -285,7 +295,6 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
     return out;
 }
 
-// "msg/<language>/<one of kMartilaFiles>.msbt.zst" (lower case, no leading slash)
 bool is_martila_file(const std::string& lower) {
     for (const char* name : kMartilaFiles) {
         const std::string tail = std::string("/") + name + ".msbt.zst";
@@ -296,7 +305,6 @@ bool is_martila_file(const std::string& lower) {
     return false;
 }
 
-// ---- Profile.bin: Martila's profile names the replacement (randomizer/martila.py apply_profile) -------------------------------------
 bool match_profile(const std::string& key) { return key == "/gamedata/profile.bin"; }
 
 void edit_profile(const NxModFile* file, void*) {
@@ -305,6 +313,7 @@ void edit_profile(const NxModFile* file, void*) {
         return;
     }
     if (g_martila_look.empty()) return;
+
     const std::vector<uint8_t> d(file->data, file->data + file->size);
     Bin b;
     Table t;
@@ -316,6 +325,7 @@ void edit_profile(const NxModFile* file, void*) {
             const char* key = b.string(t.rec(i) + 8);
             if (key && std::strcmp(key, kProfileKey) == 0) rec = t.rec(i), found = true;
         }
+
     const char* alias = found ? b.string(rec + f_alias) : nullptr;
     const bool changed = found && !g_martila_mpid.empty() && !(alias && g_martila_mpid == alias);
     std::vector<uint8_t> out = d;
@@ -324,6 +334,7 @@ void edit_profile(const NxModFile* file, void*) {
         e.set_ptr(rec + f_alias, g_martila_mpid);
         out = e.build();
     }
+
     NXLOG_I(kTag, "randomizer: Profile.bin: Martila's profile names %s (fnv1a64 %016" PRIx64 ")",
             changed ? g_martila_mpid.c_str() : "nobody new", fnv1a64(out));
     if (changed) file->replace(file, out.data(), out.size());

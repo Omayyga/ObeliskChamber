@@ -90,16 +90,14 @@ std::string notice();
 bool file_edit_run(const std::string& image_path, std::vector<uint8_t>& data);
 // A file edit of the runtime or the game module itself (not a mod), with the same NxModFile interface: match gets the image path in lower
 // case ("/graphics/settings/x.set") and says whether fn edits it. Runs before the code mods' edits of the same file. Register before the
-// RomFS image is built (play mode install); false when it is too late. Files are edited in path order; late = true puts the files this
-// edit matches after all the others (an edit that needs what another file's edit worked out). file_edit_late: some late edit matches.
+// RomFS image is built (play mode install); false when it is too late.
+// late: edited after all the others, for an edit that needs what another file's edit worked out.
 bool add_runtime_edit(const char* owner, bool (*match)(const std::string& key), void (*fn)(const NxModFile* file, void* user), void* user,
                       bool late = false);
 bool file_edit_late(const std::string& image_path);
-// A new file in the RomFS image: a copy of the file at image path `src` ("/UI/Face/016/016.skel.zst", any case) at `dst`, with the
-// folders it needs. Copies are made before the file edits, so a runtime edit matching `dst` edits the copy. A copy whose source is
-// missing or whose path is taken is left out (logged). Register before the RomFS image is built; false when it is too late.
+// A new file at `dst`, a copy of the file at `src` (any case). Made before the file edits, so they can edit it too; false when it is too late.
 bool add_runtime_copy(const char* owner, const std::string& src, const std::string& dst);
-std::vector<std::pair<std::string, std::string>> file_copies();   // (src, dst), in the order registered
+std::vector<std::pair<std::string, std::string>> file_copies();   // (src, dst)
 }  // namespace modapi
 
 // ---- acc (acc.cpp) ----------------------------------------------------------------------------------------------------------------

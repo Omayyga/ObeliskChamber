@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// Stand-in for nxrt/services_api.h: the runtime edits and copies are recorded for main.cpp to run
+// >> stand-in for nxrt/services_api.h: keeps the edits and copies for main.cpp to run <<
 #pragma once
 #include <string>
 #include <utility>

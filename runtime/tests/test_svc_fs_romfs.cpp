@@ -837,8 +837,7 @@ NXTEST(romfs_edits_replace_content_and_size) {
                      {"/z.bin", false, z}});
 }
 
-// Files are edited in path order, but those `late` names come after all the others (the randomizer's AssetTable.bin edit needs the
-// mapping its Person.bin edit makes); a file that is not wanted is never asked about.
+// The randomizer's AssetTable.bin edit needs what its Person.bin edit worked out, so `late` files come last.
 NXTEST(romfs_edits_late_files_last) {
     TempTree base;
     write_host(base.root, {{"/GameData/AssetTable.bin", false, pattern(10, 1)}, {"/GameData/Person.bin", false, pattern(10, 2)},
@@ -861,8 +860,7 @@ NXTEST(romfs_edits_late_files_last) {
     CHECK(late_asked == (std::vector<std::string>{"/GameData/AssetTable.bin", "/GameData/Person.bin", "/Msg/A.bin"}));
 }
 
-// Files added as copies: new folders made, the source found in any case, the copy edited like any file; a missing source or a taken
-// path leaves the tree as it is.
+// A copy can be edited like any file; a missing source or a taken path changes nothing.
 NXTEST(romfs_copies_added_before_edits) {
     TempTree base;
     write_host(base.root, {{"/UI/Face/016/016.skel", false, pattern(10, 1)}, {"/a.bin", false, pattern(10, 2)}});

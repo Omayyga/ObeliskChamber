@@ -1,22 +1,11 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
 """Look inside Fortune's Weave's RomFS data files: find which ones name a character, and decode them to readable text.
 
     python -I tools/gamedata/inspect_romfs.py list <romfs>                  > romfs_files.txt
     python -I tools/gamedata/inspect_romfs.py find <romfs> Anatolia Troy    (which files contain these words)
     python -I tools/gamedata/inspect_romfs.py dump <file> [-o out.json]     (decode one file)
 
-Written for the unit randomizer (runtime/games/ObeliskChamber/randomizer/; tools/gamedata/randomizer/ is its oracle), which
-needs to know where the game keeps its characters and its map placements. Nothing here writes to the RomFS.
-
-Formats it understands, after taking off zstd (magic 28 B5 2F FD) when a file has it:
-  - MessagePack (the game's graphics settings are MessagePack, ObeliskChamber_detail.cpp): every top-level value, as JSON. Binary
-    values become {"$bin": hex}, ext values {"$ext": type, "hex": ...}, and map keys that are not strings are written as text.
-  - MSBT (MsgStdBn, the message files under Msg/<language>/): label -> text, with control tags as [group.type:params].
-  - SARC (archives such as Layout/*.arc): the names and sizes of the files inside; --extract <dir> writes them out.
-  - GameData tables (GameData/*.bin, GameData/Dispos/*.bin, ...): every table's records with the schema's field names, as
-    {"$gamedata": {table: [records]}}, or {table: {group: [records]}} for grouped tables such as Dispos. gamedata_bin.py has the format.
-  - Anything else: the first bytes as hex, so the format can be recognised.
-
+Understands MessagePack, MSBT (messages), SARC (archives), GameData tables (gamedata_bin.py) and plain text, zstd or not;
+of anything else it shows the first bytes. Never writes to the RomFS.
 zstd needs the `zstandard` package (pip install zstandard) or the zstd program on the PATH.
 """
 import argparse
@@ -33,18 +22,20 @@ import gamedata_bin  # noqa: E402
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 
 
-# ---- zstd ------------------------------------------------------------------------------------------------------------------------------
+# >> zstd <<
 def unzstd(data):
     try:
         import zstandard
     except ImportError:
         zstandard = None
+
     if zstandard is not None:
         with zstandard.ZstdDecompressor().stream_reader(data) as r:
             out = r.read()
-        if zstandard.frame_content_size(data) not in (-1, len(out)):     # stream_reader takes a frame cut short for its end
+        if zstandard.frame_content_size(data) not in (-1, len(out)):   # stream_reader takes a cut short file as finished
             raise ValueError("zstd data cut short")
         return out
+
     exe = shutil.which("zstd")
     if exe:
         return subprocess.run([exe, "-d", "-c", "-q"], input=data, stdout=subprocess.PIPE, check=True).stdout
@@ -52,7 +43,7 @@ def unzstd(data):
 
 
 def load(path):
-    """The file's bytes, without zstd; and whether it had zstd."""
+    """Returns (data, whether it was zstd)."""
     with open(path, "rb") as f:
         data = f.read()
     if data[:4] == ZSTD_MAGIC:
@@ -60,14 +51,12 @@ def load(path):
     return data, False
 
 
-# ---- MessagePack -----------------------------------------------------------------------------------------------------------------------
+# >> MessagePack <<
 class MsgpackError(ValueError):
     pass
 
 
 class Msgpack:
-    """A MessagePack reader with no dependencies. Values come back as plain Python values, ready for JSON."""
-
     def __init__(self, data):
         self.d = data
         self.p = 0
@@ -115,6 +104,7 @@ class Msgpack:
             return t
         if t >= 0xE0:
             return t - 0x100
+
         if 0x80 <= t <= 0x8F:
             return self.map(t & 0x0F, depth)
         if 0x90 <= t <= 0x9F:
@@ -127,12 +117,14 @@ class Msgpack:
             return False
         if t == 0xC3:
             return True
+
         if t in (0xC4, 0xC5, 0xC6):
             return {"$bin": self.take(self.uint({0xC4: 1, 0xC5: 2, 0xC6: 4}[t])).hex()}
         if t in (0xC7, 0xC8, 0xC9):
             n = self.uint({0xC7: 1, 0xC8: 2, 0xC9: 4}[t])
             typ = self.sint(1)
             return {"$ext": typ, "hex": self.take(n).hex()}
+
         if t == 0xCA:
             return struct.unpack(">f", self.take(4))[0]
         if t == 0xCB:
@@ -144,13 +136,14 @@ class Msgpack:
         if 0xD4 <= t <= 0xD8:
             typ = self.sint(1)
             return {"$ext": typ, "hex": self.take(1 << (t - 0xD4)).hex()}
+
         if t in (0xD9, 0xDA, 0xDB):
             return self.text(self.uint({0xD9: 1, 0xDA: 2, 0xDB: 4}[t]))
         if t in (0xDC, 0xDD):
             return self.array(self.uint(2 if t == 0xDC else 4), depth)
         if t in (0xDE, 0xDF):
             return self.map(self.uint(2 if t == 0xDE else 4), depth)
-        raise MsgpackError("unknown type byte 0x%02x at 0x%x" % (t, at))   # 0xC1
+        raise MsgpackError("unknown type byte 0x%02x at 0x%x" % (t, at))
 
     def array(self, n, depth):
         return [self.value(depth + 1) for _ in range(n)]
@@ -164,8 +157,7 @@ class Msgpack:
 
 
 def decode_msgpack(data):
-    """Every top-level value, or None when the bytes are not MessagePack from start to end. The first value must be a map or an
-    array: any run of bytes below 0x80 (plain text, say) also reads as MessagePack, as one small integer per byte."""
+    """The first value must be a map or an array, as plain text reads as MessagePack too."""
     if not data or not (0x80 <= data[0] <= 0x9F or data[0] in (0xDC, 0xDD, 0xDE, 0xDF)):
         return None
     try:
@@ -175,7 +167,7 @@ def decode_msgpack(data):
 
 
 def as_text(data):
-    """The file as text when it is UTF-8 (BOM optional) with no control characters but tab and line ends, else None."""
+    """The text, or None when it is not plain UTF-8."""
     if data[:3] == b"\xef\xbb\xbf":
         data = data[3:]
     try:
@@ -187,7 +179,7 @@ def as_text(data):
     return s
 
 
-# ---- MSBT ------------------------------------------------------------------------------------------------------------------------------
+# >> MSBT <<
 def decode_msbt(data):
     if data[:8] != b"MsgStdBn":
         return None
@@ -196,6 +188,7 @@ def decode_msbt(data):
     nsec = struct.unpack_from(e + "H", data, 0xE)[0]
     width = {0: 1, 1: 2, 2: 4}.get(enc, 2)
     codec = {1: "utf-16-le" if e == "<" else "utf-16-be", 2: "utf-32-le" if e == "<" else "utf-32-be"}.get(enc, "utf-8")
+
     p = 0x20
     sections = {}
     for _ in range(nsec):
@@ -235,7 +228,7 @@ def decode_msbt(data):
 
 
 def msbt_text(b, e, width, codec):
-    """One message: text, with control tags written as [group.type:hex params] and closing tags as [/group.type]."""
+    """The text; control tags as [group.type:params], closing ones as [/group.type]."""
     ch = {1: "B", 2: "H", 4: "I"}[width]
     out = []
     run = bytearray()
@@ -250,6 +243,7 @@ def msbt_text(b, e, width, codec):
         c = struct.unpack_from(e + ch, b, p)[0]
         if c == 0:
             break
+
         if c == 0x0E and p + 4 * width <= len(b):
             g, t, n = (struct.unpack_from(e + ch, b, p + width * k)[0] for k in (1, 2, 3))
             params = b[p + 4 * width:p + 4 * width + n]
@@ -257,35 +251,40 @@ def msbt_text(b, e, width, codec):
             out.append("[%d.%d%s]" % (g, t, ":" + params.hex() if params else ""))
             p += 4 * width + n
             continue
+
         if c == 0x0F and p + 3 * width <= len(b):
             g, t = (struct.unpack_from(e + ch, b, p + width * k)[0] for k in (1, 2))
             flush()
             out.append("[/%d.%d]" % (g, t))
             p += 3 * width
             continue
+
         run += b[p:p + width]
         p += width
     flush()
     return "".join(out)
 
 
-# ---- SARC ------------------------------------------------------------------------------------------------------------------------------
+# >> SARC <<
 def sarc_files(data):
     """[(name, bytes)] or None."""
     if data[:4] != b"SARC":
         return None
+
     e = "<" if data[6:8] == b"\xff\xfe" else ">"
     data_off = struct.unpack_from(e + "I", data, 0xC)[0]
     hdr = struct.unpack_from(e + "H", data, 4)[0]
     sfat = hdr
     if data[sfat:sfat + 4] != b"SFAT":
         return None
+
     sfat_hdr, count = struct.unpack_from(e + "HH", data, sfat + 4)
     nodes = sfat + sfat_hdr
     sfnt = nodes + count * 16
     if data[sfnt:sfnt + 4] != b"SFNT":
         return None
     names = sfnt + struct.unpack_from(e + "H", data, sfnt + 4)[0]
+
     out = []
     for i in range(count):
         _h, attr, a, b = struct.unpack_from(e + "IIII", data, nodes + i * 16)
@@ -298,7 +297,7 @@ def sarc_files(data):
     return out
 
 
-# ---- commands --------------------------------------------------------------------------------------------------------------------------
+# >> commands <<
 def kind(data):
     if data[:8] == b"MsgStdBn":
         return "msbt"
@@ -314,6 +313,7 @@ def kind(data):
 
 
 def decode(data, extract=None):
+
     m = decode_msbt(data)
     if m is not None:
         return m
@@ -326,6 +326,7 @@ def decode(data, extract=None):
                 with open(out, "wb") as f:
                     f.write(b)
         return {"$sarc": [{"name": n, "size": len(b), "kind": kind(unzstd(b) if b[:4] == ZSTD_MAGIC else b)} for n, b in s]}
+
     g = gamedata_bin.parse(data)
     if g is not None:
         return {"$gamedata": g.dump()}
@@ -355,7 +356,7 @@ def cmd_list(a):
         try:
             data, z = load(p)
             print("%s\t%d\t%s%s" % (rel, size, kind(data), "+zstd" if z else ""))
-        except Exception as ex:   # a file we cannot open: listed with the reason
+        except Exception as ex:
             print("%s\t%d\t?%s" % (rel, size, ex))
 
 
@@ -375,10 +376,12 @@ def cmd_find(a):
             continue
         if os.path.getsize(p) > a.max_mb << 20:
             continue
+
         try:
             data, _ = load(p)
         except Exception:
             continue
+
         found = []
         for w, forms in ns:
             for enc, b in forms.items():
@@ -406,22 +409,26 @@ def cmd_dump(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+
     p = sub.add_parser("list", help="every file under the RomFS folder: path, size and format")
     p.add_argument("romfs")
     p.add_argument("--max-mb", type=int, default=32, help="files larger than this are listed without their format (default 32)")
     p.add_argument("--no-kind", action="store_true", help="paths and sizes only (fast)")
     p.set_defaults(fn=cmd_list)
+
     p = sub.add_parser("find", help="files that contain any of the words (UTF-8 or UTF-16, after zstd)")
     p.add_argument("romfs")
     p.add_argument("words", nargs="+")
     p.add_argument("--ext", action="append", help="only files ending in this (repeatable), e.g. --ext .zst")
     p.add_argument("--max-mb", type=int, default=32)
     p.set_defaults(fn=cmd_find)
+
     p = sub.add_parser("dump", help="decode one file to JSON")
     p.add_argument("file")
     p.add_argument("-o", help="write the JSON here instead of the console")
     p.add_argument("--extract", help="for a SARC: write the files inside to this folder")
     p.set_defaults(fn=cmd_dump)
+
     a = ap.parse_args(argv)
     a.fn(a)
 

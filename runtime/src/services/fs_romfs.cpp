@@ -282,8 +282,7 @@ bool merge(Node& base, Node& add, uint32_t& taken, std::string& msg) {
     return true;
 }
 
-// Adds the file `dst` (an image path) as a copy of the file `src` (any case), with the folders it needs. False with why set when the
-// source is not a file of the tree or `dst` is taken or too long.
+// Adds `dst` as a copy of `src`; false (and why) when `src` is no file or `dst` is taken or too long.
 bool add_copy(Node& root, const std::string& src, const std::string& dst, std::string& why) {
     auto parts = [](const std::string& p) {
         std::vector<std::string> out;
@@ -315,7 +314,7 @@ bool add_copy(Node& root, const std::string& src, const std::string& dst, std::s
         why = "no path";
         return false;
     }
-    Node copy = *from;   // copied before the tree below changes: adding nodes may move the source
+    Node copy = *from;   // copied first: adding nodes may move the source
     Node* d = &root;
     for (size_t i = 0; i + 1 < dp.size(); i++) {
         Node* next = child(*d, dp[i]);
@@ -475,7 +474,7 @@ bool make_layout(const std::string& host_dir, const std::vector<std::string>& ov
             overlay_hosts.push_back(ov.host);
         }
     }
-    // Files added as copies of others (RomfsEdits::copies), before the edits, so an edit of the new path edits the copy
+    // Copies come before the edits, so an edit can change the copy
     bool copied = false;
     if (edits && edits->copies) {
         for (const auto& [src, dst] : edits->copies()) {
@@ -496,8 +495,8 @@ bool make_layout(const std::string& host_dir, const std::vector<std::string>& ov
     std::sort(dirs.begin(), dirs.end(), by_path);
     std::sort(files.begin(), files.end(), by_path);
 
-    // Edits by code mods: the file as it stands after the overlays, changed in memory. Its size is the edited one from here on. In path
-    // order, the files edits->late names last.
+    // Edits by code mods: the file as it stands after the overlays, changed in memory. Its size is the edited one from here on.
+    // The files edits->late names go last.
     uint32_t edited = 0;
     if (edits && edits->wants && edits->edit) {
         std::vector<Node*> order;

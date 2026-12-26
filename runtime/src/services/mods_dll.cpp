@@ -77,7 +77,7 @@ struct Editor {
     const Mod* owner;            // the mod whose nxmod_early / nxmod_init registered it, or null
     bool (*match)(const std::string& key) = nullptr;   // a runtime edit (add_runtime_edit): matches by pattern instead of key
     std::string owner_name;      // a runtime edit's owner, for the log
-    bool late = false;           // a runtime edit whose file is edited after all the others (add_runtime_edit's `late`)
+    bool late = false;           // edited after all the others
 };
 
 // A panel a mod added to the Mods window and the menu's Mods tab (add_panel, version 5; EmblemWeave's version 4)
@@ -94,7 +94,7 @@ struct State {
     std::vector<Panel> panels;
     std::atomic<size_t> live_panels{0};   // has_panels without the lock
     std::vector<Editor> editors;
-    std::vector<std::pair<std::string, std::string>> copies;   // add_runtime_copy: (source, new path) image paths
+    std::vector<std::pair<std::string, std::string>> copies;   // (source, new path)
     bool edits_closed = false;   // the RomFS image has asked: later edit_file calls are too late
     std::vector<std::string> folders;   // the installed mods' folders (mod_folder), filled on first use
     bool folders_known = false;

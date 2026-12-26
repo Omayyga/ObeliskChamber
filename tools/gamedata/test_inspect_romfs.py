@@ -1,4 +1,3 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for inspect_romfs.py on hand-built files.  python -I tools/gamedata/test_inspect_romfs.py"""
 import os
 import struct
@@ -16,19 +15,21 @@ def mp_str(s):
 
 
 def msbt(labels_texts):
-    """A little-endian UTF-16 MSBT with LBL1 (one hash slot) and TXT2."""
     lbl = bytearray(struct.pack("<I", 1))
     entries = bytearray()
+
     for i, (lab, _) in enumerate(labels_texts):
         n = lab.encode()
         entries += bytes([len(n)]) + n + struct.pack("<I", i)
     lbl += struct.pack("<II", len(labels_texts), 4 + 8) + entries
+
     txt = bytearray(struct.pack("<I", len(labels_texts)))
     body = bytearray()
     offs = []
     for _, t in labels_texts:
         offs.append(4 + 4 * len(labels_texts) + len(body))
         body += t
+
     txt += b"".join(struct.pack("<I", o) for o in offs) + body
 
     def sec(magic, b):
@@ -56,7 +57,7 @@ class ZstdTest(unittest.TestCase):
 
 class MsgpackTest(unittest.TestCase):
     def test_map_of_units(self):
-        # {"units": [{"id": "PID_A", "lv": 3, "hp": 300, "x": -2, "f": 1.5, "on": true, "bin": b"\x01"}]}
+
         unit = (b"\x87" + mp_str("id") + mp_str("PID_A") + mp_str("lv") + b"\x03" + mp_str("hp") + b"\xcd\x01\x2c" + mp_str("x") + b"\xfe"
                 + mp_str("f") + b"\xcb" + struct.pack(">d", 1.5) + mp_str("on") + b"\xc3" + mp_str("bin") + b"\xc4\x01\x01")
         data = b"\x81" + mp_str("units") + b"\x91" + unit
@@ -78,7 +79,7 @@ class MsgpackTest(unittest.TestCase):
 
     def test_not_msgpack(self):
         self.assertIsNone(ir.decode_msgpack(b"\xc1"))
-        self.assertIsNone(ir.decode_msgpack(b"\x92\x01"))   # truncated array
+        self.assertIsNone(ir.decode_msgpack(b"\x92\x01"))
         self.assertIsNone(ir.decode_msgpack(b""))
 
 
@@ -94,26 +95,31 @@ class MsbtTest(unittest.TestCase):
 class SarcTest(unittest.TestCase):
     def test_names(self):
         files = [("a/one.bin", b"\x81" + mp_str("k") + b"\x01"), ("two.txt", b"hello")]
+
         names = bytearray()
         offs = []
         for n, _ in files:
             offs.append(len(names) // 4)
             names += n.encode() + b"\0"
             names += b"\0" * (-len(names) % 4)
+
         blob = bytearray()
         nodes = bytearray()
         for (n, b), o in zip(files, offs):
             nodes += struct.pack("<IIII", 0, 0x01000000 | o, len(blob), len(blob) + len(b))
             blob += b
             blob += b"\0" * (-len(blob) % 8)
+
         sfat = b"SFAT" + struct.pack("<HHI", 0xC, len(files), 0x65) + nodes
         sfnt = b"SFNT" + struct.pack("<HH", 8, 0) + names
         data_off = 0x14 + len(sfat) + len(sfnt)
         hdr = b"SARC" + struct.pack("<HH", 0x14, 0xFEFF) + struct.pack("<II", data_off + len(blob), data_off) + struct.pack("<HH", 0x100, 0)
         data = hdr + sfat + sfnt + blob
+
         out = ir.decode(data)
         self.assertEqual(out["$sarc"], [{"name": "a/one.bin", "size": 4, "kind": "msgpack"}, {"name": "two.txt", "size": 5,
                                                                                                "kind": "text"}])
+
         with tempfile.TemporaryDirectory() as d:
             ir.decode(data, extract=d)
             with open(os.path.join(d, "a", "one.bin"), "rb") as f:
@@ -130,11 +136,13 @@ class FindTest(unittest.TestCase):
                 f.write(msbt([("MPID_Troy", "Troy".encode("utf-16-le") + b"\0\0")]))
             with open(os.path.join(d, "other.bin"), "wb") as f:
                 f.write(b"nothing")
+
             import io
             from contextlib import redirect_stdout, redirect_stderr
             out = io.StringIO()
             with redirect_stdout(out), redirect_stderr(io.StringIO()):
                 ir.main(["find", d, "Troy"])
+
             lines = sorted(out.getvalue().splitlines())
             self.assertEqual(lines, ["Data/msg.msbt\tTroy x1 (utf-8), Troy x1 (utf-16)", "Data/person.bin\tTroy x1 (utf-8)"])
 
