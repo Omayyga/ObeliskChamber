@@ -23,6 +23,7 @@ from .martila import assets_line as martila_assets_line, martila_look, msbt_line
 from .martila import replacement as martila_replacement
 from .blaze import applyLooks, applySets, blazeSwaps, fitMotions, looksLine, motionsLine, setsLine
 from .titles import applyTitles, titlesLine, titleSwaps
+from .texts import TEXT_FILES, addTexts, newTexts
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -478,6 +479,13 @@ def lines_main(a, mapping, look, martila_face):
 
             write(msbt, a.o_msg, "%s_%s.msbt" % (lang, name))
 
+        for name in TEXT_FILES:
+            if not os.path.exists(os.path.join(a.romfs, "Msg", lang, name + ".msbt.zst")):
+                continue
+            msbt, n = addTexts(load(a.romfs, "Msg", lang, name + ".msbt.zst"), *newTexts(name, lang))
+            print("randomizer: Msg/%s/%s.msbt.zst: %d texts added" % (lang, name, n))
+            write(msbt, a.o_msg, "%s_%s.msbt" % (lang, name))
+
 
 def voices_main(a, look):
     for name in VOICE_FILES:
@@ -573,8 +581,9 @@ def main(argv=None):
     ap.add_argument("--o-profile", help="write the edited Profile.bin here (the titles; Martila's profile, when Maria's slot is replaced)")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
     ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "
-                                    "and the second Eshmel's lines, the Martila files (MARTILA_FILES) that changed (and with --duels its "
-                                    "SubQuest.msbt) here, as <language>_<name>.msbt, uncompressed")
+                                    "and the second Eshmel's lines, Person.msbt and Roster.msbt with the new names and titles, the "
+                                    "Martila files (MARTILA_FILES) that changed (and with --duels its SubQuest.msbt) here, as "
+                                    "<language>_<name>.msbt, uncompressed")
     ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips and the "
                                        "voice events (Sound/Data/Voice/data_sound_V_System_*.elf, uncompressed) with hers here")
     ap.add_argument("--o-models", help="with the hooded second Eshmel: write her glowing head's edited file (Character/HD/KsmF01) here, "

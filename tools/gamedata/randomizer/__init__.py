@@ -19,6 +19,7 @@
     martila.py     Martila
     blaze.py       Blaze Arts and Overblaze animations
     titles.py      character titles
+    texts.py       new names and titles in the message files
     rigs.py        portrait rigs: red eyes, my eshmel's colours
     quotes.py      who speaks the quotes
     voices.py      my eshmel's voice

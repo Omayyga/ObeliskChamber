@@ -16,12 +16,23 @@ NO_TITLE = "MID_Roster_Position_Ann_003"   # the game's own blank one
 
 PROLOGUE, PART1, PART2, PART3, CLEARED = range(5)
 
-# >> texts of our own, from the runtime's twin; Castor's is in the game, unused <<
-SET_TITLES = {i: "MID_RandTitle_" + i for i in """
-    Sot Fot Juf Dag Lyr Ish Jun Smi Cla Car Cle Mys Gra Nom Cir Che Shi Hyo Gan Gil Zen Znz Kar Bou Day Baa Bjo Bol Lec Ara Hno
-    Lin Ban Bre Qui Dra Coh Mhm Ver Gab Orp Kat Han Mna Ksm KsmHood
-""".split()}
-SET_TITLES.update({"Maｄ": "MID_RandTitle_Mad", "Cas": "MID_Roster_Position_Cas_005"})
+# >> Maｄ is Mandalan; KsmHood is the hooded second Eshmel <<
+SET_TITLES = {
+    "Sot": "The Beginning", "Fot": "Voice upon the Peak", "Juf": "Keeper of Death and Night", "Dag": "The Great", "Lyr": "The Beckoner",
+    "Ish": "Lady of Lilies", "Jun": "Giver of Fertility", "Smi": "Spell-Scholar", "Cla": "Spark of the Forge", "Car": "Patron-Huntress",
+    "Cle": "Agarthan Schemer", "Mys": "Envoy of Agartha", "Gra": "Former King of Brezarant", "Nom": "High Priest of Credna's Temple",
+    "Cir": "Chiara's Brother", "Che": "Churness's Sister", "Shi": "The Reaper", "Hyo": "Guardian of the Compass",
+    "Gan": "Agarthan Deserter", "Gil": "King of Arago", "Zen": "Captain of Nuwa", "Znz": "Miracle Painter",
+    "Kar": "Gloomy Temple Attendant", "Bou": "Loretta's Strict Mentor", "Day": "Prince of Saramis", "Baa": "Chief of the Har Hali",
+    "Bjo": "The Magnificent", "Bol": "Invader of Cydonia", "Lec": "Captain of the King's Guard", "Maｄ": "Merchant of Two Faces",
+    "Ara": "The Upright", "Hno": "Red-Ray", "Lin": "The Baneful Knight", "Ban": "The Swashbuckler King", "Bre": "Dust-Rage",
+    "Qui": "Viceroy of Cydonia", "Dra": "The Pirate King", "Coh": "The Peerless Bard", "Mhm": "Founder of Saramis",
+    "Ver": "Arena Commissioner", "Gab": "Prison Guard", "Orp": "Steward of Solomon", "Kat": "The Grand Oracle", "Han": "The Grand Oracle",
+    "Mna": "Virtuosa of Heaven and Earth", "Ksm": 'The "Promised" One', "KsmHood": "Developer of Fortuna",
+}
+TITLE_LABELS = {i: "MID_RandTitle_" + i.replace("ｄ", "d") for i in SET_TITLES}
+TITLE_LABELS["Cas"] = "MID_Roster_Position_Cas_005"   # Windstorm; in the game, unused
+TITLE_ANCHOR = "MID_Roster_Position_Mar_001"   # Mars's title; ours are texts like it
 
 
 class Row:
@@ -39,7 +50,7 @@ def titleSwaps(person, mapping):
         if o.ident == r.ident or not slot:
             continue
         ident = KASUMI_IDENT + "Hood" if r.look is not None and r.look.hood else r.ident
-        out.append((slot, person.b.string(r.rec + f) if r.rec is not None else None, SET_TITLES.get(ident)))
+        out.append((slot, person.b.string(r.rec + f) if r.rec is not None else None, TITLE_LABELS.get(ident)))
     return out
 
 
@@ -109,6 +120,11 @@ def applyTitles(data, swaps):
             e.set_ptr(r.at + title, new)
             n += 1
     return (e.build(), n) if n else (bytes(data), 0)
+
+
+def titleTexts():
+    """What Msg/<language>/Roster.msbt gets, in English in every language."""
+    return [(TITLE_LABELS[i], text) for i, text in SET_TITLES.items()]
 
 
 def titlesLine(rows, edited):

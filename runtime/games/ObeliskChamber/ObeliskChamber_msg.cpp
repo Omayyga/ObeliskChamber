@@ -61,7 +61,7 @@ struct Job {
 Job g_system{"our messages", "MID_Sys_Yes", kMsgs, sizeof kMsgs / sizeof kMsgs[0], false};   // the yes / no dialogs' own label: the file every dialog can read
 Job g_names{"the randomizer's names", "MPID_Leda", kNames, sizeof kNames / sizeof kNames[0], true};
 std::vector<Msg> titleMsgs;
-Job titleJob{"the randomizer's titles", "MID_Roster_Position_Mar_001", nullptr, 0, false};   // the game leaves the anchor's tag empty, so ours need none
+Job titleJob{"the randomizer's titles", "MID_Roster_Position_Mar_001", nullptr, 0, true};   // a tag in front puts the title after the name
 
 struct Rd {
     const uint8_t* p;
@@ -252,7 +252,7 @@ std::vector<uint8_t> add_messages(const uint8_t* p, size_t n, Lang lang, const J
 
     const uint32_t add = job.count;
     for (uint32_t i = 0; i < add; ++i) labels.push_back({job.msgs[i].label, msgs + i});
-    // a control tag: 0x0E, group, type, parameter size, parameters
+    // a control tag: 0x0E, then group, type and parameter size (16 bits each in every encoding), then the parameters
     std::vector<uint8_t> lead;
     if (job.lead_tags) {
         const size_t unit = enc == 1 ? 2 : enc == 2 ? 4 : 1;
@@ -261,8 +261,8 @@ std::vector<uint8_t> add_messages(const uint8_t* p, size_t n, Lang lang, const J
         Rd t{p, z, r.be};
         auto unit_at = [&](size_t at) -> uint32_t { return unit == 1 ? (at < z ? p[at] : 0u) : unit == 2 ? t.u16(at) : t.u32(at); };
         size_t q = a;
-        while (q + 4 * unit <= z && unit_at(q) == 0x0e) {
-            const size_t len = 4 * unit + unit_at(q + 3 * unit);
+        while (q + unit + 6 <= z && unit_at(q) == 0x0e) {
+            const size_t len = unit + 6 + t.u16(q + unit + 4);
             if (q + len > z) break;
             q += len;
         }
