@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
 
     // >> the game's files, then the copies <<
     std::map<std::string, fs::path> files;
-    for (const char* dir : {"GameData", "UI/Face", "Msg", "Script", "Character/HD"})
+    for (const char* dir : {"GameData", "UI/Face", "Msg", "Script", "Character/HD", "Animation/AB"})
         for (const auto& e : fs::recursive_directory_iterator(romfs / dir))
             if (e.is_regular_file()) files[fs::relative(e.path(), romfs).generic_string()] = e.path();
     for (const char* file : {"Sound/V_EN.bin", "Sound/V_JP.bin"})   // not all of Sound/, as it has the clips too

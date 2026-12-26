@@ -287,8 +287,8 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
         if (o->aid == kMahnaAid && o->ident != rep->ident && !rep->aid.empty() && g_martila_aid.empty())   // Maria's replacement plays Martila
             g_martila_aid = rep->aid, g_martila_mpid = rep->mpid;
         if (o->ident != rep->ident && !o->aid.empty() && !rep->aid.empty()) g_swaps[o->aid] = rep->aid;
-        if (o->ident != rep->ident && blazeSlot(o->aid) && !rep->aid.empty() && o->gender == rep->gender)
-            blazeSwaps.push_back({o->aid, rep->aid, o->ident + " -> " + rep->ident});
+        if (o->ident != rep->ident && blazeSlot(o->aid) && !rep->aid.empty())
+            blazeSwaps.push_back({o->aid, rep->aid, o->ident + " -> " + rep->ident, o->gender != rep->gender});
         if (o->ident != rep->ident && o->key.rfind("PID_", 0) == 0 && rep->key.rfind("PID_", 0) == 0)
             g_speakers[rep->key.substr(4)] = o->key.substr(4);
         if (rep->kasumi && g_kasumi_speaker.empty() && o->key.rfind("PID_", 0) == 0) g_kasumi_speaker = o->key.substr(4);
@@ -661,7 +661,7 @@ void randomizer_install() {
 
     if (!add_edit(&match_quotes, &edit_quotes, {"units"}, true))
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");
-    if (!add_edit(&matchAnimset, &editAnimset, {"units"}))
+    if (!add_edit(&matchAnimset, &editAnimset, {"units"}) || !addMotions())
         NXLOG_W(kTag, "randomizer: too late to add the Blaze Arts animations");
     if (!add_edit(&match_profile, &edit_profile, {"units"}, true))
         NXLOG_W(kTag, "randomizer: too late to edit Martila's profile");

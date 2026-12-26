@@ -30,6 +30,7 @@ def pairs(run):
                     ("kasumi", lambda n: "UI/Face/%s/%s%s" % (n.split(".")[0], n, "" if n.endswith(".spdb") else ".zst")),
                     ("gifts", lambda n: "GameData/" + n), ("voices", lambda n: ("Sound/Data/Voice/%s.zst" % n) if n.endswith(".elf") else "Sound/" + n), ("scripts/bmap", lambda n: "Script/bmap/%s.zst" % n),
                     ("scripts/hub", lambda n: "Script/hub/%s.zst" % n),
+                    ("motions", lambda n: "Animation/AB/%s/%s/%s.zst" % (n.split("_")[1], n.split("_")[2], n)),
                     ("models", lambda n: "Character/HD/%s/%s.zst" % (n.split(".")[0][3:], n))):
 
         d = os.path.join(py, sub)

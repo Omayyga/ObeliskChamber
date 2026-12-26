@@ -21,7 +21,7 @@ from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .martila import MARTILA_FILES, apply_assets as apply_martila_assets, apply_msbt as apply_martila_msbt, apply_profile
 from .martila import assets_line as martila_assets_line, martila_look, msbt_line as martila_msbt_line, profile_line
 from .martila import replacement as martila_replacement
-from .blaze import applyLooks, applySets, blazeSwaps, looksLine, setsLine
+from .blaze import applyLooks, applySets, blazeSwaps, fitMotions, looksLine, motionsLine, setsLine
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -414,7 +414,12 @@ def assets_main(a, files, data, mapping, look):
         face = martila_look(assets, martila.aid) if martila else None
 
         if blazeSets:
-            swaps = blazeSwaps(mapping)
+            motions = fitMotions(lambda path: load(a.romfs, path))
+            print(motionsLine(motions))
+            for name, motion in motions.items():
+                write(motion, a.o_motions, name + ".bfres")
+
+            swaps = [s for s in blazeSwaps(mapping) if motions or not s[3]]
             assets, n = applyLooks(assets, swaps)
             print(looksLine(swaps, n, assets))
         write(assets, a.o_assets)
@@ -559,6 +564,7 @@ def main(argv=None):
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
     ap.add_argument("--o-animset", help="write the edited AnimSet.bin here (the Blaze Arts animations)")
+    ap.add_argument("--o-motions", help="write the Blaze Arts motions fitted to the other sex here, uncompressed")
     ap.add_argument("--o-profile", help="write the edited Profile.bin here (Martila's profile, when Maria's slot is replaced)")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
     ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "

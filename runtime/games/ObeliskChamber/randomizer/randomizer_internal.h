@@ -211,9 +211,10 @@ extern bool g_mapped;
 extern std::string g_martila_aid, g_martila_mpid, g_martila_look;
 extern bool g_martila_ready;
 
-// >> the swaps into a slot with Blaze Arts, within one sex <<
+// >> the swaps into a slot with Blaze Arts; crossed: between a man and a woman <<
 struct BlazeSwap {
     std::string slot, rep, names;
+    bool crossed = false;
 };
 extern std::vector<BlazeSwap> blazeSwaps;
 
@@ -580,6 +581,11 @@ void edit_profile(const NxModFile* file, void*);
 
 // >> randomizer_blaze.cpp <<
 bool blazeSlot(const std::string& aid);
+bool addMotions();
+bool matchBody(const std::string& key);
+void readBody(const NxModFile* file, void*);   // reads only
+bool matchMotion(const std::string& key);
+void editMotion(const NxModFile* file, void*);   // late: after both bodies
 bool matchAnimset(const std::string& key);
 void editAnimset(const NxModFile* file, void*);   // before AssetTable.bin, which names the new sets
 std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d);
@@ -801,6 +807,7 @@ void edit_gift_table(const NxModFile* file, void*);   // late: Facility, Growth,
 // >> randomizer_assets.cpp <<
 bool match_assets(const std::string& key);
 void edit_assets(const NxModFile* file, void*);
+
 // >> the hooded Eshmel's glowing head: copies her plain one and edits it <<
 void add_kasumi_eyes();
 bool match_kasumi_eyes(const std::string& key);
