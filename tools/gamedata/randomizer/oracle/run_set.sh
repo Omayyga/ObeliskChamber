@@ -25,7 +25,7 @@ echo "$line" > "$o/setting"
 args=(--seed "${s[seed]}" --eshmel "${s[eshmel]:-off}" -o "$o/py/Person.bin" --o-growth "$o/py/Growth.bin" --o-item "$o/py/Item.bin" --o-dispos "$o/py/dispos" --o-skill "$o/py/Skill.bin")
 [ -n "${s[force]}" ] && args+=(--force "${s[force]}")
 if on units; then
-  args+=(--o-assets "$o/py/AssetTable.bin" --o-profile "$o/py/Profile.bin" --o-msg "$o/py/msg" --o-rigs "$o/py/rigs" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --o-models "$o/py/models" --show SC00_05 -v)
+  args+=(--o-assets "$o/py/AssetTable.bin" --o-animset "$o/py/AnimSet.bin" --o-profile "$o/py/Profile.bin" --o-msg "$o/py/msg" --o-rigs "$o/py/rigs" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --o-models "$o/py/models" --show SC00_05 -v)
 else
   args+=(--no-units)
 fi

@@ -21,6 +21,7 @@ from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .martila import MARTILA_FILES, apply_assets as apply_martila_assets, apply_msbt as apply_martila_msbt, apply_profile
 from .martila import assets_line as martila_assets_line, martila_look, msbt_line as martila_msbt_line, profile_line
 from .martila import replacement as martila_replacement
+from .blaze import applyLooks, applySets, blazeSwaps, looksLine, setsLine
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -390,6 +391,12 @@ def units_main(a, data, person):
 def assets_main(a, files, data, mapping, look):
     """Returns the look Martila is shown in, or None."""
     face = None
+    blazeSets = 0
+    if os.path.exists(os.path.join(a.romfs, "GameData", "AnimSet.bin")):
+        sets, blazeSets = applySets(files.vanilla("AnimSet.bin"))
+        print(setsLine(blazeSets, sets))
+        write(sets, a.o_animset)
+
     if os.path.exists(os.path.join(a.romfs, "GameData", "AssetTable.bin")):
         assets, changes = apply_assets(files.vanilla("AssetTable.bin"), swaps=asset_swaps(mapping), kasumi=look,
                                        generals=generals(data, mapping))
@@ -405,6 +412,11 @@ def assets_main(a, files, data, mapping, look):
         assets, martila_changes = apply_martila_assets(assets, martila.aid if martila else None)
         print(martila_assets_line(martila_changes, assets))
         face = martila_look(assets, martila.aid) if martila else None
+
+        if blazeSets:
+            swaps = blazeSwaps(mapping)
+            assets, n = applyLooks(assets, swaps)
+            print(looksLine(swaps, n, assets))
         write(assets, a.o_assets)
 
     if look is not None and look.hood:   # my eshmel's glowing eyes
@@ -542,10 +554,11 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, required=True, help="the [rand] randomize_seed the game logged")
     ap.add_argument("--force", default="", help="as [rand] randomize_force, e.g. Anh=Tro,Lin=Kou")
     ap.add_argument("--eshmel", choices=["off", "on", "hood"], default="off",
-                    help="as [rand] randomize_eshmel: the second Eshmel in the pool (hood: always the easter egg)")
+                    help="as [rand] randomize_eshmel: the second Eshmel in the pool (hood: always hooded)")
 
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
+    ap.add_argument("--o-animset", help="write the edited AnimSet.bin here (the Blaze Arts animations)")
     ap.add_argument("--o-profile", help="write the edited Profile.bin here (Martila's profile, when Maria's slot is replaced)")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
     ap.add_argument("--o-msg", help="write each language's Levelup.msbt, Die.msbt and hub files (HUB_FILES) with the speakers rewritten "

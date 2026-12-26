@@ -70,11 +70,13 @@ constexpr const char* kGeneralPrefix = "PID_\xe5\x86\xa5\xe5\xb0\x86_";   // PID
 // >> コン・ムー [Kumos]: has no Underworld form, so he gets one while he is in <<
 constexpr const char* kKasumiSlotForm = "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc";
 constexpr const char* kEshmelAid = "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";   // AID_イシュマール [Eshmel]
-// >> AssetTable.bin's names the asset and Martila parts share <<
+// >> AssetTable.bin's names the asset, Martila and Blaze Arts parts share <<
 constexpr const char* kTableAssets = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\x88\xe3\x83\x86\xe3\x83\xbc\xe3\x83\x96\xe3\x83\xab";   // アセットテーブル [asset table]
 constexpr const char* kFieldCond = "\xe6\x9d\xa1\xe4\xbb\xb6";   // 条件 [condition]
 constexpr const char* kFieldLook = "\xe5\xae\xb9\xe5\xa7\xbf";   // 容姿 [look]
+constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";   // アニメ [animations]
 constexpr const char* kPart3 = "3\xe9\x83\xa8";   // 3部 [Part 3]
+constexpr const char* kUnderworld = "SID_\xe5\x86\xa5\xe7\x95\x8c\xe5\x85\xb5";   // SID_冥界兵 [Underworld Soldier]
 
 // >> when the personal outfit shows: JID_無職 [no class], デフォルト衣装 [default outfit], デモ [cutscene], 拠点 [base] <<
 inline const char* const kOutfitGate[] = {"JID_\xe7\x84\xa1\xe8\x81\xb7", "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85",
@@ -208,6 +210,12 @@ extern bool g_mapped;
 // >> Martila: Maria's replacement (asset key, name) and the look it plays her in; ready once AssetTable.bin is done <<
 extern std::string g_martila_aid, g_martila_mpid, g_martila_look;
 extern bool g_martila_ready;
+
+// >> the swaps into a slot with Blaze Arts, within one sex <<
+struct BlazeSwap {
+    std::string slot, rep, names;
+};
+extern std::vector<BlazeSwap> blazeSwaps;
 
 // >> Person.bin after every edit, for the gifts' receivers; empty -> not read <<
 extern std::vector<uint8_t> g_person_final;
@@ -569,6 +577,12 @@ std::vector<uint8_t> martila_lines(const std::vector<uint8_t>& d, const std::str
 bool is_martila_file(const std::string& lower);
 bool match_profile(const std::string& key);
 void edit_profile(const NxModFile* file, void*);
+
+// >> randomizer_blaze.cpp <<
+bool blazeSlot(const std::string& aid);
+bool matchAnimset(const std::string& key);
+void editAnimset(const NxModFile* file, void*);   // before AssetTable.bin, which names the new sets
+std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d);
 
 // >> what a replacement hands over, from its base record <<
 struct Character {

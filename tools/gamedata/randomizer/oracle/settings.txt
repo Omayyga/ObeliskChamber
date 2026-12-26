@@ -108,3 +108,7 @@ seed=77 diadems=on spells=full spell_uses=on classes=on shops=on crates=on
 seed=2025965193944473957 force=Dit=Esm eshmel=on units=on subquests=on crates=on
 seed=2025965193944473957 force=Dit=Ksm eshmel=hood units=on diadems=on spells=shuffle spell_uses=on classes=on stats=class growths=class personal=shuffle personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on crates=on
 seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on crates=on
+# >> Blaze Arts: all slots within one sex, flamelords in each other's slots, all slots across the sexes <<
+seed=1234 force=Kai=Pet,Bel=Naz,Dit=Gol,Tal=Dag,Orh=Sot,Seo=Fot,Led=Lyr,Anh=Ish,Mna=Sar,Coh=Kar units=on
+seed=1234 force=Kai=Dit,Dit=Tal,Tal=Kai,Seo=Led,Led=Seo,Orh=Mna,Mna=Anh,Bel=Coh,Coh=Bel,Anh=Ksm eshmel=hood units=on classes=on
+seed=1234 force=Kai=Sot,Bel=Fot,Dit=Lyr,Tal=Ish,Orh=Naz,Seo=Gol,Led=Dag,Anh=Kar,Mna=Dra,Coh=Sar units=on

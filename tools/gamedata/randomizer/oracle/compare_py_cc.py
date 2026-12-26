@@ -21,7 +21,7 @@ def pairs(run):
     """(Python's file, the C++ one, its path in the game) for every file Python wrote."""
     py, cc = os.path.join(run, "py"), os.path.join(run, "cc", "files")
     out = []
-    for name in ("Person", "Growth", "Item", "Skill", "AssetTable", "Job", "Dungeon", "Hub", "Subquest", "Profile"):
+    for name in ("Person", "Growth", "Item", "Skill", "AssetTable", "Job", "Dungeon", "Hub", "Subquest", "Profile", "AnimSet"):
         out.append((os.path.join(py, name + ".bin"), "GameData/%s.bin" % name))
 
     for sub, fn in (("dispos", lambda n: "GameData/Dispos/" + n), ("hubdispos", lambda n: "GameData/HubDispos/" + n),

@@ -110,7 +110,6 @@ constexpr const char* kUnderworldSuffix = "\xe5\x86\xa5\xe9\x97\x98\xe5\xa3\xab"
 constexpr const char* kTemplateLook = "\xe3\x83\x96\xe3\x83\xac\xe3\x82\xb6\xe5\x86\xa5\xe9\x97\x98\xe5\xa3\xab";   // ブレザ冥闘士 [Breza]; the new look entries are copies of his
 constexpr const char* kTemplateAid = "AID_\xe3\x83\x96\xe3\x83\xac\xe3\x82\xb6";   // AID_ブレザ [Breza]
 constexpr const char* kFieldVoice = "\xe3\x83\x9c\xe3\x82\xa4\xe3\x82\xb9";   // ボイス [voice]
-constexpr const char* kUnderworld = "SID_\xe5\x86\xa5\xe7\x95\x8c\xe5\x85\xb5";   // SID_冥界兵 [Underworld Soldier]
 
 constexpr const char* kTableFaces = "\xe5\xae\xb9\xe5\xa7\xbf\xe6\x83\x85\xe5\xa0\xb1";   // 容姿情報 [look info]
 constexpr const char* kFieldKeywords = "\xe3\x82\xad\xe3\x83\xbc\xe3\x83\xaf\xe3\x83\xbc\xe3\x83\x89";   // キーワード [keywords]
@@ -153,7 +152,6 @@ const FootSets kFootSets[] = {
 
 const char* const kFootGuard[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "!\xe9\x87\x8d\xe8\xa3\x85\xe7\xa7\xbb\xe5\x8b\x95"};   // SID_歩兵 [Infantry], not 重装移動 [armored movement]
 const char* const kFootClassTerms[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};   // SID_歩兵 [Infantry], デモ [cutscene], 拠点 [base]; a condition with one of these stays
-constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";   // アニメ [animations]
 
 // >> these looks wore their own outfit in every class; now only with no class, the default outfit, in cutscenes and the base <<
 // >> Goliath stays, no class outfit fits a giant; Katarina too, hers showed a bare mannequin <<
@@ -1266,6 +1264,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     g_martila_look = martila_look(out, g_martila_aid);
     g_martila_ready = true;
+    out = blazeLooks(out);
     if (changes || outfit_looks || outfit_gated || outfit_hood || out != before) file->replace(file, out.data(), out.size());
 }
 
