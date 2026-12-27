@@ -20,7 +20,7 @@
     martila.py     Martila
     blaze.py       Blaze Arts and Overblaze animations
     titles.py      character titles
-    place.py       my eshmel's own place in the last battle
+    place.py       my eshmel's own slot
     texts.py       new names and titles in the message files
     rigs.py        portrait rigs: red eyes, my eshmel's colours
     quotes.py      who speaks the quotes

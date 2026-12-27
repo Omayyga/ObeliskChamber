@@ -27,8 +27,7 @@ args=(--seed "${s[seed]}" --eshmel "${s[eshmel]:-off}" -o "$o/py/Person.bin" --o
 if on units; then
   args+=(--o-assets "$o/py/AssetTable.bin" --o-animset "$o/py/AnimSet.bin" --o-motions "$o/py/motions" --o-profile "$o/py/Profile.bin" --o-msg "$o/py/msg" --o-rigs "$o/py/rigs" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --o-models "$o/py/models" --show SC00_05 -v)
 else
-  args+=(--no-units)
-  on eshmel && args+=(--o-assets "$o/py/AssetTable.bin" --o-profile "$o/py/Profile.bin" --o-msg "$o/py/msg" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --o-models "$o/py/models")
+  args+=(--no-units --o-assets "$o/py/AssetTable.bin" --o-profile "$o/py/Profile.bin" --o-msg "$o/py/msg" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --o-models "$o/py/models")
 fi
 
 on diadems && args+=(--diadems)

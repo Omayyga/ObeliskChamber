@@ -8,7 +8,7 @@ import inspect_romfs  # noqa: E402
 ROMFS = os.environ.get("FEFW_ROMFS", "")
 # >> log lines only the runtime prints <<
 RUNTIME_ONLY = ("randomizer: on, seed", "randomizer: units off, seed", "randomizer: AssetTable.bin: FID_", "randomizer: AssetTable.bin: AID_",
-                "randomizer: AssetTable.bin: second Eshmel", "fs: ")
+                "randomizer: AssetTable.bin: new look", "fs: ")
 
 
 def load(path):

@@ -16,7 +16,7 @@ from .diadems import (apply_diadems, apply_growth_diadems, apply_item_diadems, a
                       diadem_lines, diadem_name, draw_diadems, draw_treasure)
 from .assets import (apply_assets, apply_outfits, assets_line, foot_line, generals_line, kasumi_eye_line, kasumi_eye_material,
                      kasumi_eye_paths, outfit_line, part3_line)
-from .rigs import EYE_RIGS, KASUMI_FACE, KASUMI_FACE_UW, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
+from .rigs import EYE_RIGS, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
 from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .martila import MARTILA_FILES, apply_assets as apply_martila_assets, apply_msbt as apply_martila_msbt, apply_profile
 from .martila import assets_line as martila_assets_line, martila_look, msbt_line as martila_msbt_line, profile_line
@@ -24,7 +24,7 @@ from .martila import replacement as martila_replacement
 from .blaze import applyLooks, applySets, blazeSwaps, fitMotions, looksLine, motionsLine, setsLine
 from .titles import applyTitles, titlesLine, titleSwaps
 from .texts import TEXT_FILES, addTexts, newTexts
-from .place import PLACE_MAP, add_person, add_profile, add_unit, place_line
+from .place import PLACE_MAP, add_person, add_profile, add_unit, addAll, drawMaster, masterLine, place_line, places
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -50,7 +50,7 @@ class Files:
     def __init__(self, a):
         self.romfs, self.edited = a.romfs, {}
         self.out = {"Growth.bin": a.o_growth, "Item.bin": a.o_item, "Skill.bin": a.o_skill}
-        self.placed = {}   # with my eshmel's place; every part starts from these
+        self.placed = {}   # with my eshmel's slot; every part starts from these
 
     def vanilla(self, name):
         return self.placed[name] if name in self.placed else load(self.romfs, "GameData", *name.split("/"))
@@ -228,7 +228,7 @@ def arts_main(a, files, person_data, look):
 
 def duels_main(a, files, person_data, look, mapping):
     vanilla = files.vanilla("Person.bin")
-    pooled = kasumi_character(look) if look and mapping is not None else None
+    pooled = kasumi_character(look) if look else None
     cands = rd.look_candidates(Person(vanilla), pooled, rd.dietrich_slot(mapping), mapping is not None)
     duels = rd.plan(a.seed, vanilla, files.vanilla("Job.bin"), files.vanilla("Item.bin"), rd.draw_looks(a.seed, cands),
                     rd.draw_arts(a.seed, bool(a.arts)))
@@ -377,16 +377,24 @@ def parts_main(a, files, edited, look, mapping):
     return edited
 
 
-def place_main(a, files, look):
-    """Adds my eshmel's place to the files, before every part."""
-    person = add_person(files.vanilla("Person.bin"), look)
-    unit = add_unit(files.vanilla(PLACE_MAP))
-    profile = add_profile(files.vanilla("Profile.bin"), look)
-    files.placed = {"Person.bin": person, PLACE_MAP: unit, "Profile.bin": profile}
-    for name in files.placed:
-        print(place_line(name, files.placed[name]))
-    write(unit, a.o_dispos, PLACE_MAP.split("/")[1])
-    write(profile, a.o_profile)
+def place_main(a, files, crowd):
+    """Before every part; the map follows once the weapons are known."""
+    for name, edit in (("Person.bin", add_person), ("Profile.bin", add_profile)):
+        files.placed[name] = addAll(edit, files.vanilla(name), crowd)
+        print(place_line(name, crowd, files.placed[name]))
+    write(files.placed["Profile.bin"], a.o_profile)
+
+
+def master_main(a, files, edited, crowd):
+    edited, crowd[0].weapon, job = drawMaster(edited, a.seed, rc.Jobs(files.vanilla("Job.bin")), rc.Weapons(files.vanilla("Item.bin")))
+    print(masterLine(job, crowd[0].weapon, edited))
+    return edited
+
+
+def place_map_main(a, files, crowd):
+    files.placed[PLACE_MAP] = addAll(add_unit, files.vanilla(PLACE_MAP), crowd)
+    print(place_line(PLACE_MAP, crowd, files.placed[PLACE_MAP]))
+    write(files.placed[PLACE_MAP], a.o_dispos, PLACE_MAP.split("/")[1])
 
 
 def units_main(a, data, person, look):
@@ -412,7 +420,7 @@ def units_main(a, data, person, look):
     return edited, mapping
 
 
-def assets_main(a, files, person, mapping, look):
+def assets_main(a, files, person, mapping, looks):
     """Returns the look Martila is shown in, or None."""
     face = None
     blazeSets = 0
@@ -422,7 +430,7 @@ def assets_main(a, files, person, mapping, look):
         write(sets, a.o_animset)
 
     if os.path.exists(os.path.join(a.romfs, "GameData", "AssetTable.bin")):
-        assets, changes = apply_assets(files.vanilla("AssetTable.bin"), swaps=asset_swaps(mapping), kasumi=look,
+        assets, changes = apply_assets(files.vanilla("AssetTable.bin"), swaps=asset_swaps(mapping), kasumi=looks,
                                        generals=generals(person.b.d, mapping))
         print(part3_line(changes))
         print(generals_line(changes))
@@ -460,9 +468,9 @@ def assets_main(a, files, person, mapping, look):
     return face
 
 
-def kasumi_assets_main(a, files, look):
-    """Units off: only her look."""
-    assets, changes = apply_assets(files.vanilla("AssetTable.bin"), kasumi=look, others=False)
+def kasumi_assets_main(a, files, looks):
+    """Units off: only Kasumi's look."""
+    assets, changes = apply_assets(files.vanilla("AssetTable.bin"), kasumi=looks, others=False)
     print(assets_line(changes, assets))
     assets, outfits = apply_outfits(assets, [], [])
     print(outfit_line(outfits, assets))
@@ -523,21 +531,27 @@ def texts_main(a):
             write(msbt, a.o_msg, "%s_%s.msbt" % (lang, name))
 
 
-def voices_main(a, look):
+def voices_main(a, looks):
+    codes = list(dict.fromkeys((k.eshmel_voice(), k.voice()) for k in looks))
     for name in VOICE_FILES:
         if not os.path.exists(os.path.join(a.romfs, "Sound", name + ".bin")):
             continue
-        out, n = add_voice(load(a.romfs, "Sound", name + ".bin"), look.eshmel_voice(), look.voice())
-        print(voices_line(name, look.eshmel_voice(), look.voice(), n))
+        out = load(a.romfs, "Sound", name + ".bin")
+        for src, dst in codes:
+            out, n = add_voice(out, src, dst)
+            print(voices_line(name, src, dst, n))
         write(out, a.o_voices, name + ".bin")
 
     folder = os.path.join(a.romfs, "Sound", "Data", "Voice")
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if not (name.startswith(VOICE_DATA) and name.endswith(".elf.zst")):
             continue
-        out, n = add_events(load(folder, name), look.eshmel_voice(), look.voice())
-        if n != (0, 0):
-            print(events_line(name, look.eshmel_voice(), look.voice(), n))
+        data = out = load(folder, name)
+        for src, dst in codes:
+            out, n = add_events(out, src, dst)
+            if n != (0, 0):
+                print(events_line(name, src, dst, n))
+        if out != data:
             write(out, a.o_voices, name[:-len(".zst")])
 
 
@@ -546,7 +560,7 @@ def kasumi_rigs_main(a, files, look):
     src = look.rig()
     rig = {kind: load(a.romfs, "UI", "Face", src, src + "." + kind) for kind in RIG_FILES}
 
-    for dst, uw in ((KASUMI_FACE, False), (KASUMI_FACE_UW, True)):
+    for dst, uw in zip(look.faces(), (False, True)):
         for kind in RIG_FILES:
             # >> the Underworld rig: the colours go into the texture, the slots stay white <<
             if uw and kind == "skel.zst":
@@ -608,8 +622,7 @@ def main(argv=None):
     ap.add_argument("--seed", type=int, required=True, help="the [rand] randomize_seed the game logged")
     ap.add_argument("--force", default="", help="as [rand] randomize_force, e.g. Anh=Tro,Lin=Kou")
     ap.add_argument("--eshmel", choices=["off", "on", "hood"], default="off",
-                    help="as [rand] randomize_eshmel: the second Eshmel in the pool and in the last battle (hood: always hooded; "
-                         "with --no-units too)")
+                    help="as [rand] randomize_eshmel: the second Eshmel in the pool (hood: always hooded)")
 
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
@@ -621,13 +634,13 @@ def main(argv=None):
                                     "and the second Eshmel's lines, Person.msbt and Roster.msbt with the new names and titles, the "
                                     "Martila files (MARTILA_FILES) that changed (and with --duels its SubQuest.msbt) here, as "
                                     "<language>_<name>.msbt, uncompressed")
-    ap.add_argument("--o-voices", help="with the second Eshmel: write the voice lists (Sound/V_EN.bin, V_JP.bin) with her clips and the "
-                                       "voice events (Sound/Data/Voice/data_sound_V_System_*.elf, uncompressed) with hers here")
-    ap.add_argument("--o-models", help="with the hooded second Eshmel: write her glowing head's edited file (Character/HD/KsmF01) here, "
+    ap.add_argument("--o-voices", help="write the voice lists (Sound/V_EN.bin, V_JP.bin) with Kasumi's and the second Eshmel's clips and the "
+                                       "voice events (Sound/Data/Voice/data_sound_V_System_*.elf, uncompressed) with theirs here")
+    ap.add_argument("--o-models", help="write Kasumi's glowing head's edited file (Character/HD/KsmF01) here, "
                                        "as HD_KsmF01.matb, uncompressed (its model is an exact copy)")
     ap.add_argument("--o-rigs", help="write the portrait rigs with their eye slots renamed (EYE_RIGS) here, as <n>.skel, uncompressed")
-    ap.add_argument("--o-kasumi", help="write the second Eshmel's portrait rigs (UI/Face/900, 901) here, as 900.atlas, 900.bntx, "
-                                       "900.skel, 900.spdb and the same for 901, uncompressed")
+    ap.add_argument("--o-kasumi", help="write the portrait rigs (UI/Face/900, 901; a random second Eshmel: 902, 903) here, as 900.atlas, 900.bntx, "
+                                       "900.skel, 900.spdb and so on, uncompressed")
 
     ap.add_argument("--diadems", action="store_true", help="as [rand] randomize_diadems = on")
     ap.add_argument("--no-units", action="store_true", help="as [rand] randomize_units = off (with --diadems: the Diadems only)")
@@ -685,27 +698,29 @@ def main(argv=None):
 
 def run(a):
     files = Files(a)
-    look = draw_kasumi(a.seed, a.eshmel == "hood" or a.no_units) if a.eshmel != "off" else None   # units off -> always Kasumi
-    if look:
-        place_main(a, files, look)
+    look = draw_kasumi(a.seed, a.eshmel == "hood") if a.eshmel != "off" and not a.no_units else None
+    crowd = places(look)
+    looks = [place.look for place in crowd]
+    place_main(a, files, crowd)
     data = files.vanilla("Person.bin")
     person = Person(data)   # a damaged one stops here
     edited, mapping = (data, None) if a.no_units else units_main(a, data, person, look)
+    if look and not look.hood:
+        edited = master_main(a, files, edited, crowd)
+    place_map_main(a, files, crowd)
     edited = parts_main(a, files, edited, look, mapping)
 
-    if not a.no_units:
-        face = assets_main(a, files, person, mapping, look)
+    if a.no_units:
+        kasumi_assets_main(a, files, looks)
+    else:
+        face = assets_main(a, files, person, mapping, looks)
         lines_main(a, mapping, look, face)
         eye_rigs_main(a)
-    elif look:
-        kasumi_assets_main(a, files, look)
-    if not a.no_units or look:
-        texts_main(a)
-    if look:
-        voices_main(a, look)
-        kasumi_rigs_main(a, files, look)
-        if look.hood:
-            kasumi_eyes_main(a)
+    texts_main(a)
+    voices_main(a, looks)
+    for k in looks:
+        kasumi_rigs_main(a, files, k)
+    kasumi_eyes_main(a)
     write(edited, a.o)
     if a.o and not a.no_units:
         print("wrote %s (sha256 %s)" % (a.o, hashlib.sha256(edited).hexdigest()))

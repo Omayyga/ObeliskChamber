@@ -11,7 +11,7 @@ import gamedata_edit
 
 from .assets import MAHNA_AID, UNDERWORLD
 from .common import fnv1a64
-from .units import KASUMI_AID
+from .units import KASUMI_AID, SECOND_AID
 
 T_ANIMSET = "AnimSet(バトル用)"   # バトル用 [for battle]
 MOTIONS = ("BlazeArts1", "BlazeArts2", "BlazeArts3")
@@ -171,7 +171,7 @@ def lookEntries(swaps):
     out = []
     for slot, rep, _, crossed in swaps:
         own, others = SLOTS[slot]
-        keeps = rep == KASUMI_AID or (rep in SLOTS and rep not in NO_OVERBLAZE)
+        keeps = rep in (KASUMI_AID, SECOND_AID) or (rep in SLOTS and rep not in NO_OVERBLAZE)
         for terms, name in [([rep], own)] + [([rep, term], name) for term, name in others]:
             name = NEW_SETS.get(name, name) if keeps else name
             out.append((terms, otherSex(name) if crossed else name))

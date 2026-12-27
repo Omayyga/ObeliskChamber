@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import gamedata_bin as gb  # noqa: E402
 from randomizer import titles as rt, units as ru  # noqa: E402
 from randomizer.tests.builders import ROMFS, Builder, table  # noqa: E402
-from randomizer.place import add_person, add_profile  # noqa: E402
+from randomizer.place import add_person, add_profile, addAll, places  # noqa: E402
 
 CAI, GUZ, TRO, MNA = "PRF_カイ", "PRF_グザラン", "PRF_トロイア", "PRF_マーナ"   # カイ [Cai], グザラン [Guzran], トロイア [Troy], マーナ [Mahna]
 FROM1, FROM2, IN3, OWN = "1部以降", "2部以降", "3部", "2部クリア_カイ篇"   # [from Part 1 on], [from Part 2 on], [Part 3], [Cai's route cleared]
@@ -90,7 +90,8 @@ class TestTitlesInGame(unittest.TestCase):
 
         for seed in range(1, 6):
             look = ru.draw_kasumi(seed, seed == 1)
-            person, data = ru.Person(add_person(load("Person.bin"), look)), add_profile(load("Profile.bin"), look)
+            crowd = places(look)
+            person, data = ru.Person(addAll(add_person, load("Person.bin"), crowd)), addAll(add_profile, load("Profile.bin"), crowd)
             vanilla = gb.GameDataBin(data)
             t = vanilla.table(rt.F_PROFILE)
             mapping, _ = ru.make_mapping(person, seed, kasumi=ru.kasumi_character(look))

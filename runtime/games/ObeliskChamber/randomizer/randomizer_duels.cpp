@@ -217,7 +217,7 @@ std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin
     // >> who is in Dietrich's slot <<
     const std::vector<Character> cs = characters(vb, vt);
     Character kasumi;
-    kasumi.ident = kKasumiIdent, kasumi.mpid = g_kasumi.mpid(), kasumi.aid = kKasumiAid, kasumi.gender = g_kasumi.gender();
+    kasumi.ident = kKasumiIdent, kasumi.mpid = g_kasumi.mpid(), kasumi.aid = g_kasumi.aid(), kasumi.gender = g_kasumi.gender();
     kasumi.kasumi = true;
     std::string dietrich = kDietrich;
     if (g_set.on) {
@@ -225,7 +225,7 @@ std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin
 
         const auto sw = dit == cs.end() ? g_swaps.end() : g_swaps.find(dit->aid);
         if (sw != g_swaps.end()) {
-            if (sw->second == kKasumiAid) dietrich = kKasumiIdent;
+            if (sw->second == g_kasumi.aid()) dietrich = kKasumiIdent;
             for (const Character& c : cs)
                 if (c.aid == sw->second) dietrich = c.ident;
         }

@@ -6,7 +6,7 @@ import struct
 
 import gamedata_bin
 
-from .units import ESHMEL_AID
+from .units import ESHMEL_AID, KASUMI_FACE
 
 # >> the Underworld effect only turns an eye red when its slot is named 00_eye, 00_eye_w or 00_eye_hi (or with _l, _r) <<
 # >> these portraits name theirs differently, so the slots are renamed <<
@@ -19,9 +19,6 @@ EYE_SLOTS = {"eye": "00_", "eye_w": "00_", "eye_hi": "00_", "eye_l": "00_", "eye
 
 # >> the game tints Eshmel's portraits, rigs 015 and 016, in the save's avatar colours, and no others: my eshmel came out white <<
 # >> so she has a rig of her own, with her colours in it; the game has no 9xx folder <<
-KASUMI_LOOK = "カスミ"   # [Kasumi]
-KASUMI_FACE = "900"
-KASUMI_FACE_UW = "901"   # her Underworld portrait
 
 CLIP_SLOT_SUFFIX = "_Clipping"
 CLIP_END_SUFFIX = "_Clipping_End"

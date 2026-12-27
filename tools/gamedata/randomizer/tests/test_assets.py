@@ -562,7 +562,7 @@ class TestOutfitsInGame(unittest.TestCase):
     def test_hood(self):
         """My hooded eshmel: in a class she wears the class outfit and no hood; with the default outfit her hood, as before."""
         with open(os.path.join(ROMFS, "GameData", "AssetTable.bin"), "rb") as fh:
-            before, _ = ra.apply_assets(fh.read(), kasumi=ru.draw_kasumi(1, hood=True))
+            before, _ = ra.apply_assets(fh.read(), kasumi=[ru.draw_kasumi(1, hood=True)])
         after, changes = ra.apply_outfits(before)
         self.assertIn(", 2 second Eshmel hood entries, 1 hooded heads in a class, ", ra.outfit_line(changes, after))
 

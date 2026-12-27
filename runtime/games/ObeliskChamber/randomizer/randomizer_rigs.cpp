@@ -28,7 +28,7 @@ const EyeSlot kEyeSlots[] = {{"eye", "00_"},      {"eye_w", "00_"},   {"eye_hi",
                              {"00_eyewhite", "00_Eye_W"}, {"00_eye_highlight", "00_Eye_Hi"}, {"04_eye", "00_Eye"},
                              {"04_eye_w", "00_Eye_W"},    {"04_eye_hi", "00_Eye_Hi"}};
 
-std::vector<uint8_t> g_kasumi_uw_atlas, g_kasumi_uw_skel;   // kept for 901's texture
+std::unordered_map<std::string, std::vector<uint8_t>> uwAtlas, uwSkel;   // by folder; kept for the Underworld texture
 
 // >> reads a Spine 4.1 skeleton as far as its slots and renames the eyes; empty if it is another format or a name is taken <<
 std::vector<uint8_t> rename_eye_slots(const std::vector<uint8_t>& d, std::vector<std::pair<std::string, std::string>>* renames) {
@@ -1083,7 +1083,7 @@ std::vector<uint8_t> kasumi_rig_file(const std::string& kind, const std::vector<
 }
 
 std::string kasumi_rig_kind(const std::string& key, std::string* dst = nullptr) {
-    for (const char* folder : {kKasumiFace, kKasumiFaceUw}) {
+    for (const char* folder : {kKasumiFace, kKasumiFaceUw, kSecondFace, kSecondFaceUw}) {
         const std::string pre = std::string("/ui/face/") + folder + "/" + folder + ".";
         if (key.rfind(pre, 0) != 0) continue;
         const std::string kind = key.substr(pre.size());
@@ -1096,7 +1096,7 @@ std::string kasumi_rig_kind(const std::string& key, std::string* dst = nullptr) 
 
 // >> these need the colours, so they come after AssetTable.bin <<
 bool kasumi_rig_late(const std::string& kind, const std::string& dst) {
-    return (dst == kKasumiFace && kind == "skel.zst") || (dst == kKasumiFaceUw && kind == "bntx.zst");
+    return kind == (dst == kKasumiFace || dst == kSecondFace ? "skel.zst" : "bntx.zst");
 }
 
 bool match_kasumi_rig(const std::string& key) {
@@ -1115,6 +1115,9 @@ void edit_kasumi_rig(const NxModFile* file, void*) {
     const std::string key = lower(file->path ? file->path : "");
     std::string dst;
     const std::string kind = kasumi_rig_kind(key, &dst);
+    const auto found = std::find_if(eshmelLooks.begin(), eshmelLooks.end(), [&](const KasumiLook& k) { return dst == k.face() || dst == k.faceUw(); });
+    if (found == eshmelLooks.end()) return;
+    const KasumiLook& look = *found;
     const bool zst = kind.ends_with(".zst");
     std::vector<uint8_t> data(file->data, file->data + file->size);
 
@@ -1132,26 +1135,27 @@ void edit_kasumi_rig(const NxModFile* file, void*) {
         }
     }
 
-    if (kasumi_rig_late(kind, dst) && !g_kasumi_coloured)
+    if (kasumi_rig_late(kind, dst) && !look.coloured)
         NXLOG_W(kTag, "randomizer: %s: edited before AssetTable.bin, so without the colours", file->path);
-    const bool uw = dst == kKasumiFaceUw;
-    if (uw && kind == "atlas.zst") g_kasumi_uw_atlas = data;
-    if (uw && kind == "skel.zst") g_kasumi_uw_skel = data;
+    const bool uw = dst == look.faceUw();
+    if (uw && kind == "atlas.zst") uwAtlas[dst] = data;
+    if (uw && kind == "skel.zst") uwSkel[dst] = data;
+    const std::vector<uint8_t>&atlas = uwAtlas[dst], &skel = uwSkel[dst];
 
-    // >> 901 has her colours in its texture, so its slots are white <<
+    // >> 901 and 903 have the colours in their texture, so their slots are white <<
     static const std::string kWhite[3] = {std::string(4, '\xff'), std::string(4, '\xff'), std::string(4, '\xff')};
     const bool bake = uw && kind == "bntx.zst";
-    if (bake && (g_kasumi_uw_atlas.empty() || g_kasumi_uw_skel.empty()))
+    if (bake && (atlas.empty() || skel.empty()))
         NXLOG_W(kTag, "randomizer: %s: its atlas or skeleton was not seen first: not baked", file->path);
-    const bool baked = bake && !g_kasumi_uw_atlas.empty() && !g_kasumi_uw_skel.empty();
+    const bool baked = bake && !atlas.empty() && !skel.empty();
 
-    const std::vector<std::string> skins = {"default", g_kasumi.face_skin()};
+    const std::vector<std::string> skins = {"default", look.face_skin()};
     std::string note;
-    const std::string(*colours)[3] = uw && kind == "skel.zst" ? &kWhite : &g_kasumi_colours;
-    std::vector<uint8_t> out = kasumi_rig_file(kind, data, g_kasumi.rig(), dst, uw && kind == "skel.zst", *colours,
-                                               baked ? &g_kasumi_uw_atlas : nullptr, baked ? &g_kasumi_uw_skel : nullptr, &skins, &note);
+    const std::string(*colours)[3] = uw && kind == "skel.zst" ? &kWhite : &look.colours;
+    std::vector<uint8_t> out = kasumi_rig_file(kind, data, look.rig(), dst, uw && kind == "skel.zst", *colours,
+                                               baked ? &atlas : nullptr, baked ? &skel : nullptr, &skins, &note);
 
-    NXLOG_I(kTag, "randomizer: UI/Face/%s/%s.%s: from %s: %s", dst.c_str(), dst.c_str(), kind.c_str(), g_kasumi.rig().c_str(), note.c_str());
+    NXLOG_I(kTag, "randomizer: UI/Face/%s/%s.%s: from %s: %s", dst.c_str(), dst.c_str(), kind.c_str(), look.rig().c_str(), note.c_str());
     if (out.empty()) g_damage = note;
     if (out.empty()) return;
 

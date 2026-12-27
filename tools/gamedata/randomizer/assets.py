@@ -10,7 +10,6 @@ import gamedata_edit
 
 from .common import fnv1a64
 from .units import ESHMEL_HOOD, KASUMI_AID, kasumi_alternatives
-from .rigs import KASUMI_FACE, KASUMI_FACE_UW, KASUMI_LOOK
 
 # >> a unit of the Underworld Army has the keyword SID_冥界兵 [Underworld Soldier], which gives it its Underworld look <<
 # >> these characters only have that look, so they get a living one too <<
@@ -89,7 +88,7 @@ KASUMI_EYE_VALUES = (("EyeGradationBottomColor", (0x3f42a993, 0x3f3bc6a8, 0x3ee5
                      ("BlackEyeEmissionIntensity", (0x40c00000,)))   # 6.0; the plain head has 1.0
 
 
-def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, cutscene_faces=CUTSCENE_FACES, kasumi=None, generals=None, others=True):
+def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, cutscene_faces=CUTSCENE_FACES, kasumi=(), generals=None, others=True):
     """The looks and portraits. Returns (bytes, what changed); steps 3, 4 and 8 need swaps (units.asset_swaps).
     others: off with the units, when only my eshmel is new: step 5 alone.
 
@@ -172,22 +171,24 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
 
     # >> 5. my eshmel: copies of the Eshmel portrait her draw names, with the face of her own rig <<
     kasumi_alts = []   # its place, the look entry, the new alternatives
-    if kasumi is not None:
-        src = fids.get("FID_" + kasumi.portrait())
+    for k in kasumi:
+        src = fids.get("FID_" + k.portrait())
         face = b.string(src + f_face) if src is not None else None
-        if not face or "_" not in face or "FID_" + KASUMI_LOOK in fids or "FID_" + KASUMI_LOOK + "冥闘士" in fids:
-            changes.append("FID_%s: skipped" % KASUMI_LOOK)
-        else:
-            skin = face[face.index("_"):]
-            new_faces.append((src, "FID_" + KASUMI_LOOK, 0, kasumi.voice(), KASUMI_FACE + skin))
-            new_faces.append((src, "FID_" + KASUMI_LOOK + "冥闘士", 1, kasumi.voice(), KASUMI_FACE_UW + skin))
-            new_looks.append(([KASUMI_AID], KASUMI_LOOK, False))
-            new_looks.append(([KASUMI_AID, UNDERWORLD], KASUMI_LOOK + "冥闘士", True))
+        name = k.name()
+        if not face or "_" not in face or "FID_" + name in fids or "FID_" + name + "冥闘士" in fids:
+            changes.append("FID_%s: skipped" % name)
+            continue
 
-        for i, r in enumerate(entries):
-            alts = kasumi_alternatives(conds[r], kasumi)
-            if alts and b.u32(r + f_cond) >> 16 == 16:
-                kasumi_alts.append((i, r, alts))
+        skin = face[face.index("_"):]
+        new_faces.append((src, "FID_" + name, 0, k.voice(), k.faces()[0] + skin))
+        new_faces.append((src, "FID_" + name + "冥闘士", 1, k.voice(), k.faces()[1] + skin))
+        new_looks.append(([k.aid()], name, False))
+        new_looks.append(([k.aid(), UNDERWORLD], name + "冥闘士", True))
+
+    for i, r in enumerate(entries):
+        alts = [alt for k in kasumi for alt in kasumi_alternatives(conds[r], k)]
+        if alts and b.u32(r + f_cond) >> 16 == 16:
+            kasumi_alts.append((i, r, alts))
 
     def underworld_look(aid):
         """A character's Underworld look after steps 1 and 2: the new one, else the last entry's."""

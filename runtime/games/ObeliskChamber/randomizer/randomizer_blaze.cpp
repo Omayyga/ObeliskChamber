@@ -208,7 +208,7 @@ std::vector<LookEntry> lookEntries(const std::vector<BlazeSwap>& swaps) {
     std::vector<LookEntry> out;
     for (const BlazeSwap& swap : swaps) {
         const Slot& slot = *findSlot(swap.slot);
-        const bool keeps = swap.rep == kKasumiAid || (findSlot(swap.rep) && swap.rep != kMahnaAid && swap.rep != kCohenAid);
+        const bool keeps = swap.rep == kKasumiAid || swap.rep == kSecondAid || (findSlot(swap.rep) && swap.rep != kMahnaAid && swap.rep != kCohenAid);
         const auto pick = [&](const std::string& set) {
             const std::string name = keeps ? blazeOnly(set) : set;
             return swap.crossed ? otherSex(name) : name;

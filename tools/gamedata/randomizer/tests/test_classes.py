@@ -8,7 +8,7 @@ import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
 from randomizer import classes as rc, spells as rs, units as ru  # noqa: E402
 from randomizer.common import SplitMix64  # noqa: E402
-from randomizer.place import add_person  # noqa: E402
+from randomizer.place import add_person, addAll, places  # noqa: E402
 from randomizer.tests.builders import ROMFS, ROWS, person  # noqa: E402
 
 H = gb.HEADER
@@ -414,7 +414,7 @@ class TestClassesInGame(unittest.TestCase):
         look = None
         if units:
             look = ru.draw_kasumi(seed, False) if kasumi else None
-            person = add_person(person, look) if look else person
+            person = addAll(add_person, person, places(look)) if look else person
             p = ru.Person(person)
             mapping, _ = ru.make_mapping(p, seed, ru.POOL, {}, ru.kasumi_character(look) if look else None)
             person, _, _ = ru.apply(person, mapping)

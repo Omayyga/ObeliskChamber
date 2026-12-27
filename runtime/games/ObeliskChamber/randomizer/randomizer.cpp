@@ -18,8 +18,7 @@ KasumiLook kasumi_egg() {
 // >> randomizer_internal.h says what each is <<
 Settings g_set;
 KasumiLook g_kasumi;
-std::string g_kasumi_colours[3];
-bool g_kasumi_coloured = false;
+std::vector<KasumiLook> eshmelLooks;
 
 std::unordered_map<std::string, std::string> g_swaps;
 std::unordered_map<std::string, std::string> g_speakers;
@@ -38,7 +37,7 @@ std::vector<Character> characters(const Bin& b, const PersonTable& t) {
     for (uint32_t i = 0; i < t.count; ++i) {
         const uint64_t rec = t.first + uint64_t(t.rec_size) * i;
         const char* ident = b.string(rec + t.f_ident);
-        if (!ident || !*ident) continue;
+        if (!ident || !*ident || std::strcmp(ident, kStandIdent) == 0) continue;
         if (!b.is_ptr(rec + t.f_aid) || b.is_ptr(rec + t.f_reuse) || !b.is_ptr(rec + 8)) continue;
         if (std::any_of(out.begin(), out.end(), [&](const Character& c) { return c.ident == ident; })) continue;
 
@@ -113,7 +112,7 @@ std::vector<std::vector<std::string>> kasumi_alternatives(const std::vector<std:
         std::vector<std::string> nw;
         bool ok = true;
         for (const std::string& t : alt) {
-            if (t == kEshmelAid) nw.push_back(kKasumiAid);
+            if (t == kEshmelAid) nw.push_back(look.aid());
             else if (!is_avatar_term(t)) nw.push_back(t);
             else if (std::find(terms.begin(), terms.end(), t) == terms.end()) {
                 ok = false;
@@ -217,6 +216,10 @@ void edit_person(const NxModFile* file, void*) {
     std::vector<uint8_t> out(file->data, file->data + file->size);
     int changed = 0;
     if (g_set.on) edit_person_units(b, t, &out, &changed);
+    if (masterPlace()) {
+        const std::vector<uint8_t> drawn = drawPlace(out);
+        if (!drawn.empty()) out = drawn, ++changed;
+    }
 
     if (g_set.diadems) {
         log_diadems(g_set.seed, g_diadems, g_treasure);
@@ -274,7 +277,7 @@ void edit_person_units(const Bin& b, const PersonTable& t, std::vector<uint8_t>*
     std::vector<uint8_t>& out = *out_p;
     const std::vector<Character> cs = characters(b, t);
     Character kasumi;
-    kasumi.ident = kKasumiIdent, kasumi.mpid = g_kasumi.mpid(), kasumi.aid = kKasumiAid, kasumi.gender = g_kasumi.gender(), kasumi.kasumi = true;
+    kasumi.ident = kKasumiIdent, kasumi.mpid = g_kasumi.mpid(), kasumi.aid = g_kasumi.aid(), kasumi.gender = g_kasumi.gender(), kasumi.kasumi = true;
     const Mapping mapping = make_mapping(cs, g_set.seed, g_set.force, g_set.eshmel ? &kasumi : nullptr);
 
     g_swaps.clear();
@@ -452,23 +455,23 @@ std::set<std::string> some(std::initializer_list<std::pair<bool, const char*>> f
 namespace nxrt::games::ObeliskChamber {
 using namespace randomizer;
 
-// >> what my eshmel needs besides Person.bin and AssetTable.bin <<
+// >> what the new looks need besides Person.bin and AssetTable.bin <<
 void addKasumi() {
-    // >> her portrait rigs, 900 and 901: copies of 015 or 016, edited as they load <<
-    const std::string src = g_kasumi.rig();
+    // >> the portrait rigs, 900 to 903: copies of 015 or 016, edited as they load <<
     bool ok = true;
-    for (const std::string dst : {kKasumiFace, kKasumiFaceUw})
-        for (const char* kind : kRigFiles)
-            ok = services::modapi::add_runtime_copy("randomizer", "/UI/Face/" + src + "/" + src + "." + kind,
-                                                    "/UI/Face/" + dst + "/" + dst + "." + kind) && ok;
+    for (const KasumiLook& k : eshmelLooks)
+        for (const std::string dst : {k.face(), k.faceUw()})
+            for (const char* kind : kRigFiles)
+                ok = services::modapi::add_runtime_copy("randomizer", "/UI/Face/" + k.rig() + "/" + k.rig() + "." + kind,
+                                                        "/UI/Face/" + dst + "/" + dst + "." + kind) && ok;
     ok = add_edit(&match_kasumi_rig, &edit_kasumi_rig, {"the second Eshmel"}) && ok;
     // >> late: AssetTable.bin gives the colours <<
     ok = add_edit(&match_kasumi_late, &edit_kasumi_rig, {"the second Eshmel"}, true) && ok;
     if (!ok) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's portrait rig");
 
     // >> the hood's glowing head <<
-    if (g_kasumi.hood) add_kasumi_eyes();
-    // >> her voice: Eshmel's clips and events of her sex, under her own code <<
+    add_kasumi_eyes();
+    // >> the voices: Eshmel's clips and events of their sex, under a code of their own <<
     if (!add_edit(&match_voices, &edit_voices, {"the second Eshmel"}))
         NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's voice clips");
     if (!add_edit(&match_voice_events, &edit_voice_events, {"the second Eshmel"}))
@@ -539,10 +542,9 @@ void randomizer_install() {
     }
 
     g_set.force = config_get_str("rand", "randomize_force", "");
-    if (g_set.eshmel) {
-        g_kasumi = draw_kasumi(g_set.seed, g_set.eshmel == 2 || !g_set.on);   // units off -> always Kasumi
-        if (!addPlace()) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's place");
-    }
+    if (!g_set.on) g_set.eshmel = 0;   // no pool to join
+    if (g_set.eshmel) g_kasumi = draw_kasumi(g_set.seed, g_set.eshmel == 2);
+    if (!addPlace()) NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's slot");
 
     if (g_set.diadems) {
         const std::vector<std::string> idents(std::begin(kPool), std::end(kPool));
@@ -599,8 +601,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to edit the subquest rewards");
 
     // >> the spells, and the weapons other parts read; before Person.bin in path order <<
-    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops) &&
-        !add_edit(&match_item, &edit_item, some({{g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
+    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops || masterPlace()) &&
+        !add_edit(&match_item, &edit_item, some({{masterPlace(), "the second Eshmel"}, {g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
 
     // >> Item.bin goes on: shops, crates, then the unbound copies <<
@@ -617,8 +619,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
 
     // >> the classes, and what other parts read of Job.bin <<
-    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops) &&
-        !add_edit(&match_job, &edit_job, some({{g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
+    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops || masterPlace()) &&
+        !add_edit(&match_job, &edit_job, some({{masterPlace(), "the second Eshmel"}, {g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
 
     // >> read before its edits <<
@@ -659,21 +661,20 @@ void randomizer_install() {
         const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal && !g_set.gifts && !g_set.arts &&
                          !g_set.duels) ||
                         add_edit(&match_person, &edit_person, person);
-        NXLOG_I(kTag, "randomizer: units off, seed %" PRIu64 "%s%s%s", g_set.seed, g_set.eshmel ? ", second Eshmel (hood)" : "", extras.c_str(),
+        NXLOG_I(kTag, "randomizer: units off, seed %" PRIu64 "%s%s", g_set.seed, extras.c_str(),
                 ok ? " (the GameData files are edited as they load)" : ": too late to edit the files, applies at the next start");
-        if (!g_set.eshmel) return;
         msg_names_install();
         addTitles();
         addKasumi();
         if (!add_edit(&match_assets, &edit_assets, {"the second Eshmel"}, true))
-            NXLOG_W(kTag, "randomizer: too late to add the second Eshmel's look");
+            NXLOG_W(kTag, "randomizer: too late to add Kasumi's look");
         return;
     }
 
     msg_names_install();   // Katarina's and the second Eshmel's names
     if (!add_edit(&match_eye_rig, &edit_eye_rig, {"units"}))
         NXLOG_W(kTag, "randomizer: too late to rename the portrait rigs' eye slots");
-    if (g_set.eshmel) addKasumi();
+    addKasumi();
 
     if (!add_edit(&match_quotes, &edit_quotes, {"units"}, true))
         NXLOG_W(kTag, "randomizer: too late to rewrite the level-up, death and retreat speakers");

@@ -647,54 +647,57 @@ void edit_assets(const NxModFile* file, void*) {
         std::vector<Strings> alts;
     };
     std::vector<KasumiAlts> kasumi_alts;
-    if (g_set.eshmel) {
-        const std::string look = kKasumiLook;
-        const auto src = fids.find("FID_" + g_kasumi.portrait());
+    for (KasumiLook& k : eshmelLooks) {
+        const std::string look = k.name();
+        const auto src = fids.find("FID_" + k.portrait());
         std::string face = src == fids.end() ? std::string() : str(src->second + f_face);
 
         if (face.find('_') == std::string::npos || fids.count("FID_" + look) || fids.count("FID_" + look + suffix)) {
             ++changes;
         } else {
             const std::string skin = face.substr(face.find('_'));
-            new_faces.push_back({src->second, "FID_" + look, 0, g_kasumi.voice(), kKasumiFace + skin});
-            new_faces.push_back({src->second, "FID_" + look + suffix, 1, g_kasumi.voice(), kKasumiFaceUw + skin});
+            new_faces.push_back({src->second, "FID_" + look, 0, k.voice(), k.face() + skin});
+            new_faces.push_back({src->second, "FID_" + look + suffix, 1, k.voice(), k.faceUw() + skin});
 
-            new_looks.push_back({{kKasumiAid}, look, false});
-            new_looks.push_back({{kKasumiAid, underworld}, look + suffix, true});
+            new_looks.push_back({{k.aid()}, look, false});
+            new_looks.push_back({{k.aid(), underworld}, look + suffix, true});
         }
 
         uint32_t f_skin = 0, f_lip = 0, f_hair = 0;
         if (find_field(b, assets, kFieldSkin, 4, &f_skin) && find_field(b, assets, kFieldLip, 4, &f_lip) &&
             find_field(b, assets, kFieldHair, 4, &f_hair)) {
-            Strings want_skin = {kEshmelAid, g_kasumi.sex, kSkin + std::to_string(g_kasumi.skin), "Spine"};
-            Strings want_hair = {kEshmelAid, kHair + std::to_string(g_kasumi.hair), "Spine"};
+            Strings want_skin = {kEshmelAid, k.sex, kSkin + std::to_string(k.skin), "Spine"};
+            Strings want_hair = {kEshmelAid, kHair + std::to_string(k.hair), "Spine"};
             std::sort(want_skin.begin(), want_skin.end());
             std::sort(want_hair.begin(), want_hair.end());
 
             auto colour = [&](uint64_t at) {
                 std::string c(4, '\0');
-                for (int k = 0; k < 4; ++k) c[k] = static_cast<char>(b.u8(at + k));
+                for (int i = 0; i < 4; ++i) c[i] = static_cast<char>(b.u8(at + i));
                 return c;
             };
 
-            for (auto& c : g_kasumi_colours) c.clear();
+            for (auto& c : k.colours) c.clear();
             for (size_t i = 0; i < entries.size(); ++i)
                 for (Strings alt : conds[i]) {
                     std::sort(alt.begin(), alt.end());
-                    if (alt == want_skin) g_kasumi_colours[0] = colour(entries[i] + f_skin), g_kasumi_colours[1] = colour(entries[i] + f_lip);
-                    else if (alt == want_hair) g_kasumi_colours[2] = colour(entries[i] + f_hair);
+                    if (alt == want_skin) k.colours[0] = colour(entries[i] + f_skin), k.colours[1] = colour(entries[i] + f_lip);
+                    else if (alt == want_hair) k.colours[2] = colour(entries[i] + f_hair);
                 }
-            for (auto& c : g_kasumi_colours)
+            for (auto& c : k.colours)
                 if (c == std::string(4, '\0')) c.clear();
-            g_kasumi_coloured = true;
+            k.coloured = true;
         } else {
             NXLOG_W(kTag, "randomizer: %s: no colour fields: the second Eshmel's portrait is left uncoloured", file->path);
         }
 
-        for (size_t i = 0; i < entries.size(); ++i) {
-            std::vector<Strings> alts = kasumi_alternatives(conds[i], g_kasumi);
-            if (!alts.empty() && (b.u32(entries[i] + f_cond) >> 16) == 16) kasumi_alts.push_back({i, entries[i], std::move(alts)});
-        }
+    }
+
+    for (size_t i = 0; i < entries.size(); ++i) {
+        std::vector<Strings> alts;
+        for (const KasumiLook& k : eshmelLooks)
+            for (Strings& alt : kasumi_alternatives(conds[i], k)) alts.push_back(std::move(alt));
+        if (!alts.empty() && (b.u32(entries[i] + f_cond) >> 16) == 16) kasumi_alts.push_back({i, entries[i], std::move(alts)});
     }
 
     auto underworld_look = [&](const std::string& aid) {
@@ -1252,8 +1255,8 @@ void edit_assets(const NxModFile* file, void*) {
         lists += 8 * l.sets.size();
     }
 
-    if (g_set.eshmel)
-        NXLOG_I(kTag, "randomizer: AssetTable.bin: second Eshmel (%s): %zu look entries", g_kasumi.describe().c_str(), kasumi_alts.size());
+    for (const KasumiLook& k : eshmelLooks)
+        NXLOG_I(kTag, "randomizer: AssetTable.bin: new look %s (%s): %zu look entries in all", k.name(), k.describe().c_str(), kasumi_alts.size());
     std::vector<uint8_t> out = e.build();
     NXLOG_I(kTag, "randomizer: AssetTable.bin: %zu changes (fnv1a64 %016" PRIx64 ")", changes, fnv1a64(out));
 

@@ -85,15 +85,28 @@ std::vector<uint8_t> add_voice(const std::vector<uint8_t>& d, const std::string&
     return out;
 }
 
+std::vector<std::pair<std::string, std::string>> voiceCodes() {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const KasumiLook& k : eshmelLooks) {
+        const std::pair<std::string, std::string> code = {k.eshmel_voice(), k.voice()};
+        if (std::find(out.begin(), out.end(), code) == out.end()) out.push_back(code);
+    }
+    return out;
+}
+
 bool match_voices(const std::string& key) { return key == "/sound/v_en.bin" || key == "/sound/v_jp.bin"; }
 
 void edit_voices(const NxModFile* file, void*) {
     const std::string path = file_path(file);
-    const std::vector<uint8_t> d(file->data, file->data + file->size);
-    int added = 0;
-    const std::vector<uint8_t> out = add_voice(d, g_kasumi.eshmel_voice(), g_kasumi.voice(), &added);
-    NXLOG_I(kTag, "randomizer: %s: %d clips of %s added as %s", path.c_str(), added, g_kasumi.eshmel_voice().c_str(), g_kasumi.voice().c_str());
-    if (!out.empty()) file->replace(file, out.data(), out.size());
+    std::vector<uint8_t> d(file->data, file->data + file->size);
+    bool changed = false;
+    for (const auto& [src, dst] : voiceCodes()) {
+        int added = 0;
+        std::vector<uint8_t> out = add_voice(d, src, dst, &added);
+        NXLOG_I(kTag, "randomizer: %s: %d clips of %s added as %s", path.c_str(), added, src.c_str(), dst.c_str());
+        if (!out.empty()) d = std::move(out), changed = true;
+    }
+    if (changed) file->replace(file, d.data(), d.size());
 }
 
 // >> battle voices: each event of Eshmel's gets a copy with her code <<
@@ -490,19 +503,23 @@ void edit_voice_events(const NxModFile* file, void*) {
         return;
     }
 
-    int events_n = 0, voices_n = 0;
-    const std::vector<uint8_t> out = add_events(elf, g_kasumi.eshmel_voice(), g_kasumi.voice(), &events_n, &voices_n);
-    if (out.empty()) return;
+    bool changed = false;
+    for (const auto& [src, dst] : voiceCodes()) {
+        int events_n = 0, voices_n = 0;
+        std::vector<uint8_t> out = add_events(elf, src, dst, &events_n, &voices_n);
+        if (out.empty()) continue;
+        NXLOG_I(kTag, "randomizer: Sound/Data/Voice/%s: %d events and %d voices of %s added as %s", name.c_str(), events_n, voices_n,
+                src.c_str(), dst.c_str());
+        elf = std::move(out), changed = true;
+    }
+    if (!changed) return;
 
-    std::vector<uint8_t> comp(ZSTD_compressBound(out.size()));
-    const size_t csize = ZSTD_compress(comp.data(), comp.size(), out.data(), out.size(), 3);
+    std::vector<uint8_t> comp(ZSTD_compressBound(elf.size()));
+    const size_t csize = ZSTD_compress(comp.data(), comp.size(), elf.data(), elf.size(), 3);
     if (ZSTD_isError(csize)) {
         NXLOG_W(kTag, "randomizer: %s: zstd failed: left as it is", path.c_str());
         return;
     }
-
-    NXLOG_I(kTag, "randomizer: Sound/Data/Voice/%s: %d events and %d voices of %s added as %s", name.c_str(), events_n, voices_n,
-            g_kasumi.eshmel_voice().c_str(), g_kasumi.voice().c_str());
     file->replace(file, comp.data(), csize);
 }
 }  // namespace nxrt::games::ObeliskChamber::randomizer

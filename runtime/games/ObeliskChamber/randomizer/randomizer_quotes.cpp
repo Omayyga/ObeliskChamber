@@ -415,7 +415,7 @@ void edit_quotes(const NxModFile* file, void*) {
         if (!more.empty()) out = std::move(more);
     }
 
-    if (quotes && g_set.eshmel && !g_kasumi_speaker.empty()) {
+    if (quotes && !g_kasumi_speaker.empty()) {
         int added = 0;
         std::vector<uint8_t> more =
             copy_lines(out.empty() ? msbt : out, g_kasumi.eshmel_voice(), g_kasumi.voice(), g_kasumi_speaker, &added);

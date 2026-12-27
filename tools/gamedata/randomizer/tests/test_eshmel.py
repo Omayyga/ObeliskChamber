@@ -14,6 +14,7 @@ from randomizer.tests.builders import Builder, KON, KSM, ROWS, asset_table, pers
 class TestKasumi(unittest.TestCase):
     EGG = ru.KasumiLook(*ru.KASUMI_EGG, hood=True)
     LOOK = ru.KasumiLook("男", "C", "E", 7, 12)   # [male]
+    MAN = ru.KasumiLook("男", "C", "A", 1, 1)
 
     def test_draw(self):
         looks = [ru.draw_kasumi(seed) for seed in range(5000)]
@@ -52,13 +53,13 @@ class TestKasumi(unittest.TestCase):
                 ["AID_オルヘル", "3部"], ["AID_イシュマール", "肌色7", "肌色7"]]
 
         self.assertEqual(ru.kasumi_alternatives(alts, self.LOOK),
-                         [["AID_カスミ"], ["JID_闘士", "AID_カスミ", "3部"], ["AID_カスミ", "Spine"], ["AID_カスミ", "デモ"],
-                          ["AID_カスミ", "拠点"]])
+                         [[ru.SECOND_AID], ["JID_闘士", ru.SECOND_AID, "3部"], [ru.SECOND_AID, "Spine"], [ru.SECOND_AID, "デモ"],
+                          [ru.SECOND_AID, "拠点"]])
 
         hood = ru.kasumi_alternatives([["AID_イシュマール", "AID_イシュマールフード", "女", "頭部B", "!Spine", "!AID_フード無し"]], self.EGG)
         self.assertEqual(hood, [["AID_カスミ", "!Spine", "!AID_フード無し"]])
         self.assertEqual(ru.kasumi_alternatives([["AID_カイ"], ["AID_イシュマール", "頭部E"]], self.LOOK),
-                         [["AID_カスミ", "頭部E"]])   # no hairstyle E -> an ordinary condition
+                         [[ru.SECOND_AID, "頭部E"]])   # no hairstyle E -> an ordinary condition
         self.assertTrue(ru.is_avatar_term("髪色16") and ru.is_avatar_term("身体E") and not ru.is_avatar_term("頭部E"))
 
     def test_mapping(self):
@@ -70,7 +71,7 @@ class TestKasumi(unittest.TestCase):
         for seed in range(100):
             m, warn = ru.make_mapping(p, seed, pool, kasumi=k)
             self.assertEqual(warn, [])
-            self.assertEqual([o.ident for o, _ in m], pool + ["Ksm"])   # her place is a slot too
+            self.assertEqual([o.ident for o, _ in m], pool + ["Ksm"])   # hers is a slot too
             self.assertEqual(sorted(r.ident for _, r in m), sorted(pool + ["Ksm"]))
             self.assertTrue(all(o.ident != r.ident for o, r in m))
             seen.add(next(o.ident for o, r in m if r is k))
@@ -100,14 +101,14 @@ class TestKasumi(unittest.TestCase):
             t = test_units.TestApply()
             rows = lambda _, d, key: test_units.TestApply.rec(t, d, key)  # noqa: E731
             self.assertEqual({x: rows(t, out, "PID_リンド").get(x) for x in ("名前", "アセットフラグ", "性別")},
-                             {"名前": mpid, "アセットフラグ": "AID_カスミ", "性別": gender})
+                             {"名前": mpid, "アセットフラグ": look.aid(), "性別": gender})
 
             story = rows(t, out, "PID_SC00_05_リンド")
             self.assertEqual((story["名前"], story["アセット流用"], story["性別"]), (mpid, "PID_リンド", gender))
             self.assertEqual(rows(t, out, "PID_カイ")["アセットフラグ"], "AID_トロイア")
             self.assertEqual(rows(t, out, "PID_トロイア")["アセットフラグ"], "AID_トロイア")   # untouched
-            self.assertEqual(len(out), len(data) + len((mpid + "\0AID_カスミ\0").encode("utf-8")))   # only the two strings
-            self.assertEqual(ru.Person(out).find("Lin").aid, "AID_カスミ")
+            self.assertEqual(len(out), len(data) + len((mpid + "\0" + look.aid() + "\0").encode("utf-8")))   # only the two strings
+            self.assertEqual(ru.Person(out).find("Lin").aid, look.aid())
 
     ENTRIES = [
         ("e0", [["AID_ブレザ", "SID_冥界兵"]], "ブレザ冥闘士", ["SID_冥界兵"]),   # [Breza], [Underworld Soldier]; the template
@@ -130,37 +131,45 @@ class TestKasumi(unittest.TestCase):
 
     def test_assets(self):
         data = asset_table(self.ENTRIES, self.FACES)
-        for look, face in ((self.EGG, ("Ksm0F", "BHoodOn")), (ru.KasumiLook("男", "C", "A", 1, 1), ("Ksm0M", "CHoodOff"))):
-            out, changes = ra.apply_assets(data, [], ["コン・ムー"], {"AID_リンド": "AID_カスミ"}, [], kasumi=look)
+        for look, aid, name, face in ((self.EGG, "AID_カスミ", "カスミ", ("Ksm0F", "900_BHoodOn", "901_BHoodOn")),
+                                      (self.MAN, "AID_イシュマール2", "イシュマール2", ("Ksm0M", "902_CHoodOff", "903_CHoodOff"))):
+            out, changes = ra.apply_assets(data, [], ["コン・ムー"], {"AID_リンド": aid}, [], kasumi=[look])
             b, entries, faces = self.read(out)
 
             # >> her portraits: copies of Eshmel's, in her own rig <<
-            self.assertEqual(faces["FID_カスミ"], (face[0], "900_" + face[1], 0))
-            self.assertEqual(faces["FID_カスミ冥闘士"], (face[0], "901_" + face[1], 1))   # its own rig; no clipping
+            self.assertEqual(faces["FID_" + name], (face[0], face[1], 0))
+            self.assertEqual(faces["FID_%s冥闘士" % name], (face[0], face[2], 1))   # its own rig; no clipping
             self.assertEqual(faces["FID_イシュマール女Bフード"], ("Ism4F", "016_BHoodOn", 0))   # Eshmel's stay
-            self.assertFalse([k for k in faces if k.startswith("FID_イシュマール") and k.endswith("冥闘士")])
+            self.assertFalse([k for k in faces if k.startswith(("FID_イシュマール男", "FID_イシュマール女")) and k.endswith("冥闘士")])
             self.assertEqual({n for _, n in b.labels if n.startswith("FID_")}, set(faces))
 
             # >> hers follow Eshmel's <<
-            self.assertEqual(entries[1][0], self.ENTRIES[1][1] + ([["JID_闘士", "AID_カスミ"]] if look.hood else []))
-            self.assertEqual(entries[2][0], self.ENTRIES[2][1] + ([["AID_カスミ"]] if look.hood else []))
-            self.assertEqual(entries[4][0], self.ENTRIES[4][1] + ([["AID_カスミ", "!Spine", "!AID_フード無し"]] if look.hood else []))
-            self.assertEqual(entries[5][0], self.ENTRIES[5][1] + ([] if look.hood else [["AID_カスミ"]]))
+            self.assertEqual(entries[1][0], self.ENTRIES[1][1] + ([["JID_闘士", aid]] if look.hood else []))
+            self.assertEqual(entries[2][0], self.ENTRIES[2][1] + ([[aid]] if look.hood else []))
+            self.assertEqual(entries[4][0], self.ENTRIES[4][1] + ([[aid, "!Spine", "!AID_フード無し"]] if look.hood else []))
+            self.assertEqual(entries[5][0], self.ENTRIES[5][1] + ([] if look.hood else [[aid]]))
             self.assertEqual([x[1:] for x in entries[:len(self.ENTRIES)]], [x[2:] for x in self.ENTRIES])   # looks and keywords stay
 
             self.assertEqual(faces["FID_コン・ムー冥闘士"], ("Kon0", "155", 1))   # Kumos gets an Underworld form
             self.assertEqual(entries[len(self.ENTRIES):], [
                 ([["AID_コン・ムー", "SID_冥界兵"]], "コン・ムー冥闘士", ["SID_冥界兵"]),
-                ([["AID_カスミ"]], "カスミ", []),   # after Eshmel's
-                ([["AID_カスミ", "SID_冥界兵"]], "カスミ冥闘士", ["SID_冥界兵"]),
-                ([["AID_カスミ", "AID_リンド冥将"]], "カスミ冥闘士", ["SID_冥界兵"])])   # step 4, as for anyone
+                ([[aid]], name, []),   # after Eshmel's
+                ([[aid, "SID_冥界兵"]], name + "冥闘士", ["SID_冥界兵"]),
+                ([[aid, "AID_リンド冥将"]], name + "冥闘士", ["SID_冥界兵"])])   # step 4, as for anyone
             self.assertEqual(entries[7][0], [["AID_リンド", "SID_冥界兵"], ["AID_リンド", "SID_冥界兵"]])
             self.assertEqual(ge.Editor(out).build(), out)   # a well-formed file
+
+        # >> both in one game: each has a look and portraits of its own <<
+        b, entries, faces = self.read(ra.apply_assets(data, [], [], {}, [], kasumi=[self.MAN, self.EGG])[0])
+        self.assertEqual((faces["FID_イシュマール2"], faces["FID_カスミ"]), (("Ksm0M", "902_CHoodOff", 0), ("Ksm0F", "900_BHoodOn", 0)))
+        self.assertEqual(entries[2][0], self.ENTRIES[2][1] + [["AID_カスミ"]])
+        self.assertEqual(entries[5][0], self.ENTRIES[5][1] + [["AID_イシュマール2"]])
+        self.assertEqual([x[0][0][0] for x in entries[len(self.ENTRIES):]], ["AID_イシュマール2"] * 2 + ["AID_カスミ"] * 2)
 
         # >> as a lord: the cutscene's portrait shows hers <<
         lord = asset_table(self.ENTRIES + [("e9", [["AID_カイ"]], "カイ", []), ("e10", [["AID_カイ", "SID_冥界兵"]], "カイ冥闘士", ["SID_冥界兵"])],
                            self.FACES + [("FID_カイ", "Kai0", "017", 0), ("FID_カイ冥闘士", "Kai9", "017", 1)])
-        _, _, faces = self.read(ra.apply_assets(lord, [], [], {"AID_カイ": "AID_カスミ"}, ["カイ冥闘士"], kasumi=self.EGG)[0])
+        _, _, faces = self.read(ra.apply_assets(lord, [], [], {"AID_カイ": "AID_カスミ"}, ["カイ冥闘士"], kasumi=[self.EGG])[0])
         self.assertEqual(faces["FID_カイ冥闘士"], ("Ksm0F", "901_BHoodOn", 1))
         self.assertEqual(faces["FID_カイ冥闘士本人"], ("Kai9", "017", 1))
         self.assertEqual(ra.apply_assets(data, [], [], None, []), (data, []))   # off -> nothing

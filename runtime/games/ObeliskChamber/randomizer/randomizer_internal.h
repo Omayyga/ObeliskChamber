@@ -58,12 +58,14 @@ constexpr const char* kFieldAid = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\
 constexpr const char* kTableSkill = "\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // スキル [ability]; the table and the field
 constexpr const char* kTableLearn = "\xe6\x8a\x80\xe8\x83\xbd\xe7\xbf\x92\xe5\xbe\x97";   // 技能習得 [skill learning]
 
-// >> the second Eshmel ([rand] randomize_eshmel): joins the pool with a place of her own, her parts drawn from the seed <<
+// >> the second Eshmel ([rand] randomize_eshmel): joins the pool with a slot of her own, her parts drawn from the seed <<
 // >> Eshmel's own slot is never replaced: the game gives the avatar settings only to Eshmel's own record <<
 constexpr const char* kKasumiIdent = "Ksm";
 constexpr const char* kKasumiMpid = "MPID_Kasumi";   // >> second eshmel <<
 constexpr const char* kEshmelMpid = "MPID_Eshmel";   // >> a random draw's; ObeliskChamber_msg.cpp copies each language's text <<
 constexpr const char* kKasumiAid = "AID_\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x9f";   // AID_カスミ [Kasumi]
+constexpr const char* kSecondAid = "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab" "2";   // AID_イシュマール2 [Eshmel 2]; a random draw's, as Kasumi can be in the same game
+constexpr const char* kStandIdent = "Kas";   // Kasumi outside the pool
 constexpr const char* kGeneralPrefix = "PID_\xe5\x86\xa5\xe5\xb0\x86_";   // PID_冥将_ [Underworld general]; their speaker records
 
 constexpr const char* kEshmelAid = "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";   // AID_イシュマール [Eshmel]
@@ -117,6 +119,10 @@ constexpr const char* kKasumiLook = "\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x9f";   //
 constexpr const char* kKasumiFace = "900";
 // >> the Underworld one, UI/Face/901: colours baked into its texture; the game never draws a rig that clips with an effect <<
 constexpr const char* kKasumiFaceUw = "901";
+// >> a random second Eshmel's <<
+constexpr const char* kSecondLook = "\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab" "2";   // イシュマール2 [Eshmel 2]
+constexpr const char* kSecondFace = "902";
+constexpr const char* kSecondFaceUw = "903";
 
 const char* const kRigFiles[] = {"atlas.zst", "bntx.zst", "skel.zst", "spdb"};
 // >> voice codes, + M / F; hers are copies of Eshmel's lines and clips <<
@@ -128,6 +134,8 @@ struct KasumiLook {
     char head = 'A', body = 'A';
     int skin = 1, hair = 1;
     bool hood = false;
+    std::string colours[3];   // skin, lip, hair (rGBA; empty -> none)
+    bool coloured = false;
 
     std::vector<std::string> terms() const {   // the avatar conditions it satisfies
         std::vector<std::string> t = {sex, std::string(kHead) + head, std::string(kBody) + body, kSkin + std::to_string(skin),
@@ -141,6 +149,10 @@ struct KasumiLook {
     const char* mpid() const { return hood ? kKasumiMpid : kEshmelMpid; }  
     std::string voice() const { return std::string(kKasumiVoice) + (sex == kMale ? "M" : "F"); }
     std::string eshmel_voice() const { return std::string(kEshmelVoice) + (sex == kMale ? "M" : "F"); }
+    const char* aid() const { return hood ? kKasumiAid : kSecondAid; }
+    const char* name() const { return hood ? kKasumiLook : kSecondLook; }
+    const char* face() const { return hood ? kKasumiFace : kSecondFace; }
+    const char* faceUw() const { return hood ? kKasumiFaceUw : kSecondFaceUw; }
     std::string rig() const { return sex == kMale ? "015" : "016"; }
     // >> the skin its portrait shows <<
     std::string face_skin() const { return std::string(1, head) + (hood ? "HoodOn" : "HoodOff"); }
@@ -191,9 +203,8 @@ constexpr int kStatsOff = 0, kStatsShuffle = 1, kStatsRedistribute = 2, kStatsRa
 extern Settings g_set;
 // >> the second Eshmel's look, drawn at install <<
 extern KasumiLook g_kasumi;
-// >> her portrait colours: skin, lip, hair (rGBA; empty -> none) <<
-extern std::string g_kasumi_colours[3];
-extern bool g_kasumi_coloured;
+// >> every new look in this game: the second Eshmel's and Kasumi's <<
+extern std::vector<KasumiLook> eshmelLooks;
 
 // >> asset key -> its replacement's: AID_リンド [Lind] -> AID_ソレル [Solel] <<
 extern std::unordered_map<std::string, std::string> g_swaps;
@@ -566,6 +577,7 @@ bool add_edit(bool (*match)(const std::string& key), void (*fn)(const NxModFile*
 
 // >> what one part calls in another <<
 // >> randomizer.cpp <<
+KasumiLook kasumi_egg();
 KasumiLook draw_kasumi(uint64_t seed, bool hood);
 std::vector<std::vector<std::string>> kasumi_alternatives(const std::vector<std::vector<std::string>>& alts, const KasumiLook& look);
 bool match_person(const std::string& key);
@@ -611,6 +623,8 @@ void addTitles();
 
 // >> randomizer_place.cpp <<
 bool addPlace();   // before every other edit
+bool masterPlace();   // whether the second Eshmel's slot gets a Master class
+std::vector<uint8_t> drawPlace(const std::vector<uint8_t>& d);   // after the units; empty -> unchanged
 
 // >> randomizer_diadems.cpp <<
 using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn
@@ -693,6 +707,8 @@ std::vector<uint8_t> asf_set_count(const std::vector<uint8_t>& d, const std::str
 int job_tier(const std::string& key);
 std::string class_name(const std::string& key);   // in English
 
+// >> for the second Eshmel's slot; false -> Job.bin or Item.bin was not read <<
+bool masterDraw(uint64_t seed, bool female, const std::string& pid, std::string* job, std::string* weapon);
 // >> for the duels <<
 bool duel_classes_known();   // Job.bin and Item.bin were read
 std::vector<std::string> duel_classes(int tier, size_t kind, bool female);

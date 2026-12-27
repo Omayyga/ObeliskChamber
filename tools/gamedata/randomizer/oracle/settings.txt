@@ -121,9 +121,11 @@ seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on st
 # >> Kumos: his look in a slot that is both living and Underworld, his slot with a flamelord's look; then drawn, with everything on <<
 seed=1 force=Lin=Kon,Kon=Kai units=on classes=on
 seed=1 force=Lin=Kon,Kon=Kai units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on crates=on searches=on
-# >> my eshmel's place: alone, with the parts that edit maps and characters, with somebody in it, and herself in it <<
+# >> my eshmel's slot: units off, somebody in it, then the second Eshmel in it <<
 seed=7 eshmel=on
 seed=8 eshmel=hood diadems=on spells=full classes=on stats=class growths=class personal=random arts=full duels=on enemydrops=on
 seed=9 force=Ksm=Kai eshmel=on units=on spells=shuffle classes=on enemydrops=on
 seed=9 force=Ksm=Ksm eshmel=hood units=on
+seed=9 force=Ksm=Ksm eshmel=on units=on
+seed=11 eshmel=on units=on spells=full classes=on duels=on enemydrops=on
 seed=10 force=Ksm=Kon eshmel=on units=on duels=on enemydrops=on

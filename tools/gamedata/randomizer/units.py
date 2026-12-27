@@ -23,12 +23,14 @@ POOL = """
     Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre Qui Dra Coh Mhm Ver Gab Orp Kat Han Kon
 """.split()
 
-# >> the second Eshmel: joins the pool with a place of her own (place.py), her parts drawn from the seed <<
+# >> the second Eshmel: joins the pool with a slot of her own (place.py), her parts drawn from the seed <<
 # >> Eshmel's own slot is never replaced: the game gives the avatar settings only to Eshmel's own record <<
 KASUMI_IDENT = "Ksm"   # >> id for debugging and logging <<
 KASUMI_MPID = "MPID_Kasumi"   # >> second eshmel <<
 ESHMEL_MPID = "MPID_Eshmel"   # a random draw's; MPID_Ishmal would show the player's custom name
 KASUMI_AID = "AID_カスミ"   # [Kasumi]
+SECOND_AID = "AID_イシュマール2"   # [Eshmel 2]; a random draw's, as Kasumi can be in the same game
+STAND_IDENT = "Kas"   # Kasumi outside the pool
 
 ESHMEL_AID = "AID_イシュマール"   # [Eshmel]
 ESHMEL_VOICE = "Ism0"   # + M / F; Eshmel's voice code
@@ -42,6 +44,10 @@ KASUMI_EGG_ODDS = 50
 KASUMI_EGG = ("女", "B", "B", 2, 3)   # [female], hairstyle, outfit, skin, hair
 KASUMI_RIGS = {"男": "015", "女": "016"}   # [male], [female]
 KASUMI_SALT = 0x4B4153554D49   # "KASUMI"
+
+# >> look, portrait rig, Underworld portrait rig <<
+KASUMI_LOOK, KASUMI_FACE, KASUMI_FACE_UW = "カスミ", "900", "901"   # [Kasumi]
+SECOND_LOOK, SECOND_FACE, SECOND_FACE_UW = "イシュマール2", "902", "903"   # [Eshmel 2]
 
 # >> tries for a shuffle where nobody keeps their own look <<
 SHUFFLE_TRIES = 1000
@@ -74,7 +80,7 @@ class Person:
 
         for rec in self.t.records():
             ident = self.b.string(rec + self.f[F_IDENT])
-            if not ident or ident in self.by_ident:
+            if not ident or ident in self.by_ident or ident == STAND_IDENT:
                 continue
             if self.b.ptr(rec + self.f[F_AID]) is None or self.b.ptr(rec + self.f[F_REUSE]) is not None:
                 continue
@@ -123,6 +129,15 @@ class KasumiLook:
         """My eshmel is Kasumi, the rest Eshmel."""
         return KASUMI_MPID if self.hood else ESHMEL_MPID
 
+    def aid(self):
+        return KASUMI_AID if self.hood else SECOND_AID
+
+    def name(self):
+        return KASUMI_LOOK if self.hood else SECOND_LOOK
+
+    def faces(self):
+        return (KASUMI_FACE, KASUMI_FACE_UW) if self.hood else (SECOND_FACE, SECOND_FACE_UW)
+
     def rig(self):
         return KASUMI_RIGS[self.sex]
 
@@ -146,11 +161,15 @@ def is_avatar_term(term):
     return False
 
 
+def myEshmel():
+    return KasumiLook(*KASUMI_EGG, hood=True)
+
+
 def draw_kasumi(seed, hood=False):
     """The order of the draws is part of every seed."""
     rng = SplitMix64(seed ^ KASUMI_SALT)
     if rng.next() % KASUMI_EGG_ODDS == 0 or hood:
-        return KasumiLook(*KASUMI_EGG, hood=True)
+        return myEshmel()
     sex = SEXES[rng.next() % len(SEXES)]
     head = HEADS[rng.next() % len(HEADS)]
     body = BODIES[rng.next() % len(BODIES)]
@@ -161,7 +180,7 @@ def draw_kasumi(seed, hood=False):
 
 def kasumi_character(look):
     """A replacement with no record; its name and model are new strings."""
-    c = Character(KASUMI_IDENT, None, "", None, None, None, look.gender(), look.mpid(), KASUMI_AID)
+    c = Character(KASUMI_IDENT, None, "", None, None, None, look.gender(), look.mpid(), look.aid())
     c.look = look
     return c
 
@@ -180,7 +199,7 @@ def kasumi_alternatives(alts, look):
         new = []
         for t in alt:
             if t == ESHMEL_AID:
-                new.append(KASUMI_AID)
+                new.append(look.aid())
             elif not is_avatar_term(t):
                 new.append(t)
             elif t not in terms:

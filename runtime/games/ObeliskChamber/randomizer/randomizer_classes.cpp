@@ -1512,6 +1512,52 @@ const std::vector<std::string>& boss_records() {
     return v;
 }
 
+// >> what a Master class carries here: the best that is neither cursed nor legendary, forged up to +3 <<
+const std::set<std::string> kSilver = {
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe5\x89\xa3",   // IID_銀の剣 [Silver Sword]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe6\xa7\x8d",   // IID_銀の槍 [Silver Spear]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe6\x96\xa7",   // IID_銀の斧 [Silver Axe]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe5\xbc\x93",   // IID_銀の弓 [Silver Bow]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe7\xb1\xa0\xe6\x89\x8b",   // IID_銀の籠手 [Silver Gauntlets]
+};
+// >> without a weapon type: strong, accurate and more than one cast <<
+constexpr const char* kStrongBlack[] = {
+    "IID_\xe3\x82\xa8\xe3\x82\xaf\xe3\x82\xb9\xe3\x82\xab\xe3\x83\xaa\xe3\x83\x90\xe3\x83\xbc",   // IID_エクスカリバー [Excalibur]
+    "IID_\xe3\x82\xa2\xe3\x83\xad\xe3\x83\xbc",   // IID_アロー [Sagittae]
+    "IID_\xe3\x83\x87\xe3\x82\xb9\xce\x93",   // IID_デスΓ [Death]
+    "IID_\xe7\xa1\x9d\xe5\xad\x90\xe3\x81\xae\xe8\xbb\x8a\xe8\xbc\xaa",   // IID_硝子の車輪 [Glass Wheel]
+    "IID_\xe3\x82\xa2\xe3\x82\xa4\xe3\x82\xb9\xe3\x83\x96\xe3\x83\xac\xe3\x83\xbc\xe3\x83\x89",   // IID_アイスブレード [Ice Blade]
+};
+constexpr const char* kStrongWhite[] = {
+    "IID_\xe3\x82\xaa\xe3\x83\xbc\xe3\x83\xa9",   // IID_オーラ [Aura]
+    "IID_\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x88",   // IID_スターライト [Starlight]
+};
+constexpr size_t kBlackMagic = 5;   // in kClassPersonRanks
+constexpr int kMasterTries = 100;
+
+bool masterDraw(uint64_t seed, bool female, const std::string& pid, std::string* job, std::string* weapon) {
+    if (g_jobs.list.empty() || !g_weapons_known) return false;
+    std::string ident = kKasumiIdent;
+    ClassDraw draw = draw_character(seed, ident, g_jobs, female);
+    for (int i = 0; g_jobs.tier_of(draw.line[kMasterTier]) != kMasterTier; ++i) {   // the Elephant Rider's line has none
+        if (i == kMasterTries) return false;
+        ident += "+";
+        draw = draw_character(seed, ident, g_jobs, female);
+    }
+    *job = draw.line[kMasterTier];
+    const uint8_t* least = g_jobs.get(*job)->least;
+
+    std::set<std::string> others;
+    for (const ClassWeapon& w : g_weapons.list)
+        if (!kSilver.count(w.key)) others.insert(w.key);
+
+    uint64_t s = seed ^ kClassSalt ^ fnv1a64_str("place|" + pid);
+    if (const ClassWeapon* silver = pick_weapon(s, *job, least, draw.boons, false, -1, &others)) *weapon = upgrade(s, *silver, map_stage("SC00_15"));
+    else if (least[kBlackMagic]) *weapon = kStrongBlack[splitmix64(s) % std::size(kStrongBlack)];
+    else *weapon = kStrongWhite[splitmix64(s) % std::size(kStrongWhite)];
+    return true;
+}
+
 // >> what the duels draw from <<
 bool duel_classes_known() { return !g_jobs.list.empty() && g_weapons_known; }
 
