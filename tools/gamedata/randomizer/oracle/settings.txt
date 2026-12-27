@@ -118,3 +118,6 @@ seed=1234 force=Kai=Har,Har=Bel units=on
 seed=1161 searches=on
 seed=18446744073709551615 searches=on
 seed=145 eshmel=hood units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=shuffle duels=on subquests=on enemydrops=on crates=on searches=on
+# >> Kumos: his look in a slot that is both living and Underworld, his slot with a flamelord's look; then drawn, with everything on <<
+seed=1 force=Lin=Kon,Kon=Kai units=on classes=on
+seed=1 force=Lin=Kon,Kon=Kai units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on crates=on searches=on

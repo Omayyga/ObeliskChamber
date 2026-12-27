@@ -128,7 +128,7 @@ class TestPersonalInGame(unittest.TestCase):
             self.assertEqual(ge.Editor(person).build(), person)
             growth, line = rp.apply_growth(self.growth, plan)
             self.assertEqual(ge.Editor(growth).build(), growth)
-            self.assertIn("114 new lists", line)
+            self.assertIn("115 new lists", line)
             before, after = self.lists(self.person), self.lists(person)
             idents = set(rp.personal_idents(False))
             for pid, (ident, ls, forced) in before.items():

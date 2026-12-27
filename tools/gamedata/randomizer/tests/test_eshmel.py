@@ -63,19 +63,19 @@ class TestKasumi(unittest.TestCase):
 
     def test_mapping(self):
         p = ru.Person(person(ROWS + [KON]))
-        pool = ["Kai", "Tro", "Lin", "Dag"]
+        pool = ["Kai", "Tro", "Lin", "Dag", "Kon"]
         k = ru.kasumi_character(self.LOOK)
         seen = set()
 
         for seed in range(100):
             m, warn = ru.make_mapping(p, seed, pool, kasumi=k)
             self.assertEqual(warn, [])
-            self.assertEqual([o.ident for o, _ in m], ["Kai", "Tro", "Lin", "Dag", "Kon"])   # Kumos: a slot only
-            self.assertEqual(sorted(r.ident for _, r in m), sorted(pool + ["Ksm"]))   # Kasumi: a look only
+            self.assertEqual([o.ident for o, _ in m], pool)
+            self.assertEqual(sorted(r.ident for _, r in m), sorted(pool[:4] + ["Ksm"]))   # she takes the place of Kumos's look
             seen.add(next(o.ident for o, r in m if r is k))
 
         self.assertEqual(seen, {"Kai", "Tro", "Lin", "Dag", "Kon"})
-        self.assertEqual([(o.ident, r.ident) for o, r in ru.make_mapping(p, 1, pool)[0]].count(("Kon", "Kai")), 0)   # off -> no Kumos
+        self.assertEqual(sorted(r.ident for _, r in ru.make_mapping(p, 1, pool)[0]), sorted(pool))   # off -> Kumos is a look too
         m, warn = ru.make_mapping(p, 1, pool, ru.parse_force("Lin=Kasumi, Ksm=Kai")[0], k)
         self.assertEqual((m[0][0].ident, m[0][1]), ("Lin", k))
         self.assertEqual(warn, ["randomize_force: Ksm=Kai: no character named Ksm"])   # she has no slot
@@ -130,7 +130,7 @@ class TestKasumi(unittest.TestCase):
     def test_assets(self):
         data = asset_table(self.ENTRIES, self.FACES)
         for look, face in ((self.EGG, ("Ksm0F", "BHoodOn")), (ru.KasumiLook("男", "C", "A", 1, 1), ("Ksm0M", "CHoodOff"))):
-            out, changes = ra.apply_assets(data, [], [], {"AID_リンド": "AID_カスミ"}, [], kasumi=look)
+            out, changes = ra.apply_assets(data, [], ["コン・ムー"], {"AID_リンド": "AID_カスミ"}, [], kasumi=look)
             b, entries, faces = self.read(out)
 
             # >> her portraits: copies of Eshmel's, in her own rig <<

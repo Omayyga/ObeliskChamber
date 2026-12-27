@@ -20,7 +20,6 @@ from .common import F_AID, F_CLASS, F_GENDER, F_IDENT, F_LISTS, F_REUSE, SplitMi
 from . import asf, classes as rc
 from .spells import (ENEMY_LIST_SUFFIX, F_KIND, F_LEVEL, F_RANK, F_SKILL, GENERIC_LISTS, NEW_LIST_IDENTS, RANK_NAMES, T_LEARN, _array,
                      write_arrays)
-from .units import KASUMI_SLOT
 
 SWORD, LANCE, AXE, BOW, GAUNTLETS = range(5)
 KIND_NAMES = ["Sword", "Lance", "Axe", "Bow", "Gauntlets"]
@@ -331,7 +330,7 @@ def new_list_name(ident):
 
 
 def new_list_idents(kasumi):
-    return list(NEW_LIST_IDENTS) + ([KASUMI_SLOT] if kasumi else [])
+    return list(NEW_LIST_IDENTS)
 
 
 def reclassed(kasumi):

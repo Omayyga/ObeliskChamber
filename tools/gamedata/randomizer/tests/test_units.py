@@ -87,17 +87,17 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(warn, ["pool: no character Xyz in Person.bin"])
 
     def test_pool_list(self):
-        self.assertEqual(len(ru.POOL), 113)
-        self.assertEqual(len(set(ru.POOL)), 113)
+        self.assertEqual(len(ru.POOL), 114)
+        self.assertEqual(len(set(ru.POOL)), 114)
         for out in ("Ism", "Bal", "Oct", "Ger", "Lan"):   # Eshmel, Balor, Oktar, Gervasio, Randa
             self.assertNotIn(out, ru.POOL)
 
         self.assertEqual(len(ra.LIVING_LOOKS), 7)   # Underworld-only looks
-        self.assertEqual(len(ra.UNDERWORLD_FORMS), 75)   # no Underworld form
-        self.assertEqual(len(set(ra.UNDERWORLD_FORMS)), 75)
+        self.assertEqual(len(ra.UNDERWORLD_FORMS), 76)   # no Underworld form
+        self.assertEqual(len(set(ra.UNDERWORLD_FORMS)), 76)
         self.assertTrue(all(x.endswith("冥闘士") for x in ra.LIVING_LOOKS))   # [Underworld warrior]
 
-        for kept in ("Ara", "Ban", "Dra", "Kat"):   # Arago, Vandahl, Drake, Katarina
+        for kept in ("Ara", "Ban", "Dra", "Kat", "Kon"):   # Arago, Vandahl, Drake, Katarina, Kumos
             self.assertIn(kept, ru.POOL)
         self.assertIn("Ma\uff44", ru.POOL)   # Mandalan; a full-width ｄ
 

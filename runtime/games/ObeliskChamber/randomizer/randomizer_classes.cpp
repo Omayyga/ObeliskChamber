@@ -1063,10 +1063,9 @@ std::unordered_map<std::string, ClassDraw> g_plan_draws;
 size_t g_plan_shared = 0;
 bool g_plan_known = false;
 
-std::vector<std::string> class_idents(bool kasumi) {
+std::vector<std::string> class_idents(bool) {
     std::vector<std::string> out(std::begin(kPool), std::end(kPool));
     out.push_back(kEshmelIdent);
-    if (kasumi) out.push_back(kKasumiSlot);
     return out;
 }
 

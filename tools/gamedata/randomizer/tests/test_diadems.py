@@ -37,8 +37,8 @@ class TestDiadems(unittest.TestCase):
         total = sum(counts)
         for n, want in enumerate(rd.DIADEM_ODDS):
             self.assertAlmostEqual(100 * counts[n] / total, want, delta=1.0)
-        self.assertEqual(list(rd.draw_diadems(5, rd.diadem_idents(object()), rd.draw_treasure(5)))[-3:],
-                         [ru.KASUMI_SLOT, "Ism", rd.DIADEM_BOSS])
+        self.assertEqual(list(rd.draw_diadems(5, rd.diadem_idents(None), rd.draw_treasure(5)))[-3:],
+                         ["Kon", "Ism", rd.DIADEM_BOSS])
 
     def test_treasure(self):
         counts = {}

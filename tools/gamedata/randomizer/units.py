@@ -15,12 +15,13 @@ import gamedata_edit
 from .common import F_AID, F_GENDER, F_IDENT, F_NAME, F_REUSE, PAIRS_PER_LINE, SplitMix64, fnv1a64
 
 # >> the pool, in Person.bin's order: each has a model and a portrait of its own (numbered under 300; 3xx are generic) <<
+# >> Kumos has a stock model, and stands last: the other characters' Diadem draws stay <<
 # >> left out: Eshmel, Balor and Oktar (no model), the generic-looking; Maｄ [Mandalan] really ends in a full-width ｄ <<
 POOL = """
     Kai Tia Pet Hur Bel Gat Max Gol Dan Dit Fab Esm Mic Orh Die Lor Set Nin Seo Bon Tob Lil Lys Tal Urs Lou Sim Fia Led Buc
     Sci Oly Moo Anh Naz Sar Dai Hal Kou Tro Sot Fot Juf Dag Lyr Ish Mna Sol Jun Mar Smi Cla Car Aur Guj Yan Iio Pep Noc Sop
     Cat Ned Zac Maj Ven Ini Jas Ale Nuz Cen Asw Cle Mys Nat Hri Kir Ann Gra Kra Tah Cas Nom Lon Cir Che Shi Hyo Gan Gil Zen
-    Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre Qui Dra Coh Mhm Ver Gab Orp Kat Han
+    Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre Qui Dra Coh Mhm Ver Gab Orp Kat Han Kon
 """.split()
 
 # >> the second Eshmel: joins the pool as a look only, parts drawn from the seed <<
@@ -29,8 +30,7 @@ KASUMI_IDENT = "Ksm"   # >> id for debugging and logging <<
 KASUMI_MPID = "MPID_Kasumi"   # >> second eshmel <<
 ESHMEL_MPID = "MPID_Eshmel"   # a random draw's; MPID_Ishmal would show the player's custom name
 KASUMI_AID = "AID_カスミ"   # [Kasumi]
-KASUMI_SLOT = "Kon"   # Kumos; never on a map, so a slot only
-KASUMI_SLOT_FORM = "コン・ムー"   # [Kumos]; has no Underworld form, so he gets one while he is in
+KASUMI_SLOT = "Kon"   # Kumos; she takes his look's place in the draw
 
 ESHMEL_AID = "AID_イシュマール"   # [Eshmel]
 ESHMEL_VOICE = "Ism0"   # + M / F; Eshmel's voice code
@@ -215,7 +215,7 @@ def is_kasumi_name(name):
 def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
     """The (original, replacement) pairs, and warnings.
     Forced pairs first; the rest of the pool is shuffled until nobody drew themselves (about 2.7 times).
-    kasumi: the last candidate; Kumos joins as a slot only."""
+    kasumi: the last candidate; she has no slot, so Kumos is one without a look."""
     warn = []
     used, done, out = set(), set(), []
 
@@ -237,10 +237,9 @@ def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
         if ident not in person.by_ident:
             warn.append("pool: no character %s in Person.bin" % ident)
 
-    slots = set(pool) | ({KASUMI_SLOT} if kasumi is not None else set())
     pool = set(pool)
-    origs = [c for c in person.chars if c.ident in slots and c.ident not in done]
-    cands = [c for c in person.chars if c.ident in pool and c.ident not in used]
+    origs = [c for c in person.chars if c.ident in pool and c.ident not in done]
+    cands = [c for c in person.chars if c.ident in pool and c.ident not in used and not (kasumi is not None and c.ident == KASUMI_SLOT)]
     if kasumi is not None and kasumi.ident not in used:
         cands.append(kasumi)
 

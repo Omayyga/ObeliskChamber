@@ -27,6 +27,7 @@ SET_TITLES = {
     "Ara": "The Upright", "Hno": "Red-Ray", "Lin": "The Baneful Knight", "Ban": "The Swashbuckler King", "Bre": "Dust-Rage",
     "Qui": "Viceroy of Cydonia", "Dra": "The Pirate King", "Coh": "The Peerless Bard", "Mhm": "Founder of Saramis",
     "Ver": "Arena Commissioner", "Gab": "Prison Guard", "Orp": "Steward of Solomon", "Kat": "The Grand Oracle", "Han": "The Grand Oracle",
+    "Kon": "Chancellor of Saramis",
     "Mna": "Virtuosa of Heaven and Earth", "Ksm": 'The "Promised" One', "KsmHood": "Developer of Fortuna",
 }
 TITLE_LABELS = {i: "MID_RandTitle_" + i.replace("ｄ", "d") for i in SET_TITLES}

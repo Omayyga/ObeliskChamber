@@ -11,7 +11,7 @@ import gamedata_bin
 import gamedata_edit
 
 from .common import F_FORCED, F_IDENT, PAIRS_PER_LINE, T_ITEM, T_SKILL, SplitMix64
-from .units import KASUMI_SLOT, POOL
+from .units import POOL
 
 # >> the 14, in the draw's order; their English names follow <<
 DIADEMS = ["SID_魂魄の天冠", "SID_使徒の天冠", "SID_大地の天冠", "SID_勝者の天冠", "SID_勇気の天冠", "SID_天秤の天冠", "SID_永遠の天冠",
@@ -99,8 +99,8 @@ def draw_diadems(seed, idents, treasure):
 
 
 def diadem_idents(kasumi):
-    """Who draws: the pool, and Kumos's slot while my eshmel is in."""
-    return list(POOL) + ([KASUMI_SLOT] if kasumi else [])
+    """Who draws: the pool."""
+    return list(POOL)
 
 
 def diadem_name(key):

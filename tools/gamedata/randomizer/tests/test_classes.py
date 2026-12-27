@@ -660,7 +660,7 @@ class TestClassesInGame(unittest.TestCase):
         seen = {}
         for seed in range(30):
             out, lines, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons)
-            self.assertIn(": 114 characters, 10 bosses outside the pool", lines[0])
+            self.assertIn(": 115 characters, 10 bosses outside the pool", lines[0])
             for k in rc.boss_keys():
                 self.assertEqual(sum(x.startswith("randomizer: classes:   %s: " % k) for x in lines), 1, k)
 

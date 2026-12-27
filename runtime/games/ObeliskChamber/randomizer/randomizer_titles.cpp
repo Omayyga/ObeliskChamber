@@ -73,6 +73,7 @@ const SetTitle kSetTitles[] = {
     {"Orp", "MID_RandTitle_Orp", "Steward of Solomon"},
     {"Kat", "MID_RandTitle_Kat", "The Grand Oracle"},
     {"Han", "MID_RandTitle_Han", "The Grand Oracle"},
+    {"Kon", "MID_RandTitle_Kon", "Chancellor of Saramis"},
     {"Mna", "MID_RandTitle_Mna", "Virtuosa of Heaven and Earth"},
     {"Ksm", "MID_RandTitle_Ksm", "The \"Promised\" One"},
     {"KsmHood", "MID_RandTitle_KsmHood", "Developer of Fortuna"},

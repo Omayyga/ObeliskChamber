@@ -91,7 +91,7 @@ constexpr const char* kSpellNoWallList = "LID_\xe3\x82\xb3\xe3\x82\xa6\xe3\x82\x
 const char* const kSpellTomes[] = {"IID_\xe3\x82\xa2\xe3\x82\xb0\xe3\x83\x8d\xe3\x82\xa2\xe3\x81\xae\xe6\x9b\xb8", "IID_\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xb3\xe3\x83\x96\xe3\x83\xab\xe3\x81\xae\xe6\x9b\xb8"};   // IID_アグネアの書 [Agnea Tome], IID_フィンブルの書 [Fimbulvetr Tome]
 
 // >> the pool characters with no spell list: each gets one <<
-const char* const kSpellNewIdents[] = {"Sot", "Fot", "Juf", "Dag", "Lyr", "Ish", "Mna", "Sol", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa", "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat", "Han"};
+const char* const kSpellNewIdents[] = {"Sot", "Fot", "Juf", "Dag", "Lyr", "Ish", "Mna", "Sol", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa", "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat", "Han", "Kon"};
 constexpr const char* kSpellNewPrefix = "LID_\xe9\xad\x94\xe6\xb3\x95_";   // LID_魔法_ [magic]
 
 constexpr const char* kFieldExcludeMagic = "\xe9\x99\xa4\xe5\xa4\x96\xe9\xad\x94\xe6\xb3\x95";   // 除外魔法 [excluded magic]
@@ -360,15 +360,13 @@ bool has_attack_spell(const std::vector<std::string>& items) {
     return false;
 }
 
-std::vector<std::string> spell_new_idents(bool kasumi) {
+std::vector<std::string> spell_new_idents(bool) {
     std::vector<std::string> out(std::begin(kSpellNewIdents), std::end(kSpellNewIdents));
-    if (kasumi) out.push_back(kKasumiSlot);
     return out;
 }
 
-std::vector<std::string> spell_person_idents(bool kasumi) {
+std::vector<std::string> spell_person_idents(bool) {
     std::vector<std::string> out(std::begin(kPool), std::end(kPool));
-    if (kasumi) out.push_back(kKasumiSlot);
     return out;
 }
 

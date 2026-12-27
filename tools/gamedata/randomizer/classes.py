@@ -16,7 +16,7 @@ import gamedata_edit
 
 from .common import (F_AID, F_CARRY, F_CLASS, F_EARLY, F_GENDER, F_IDENT, F_ITEMS, F_LISTS, F_PERSON, F_REUSE, T_ITEM, T_JOB, T_PERSON,
                      T_PLACE, SplitMix64, fnv1a64)
-from .units import KASUMI_SLOT, POOL
+from .units import POOL
 from .spells import BLACK, CATALOGUE, F_FORCE, GENERIC_LISTS, LOW, WALL, _array, spell_by_iid, write_arrays
 
 # >> the types in the files' order; Person.bin writes Riding as 騎馬 <<
@@ -649,7 +649,7 @@ def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False, only=None, 
 
 def class_idents(kasumi):
     """Whose classes change."""
-    return list(POOL) + [ESHMEL] + ([KASUMI_SLOT] if kasumi else [])
+    return list(POOL) + [ESHMEL]
 
 
 def boss_keys():

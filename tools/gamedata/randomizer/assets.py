@@ -9,7 +9,7 @@ import gamedata_bin
 import gamedata_edit
 
 from .common import fnv1a64
-from .units import ESHMEL_HOOD, KASUMI_AID, KASUMI_SLOT_FORM, kasumi_alternatives
+from .units import ESHMEL_HOOD, KASUMI_AID, kasumi_alternatives
 from .rigs import KASUMI_FACE, KASUMI_FACE_UW, KASUMI_LOOK
 
 # >> a unit of the Underworld Army has the keyword SID_冥界兵 [Underworld Soldier], which gives it its Underworld look <<
@@ -24,12 +24,12 @@ UNDERWORLD = "SID_冥界兵"   # [Underworld Soldier]
 # >> [Aurora], [Guzran], [Yang Jie], [Io], [Peppe], [Noctula], [Sofia], [Catania], [Nydine], [Zarcone], [Majide], [Benditz] <<
 # >> [Inyoni], [Jasmine], [Alexandra], [Nuzzuo], [Centurio], [Aswan], [Cleobulus], [Myson], [Nathan], [Creek], [Kiroc], [Anna] <<
 # >> [Gladius], [Klapka], [Tahonia], [Castor], [Nomved], [Long], [Yanjin], [Zenon], [Karle], [Bjor], [Poloni], [Gabriel] <<
-# >> [Orpheus], [Katarina], [Hannibal] <<
+# >> [Orpheus], [Katarina], [Hannibal], [Kumos] <<
 UNDERWORLD_FORMS = """
     ピーテル ウルタンド マクシム ゴライアス ダンテ エスメラルダ ミカエラ オルヘル ディエゴ ロレッタ セテス ニネ リリアン ライサンダー ルルディヤー シモン フィアナ シロッコ オリンピア ムウ ナジャ ダイトウ ハルヴィン コウカ
     トロイア ソティス フォトナ ユ・ファス ライラー イシエト ソレル ジュラ マーズ スミルノス クレール カーラ アウロラ グザラン ヨーカイ イオ ペペ ノクチュラ ソフィア カターニャ ヌディーヌ ザーコネ マジーデ ベンディッツ
     イニオニ ジャスミン アレキサンドラ ヌッツォ セントリオン アスワン クレオブロス ミュソン ネイサン キリーク キロイカ アンナ グラディウス クラプカ タホウニア カストール ノムヴェデ ロン ガンシン ゼノン カール ビジョウ
-    ベラフィ ガブリエル オルフェウス カタリナ ハンニバル
+    ベラフィ ガブリエル オルフェウス カタリナ ハンニバル コン・ムー
 """.split()
 
 # >> the flamelords' Underworld looks: Prologue Ch. 2's cutscene and death quotes ask for them by name <<
@@ -62,11 +62,11 @@ FOOT_CLASS_TERMS = ("SID_歩兵", "デモ", "拠点")   # [Infantry], [cutscene]
 # >> Goliath stays, no class outfit fits a giant; Katarina too, hers showed a bare mannequin <<
 # >> my eshmel's hood follows the same rule; the last line is the named bosses <<
 # >> [Sothis], [Dagda], [Solel], [Fortuna], [Yu Phas], [Lyrah], [Eishet], [Mandalan], [Poloni], [Gabriel], [Zenon], [Orpheus] <<
-# >> [Drake], [Breza], [King Arago], [Vandahl], [Mahadu], [Cohen], [Hanno], [Hannibal], [Harrison], [Ianuarius], [Vinicius] <<
+# >> [Drake], [Breza], [King Arago], [Vandahl], [Mahadu], [Cohen], [Hanno], [Hannibal], [Kumos], [Harrison], [Ianuarius], [Vinicius] <<
 # >> [Jarcham], [Nero], [Whill], [Tarek], [Idi] <<
 OUTFIT_LOOKS = """
     ソティス ダグザ ソレル フォトナ ユ・ファス ライラー イシエト マンダラン ベラフィ ガブリエル ゼノン オルフェウス ドレイク ブレザ アラゴ
-    ヴァンダル マハマドゥ コーエン ハンノ ハンニバル
+    ヴァンダル マハマドゥ コーエン ハンノ ハンニバル コン・ムー
     ハリソン ヤヌアリウス ウイニキウス ヤシン ネロ ウィリー タレク イディ
 """.split()
 
@@ -107,9 +107,6 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
     f_voice, f_special, f_face = faces.field("ボイス").off, faces.field("特殊").off, faces.field("フェイス").off   # [voice], [special], [face]
     swaps = swaps or {}
     changes = []
-
-    if kasumi is not None:
-        forms = list(forms) + [KASUMI_SLOT_FORM]
 
     def strings(at):
         n, arr = b.u32(at) & 0xFFFF, b.ptr(at + 8)

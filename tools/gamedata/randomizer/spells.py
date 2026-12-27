@@ -14,7 +14,7 @@ import gamedata_bin
 import gamedata_edit
 
 from .common import F_CARRY, F_IDENT, F_LISTS, F_PERSON, T_ITEM, T_PLACE, SplitMix64, fnv1a64
-from .units import KASUMI_SLOT, POOL
+from .units import POOL
 
 BLACK, WHITE = 5, 6
 LOW, HIGH = 0, 1
@@ -57,7 +57,7 @@ TOMES = ["IID_アグネアの書", "IID_フィンブルの書"]   # [Agnea Tome]
 # >> the pool characters with no spell list, in the pool's order: each gets one <<
 NEW_LIST_IDENTS = """
     Sot Fot Juf Dag Lyr Ish Mna Sol Cas Nom Lon Cir Che Shi Hyo Gan Gil Zen Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre
-    Qui Dra Coh Mhm Ver Gab Orp Kat Han
+    Qui Dra Coh Mhm Ver Gab Orp Kat Han Kon
 """.split()
 
 NEW_LIST_PREFIX = "LID_魔法_"   # [magic]
@@ -185,12 +185,12 @@ def new_list_name(ident):
 
 
 def new_list_idents(kasumi):
-    return list(NEW_LIST_IDENTS) + ([KASUMI_SLOT] if kasumi else [])
+    return list(NEW_LIST_IDENTS)
 
 
 def person_idents(kasumi):
-    """Whose records and bosses change: the pool's, and Kumos's while my eshmel is in."""
-    return list(POOL) + ([KASUMI_SLOT] if kasumi else [])
+    """Whose records and bosses change: the pool's."""
+    return list(POOL)
 
 
 def _spell_line(entries):

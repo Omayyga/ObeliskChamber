@@ -525,7 +525,7 @@ class TestOutfitsInGame(unittest.TestCase):
         self.assertEqual(len(after), len(before) + len(ra.OUTFIT_LOOKS))
         self.assertEqual(heads, [(0x10000 | i, h) for i, (_, h) in enumerate(heads)])
         self.assertEqual(ra.outfit_line(self.changes, self.after).split(" (fnv1a64")[0],
-                         "randomizer: AssetTable.bin: class outfits: 28 looks, 7 animation entries with the personal outfit only, 0 second "
+                         "randomizer: AssetTable.bin: class outfits: 29 looks, 7 animation entries with the personal outfit only, 0 second "
                          "Eshmel hood entries, 0 hooded heads in a class, 0 skipped")
 
         owns = {"AID_" + n for n in ra.OUTFIT_LOOKS}
@@ -556,8 +556,8 @@ class TestOutfitsInGame(unittest.TestCase):
                 self.assertEqual(e[0], [alt + ["デフォルト衣装"] if any(t in gated_looks for t in alt) and   # デフォルト衣装 [default outfit]
                                         not any(g in alt for g in ra.OUTFIT_GATE) else alt for alt in old[0]])
 
-        # >> 28 own entries; 7 with motions: 3 of OUTFIT_LOOKS and 4 of FOOT_DEFAULT_LOOKS <<
-        self.assertEqual((j, changed, gated), (len(before), 28, 7))
+        # >> 29 own entries; 7 with motions: 3 of OUTFIT_LOOKS and 4 of FOOT_DEFAULT_LOOKS <<
+        self.assertEqual((j, changed, gated), (len(before), 29, 7))
 
     def test_hood(self):
         """My hooded eshmel: in a class she wears the class outfit and no hood; with the default outfit her hood, as before."""

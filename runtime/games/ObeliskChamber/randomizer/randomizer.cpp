@@ -135,7 +135,7 @@ bool is_kasumi_name(const std::string& name) {
 }
 
 // >> forced pairs first; the rest of the pool is shuffled until nobody drew themselves <<
-// >> kasumi: the last candidate; Kumos joins as a slot only <<
+// >> kasumi: the last candidate; she has no slot, so Kumos is one without a look <<
 Mapping make_mapping(const std::vector<Character>& cs, uint64_t seed, const std::string& force, const Character* kasumi) {
     Mapping out;
     std::vector<std::string> used, done;
@@ -181,9 +181,9 @@ Mapping make_mapping(const std::vector<Character>& cs, uint64_t seed, const std:
 
     std::vector<const Character*> origs, cands;
     for (const Character& c : cs) {
-        const bool slot = in_pool(c.ident) || (kasumi && c.ident == kKasumiSlot);
-        if (slot && !in(done, c.ident)) origs.push_back(&c);
-        if (in_pool(c.ident) && !in(used, c.ident)) cands.push_back(&c);
+        if (!in_pool(c.ident)) continue;
+        if (!in(done, c.ident)) origs.push_back(&c);
+        if (!in(used, c.ident) && !(kasumi && c.ident == kKasumiSlot)) cands.push_back(&c);
     }
     if (kasumi && !in(used, kasumi->ident)) cands.push_back(kasumi);
 
@@ -519,9 +519,7 @@ void randomizer_install() {
     if (g_set.eshmel) g_kasumi = draw_kasumi(g_set.seed, g_set.eshmel == 2);
 
     if (g_set.diadems) {
-        // >> the pool, and Kumos while the second Eshmel is in <<
-        std::vector<std::string> idents(std::begin(kPool), std::end(kPool));
-        if (g_set.eshmel) idents.push_back(kKasumiSlot);
+        const std::vector<std::string> idents(std::begin(kPool), std::end(kPool));
         g_treasure = draw_treasure(g_set.seed);
         g_diadems = draw_diadems(g_set.seed, idents, g_treasure);
         if (!add_edit(&match_skill, &edit_skill, {"Diadems"}))

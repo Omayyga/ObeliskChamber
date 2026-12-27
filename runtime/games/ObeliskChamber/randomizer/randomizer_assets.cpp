@@ -104,6 +104,7 @@ const char* const kUnderworldForms[] = {
     "\xe3\x82\xaa\xe3\x83\xab\xe3\x83\x95\xe3\x82\xa7\xe3\x82\xa6\xe3\x82\xb9",   // オルフェウス [Orpheus]
     "\xe3\x82\xab\xe3\x82\xbf\xe3\x83\xaa\xe3\x83\x8a",   // カタリナ [Katarina]
     "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab",   // ハンニバル [Hannibal]
+    "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc",   // コン・ムー [Kumos]
 };
 
 constexpr const char* kUnderworldSuffix = "\xe5\x86\xa5\xe9\x97\x98\xe5\xa3\xab";   // 冥闘士 [Underworld warrior]; ends the name of an Underworld look
@@ -179,6 +180,7 @@ const char* const kOutfitLooks[] = {
     "\xe3\x82\xb3\xe3\x83\xbc\xe3\x82\xa8\xe3\x83\xb3",   // コーエン [Cohen]
     "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8e",   // ハンノ [Hanno]
     "\xe3\x83\x8f\xe3\x83\xb3\xe3\x83\x8b\xe3\x83\x90\xe3\x83\xab",   // ハンニバル [Hannibal]
+    "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc",   // コン・ムー [Kumos]
 
     // >> the named bosses <<
     "\xe3\x83\x8f\xe3\x83\xaa\xe3\x82\xbd\xe3\x83\xb3",   // ハリソン [Harrison]
@@ -619,9 +621,7 @@ void edit_assets(const NxModFile* file, void*) {
     }
 
     // >> 2. Underworld looks <<
-    std::vector<const char*> forms(std::begin(kUnderworldForms), std::end(kUnderworldForms));
-    if (g_set.eshmel) forms.push_back(kKasumiSlotForm);
-    for (const char* stem : forms) {
+    for (const char* stem : kUnderworldForms) {
         const std::string aid = std::string("AID_") + stem;
         const int64_t plain = plain_of(aid, true);
         const std::string living = plain < 0 ? std::string() : str(entries[static_cast<size_t>(plain)] + f_look);
