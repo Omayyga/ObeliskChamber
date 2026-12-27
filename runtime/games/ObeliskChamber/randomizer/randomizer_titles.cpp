@@ -4,10 +4,8 @@
 namespace nxrt::games::ObeliskChamber::randomizer {
 
 namespace {
-constexpr const char* kFieldProfile = "\xe3\x83\x97\xe3\x83\xad\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\xab";   // プロフィール [profile]; the table has the same name
 constexpr const char* kFieldTerms = "\xe6\x9d\xa1\xe4\xbb\xb6";   // 条件 [conditions]; the field's name goes on with a note
 constexpr const char* kFieldGroup = "\xe3\x82\xb0\xe3\x83\xab\xe3\x83\xbc\xe3\x83\x97\xe8\xad\x98\xe5\x88\xa5\xe5\xad\x90";   // グループ識別子 [group identifier]
-constexpr const char* kFieldTitle = "\xe8\x82\xa9\xe6\x9b\xb8";   // 肩書 [title]
 
 constexpr const char* kFromPart1 = "1\xe9\x83\xa8\xe4\xbb\xa5\xe9\x99\x8d";   // 1部以降 [from Part 1 on]
 constexpr const char* kFromPart2 = "2\xe9\x83\xa8\xe4\xbb\xa5\xe9\x99\x8d";   // 2部以降 [from Part 2 on]
@@ -227,6 +225,6 @@ void addTitles() {
         if (title.text) texts.push_back({title.label, title.text});
     installTitles(texts);
     // >> late: Person.bin says who is where <<
-    if (!add_edit(&match_profile, &editTitles, {"units"}, true)) NXLOG_W(kTag, "randomizer: too late to edit the titles");
+    if (g_set.on && !add_edit(&match_profile, &editTitles, {"units"}, true)) NXLOG_W(kTag, "randomizer: too late to edit the titles");
 }
 }  // namespace nxrt::games::ObeliskChamber::randomizer

@@ -438,6 +438,7 @@ def voice_elf(events, voices, extra=b""):
     return bytes(out)
 
 
+KSM = ("PID_SC00_15_カスミ", "MPID_Kasumi", "Ksm", 2, None, None, "AID_カスミ")   # [Kasumi]; her own place
 KON = ("PID_コン・ムー", "MPID_KonMoe", "Kon", 1, None, None, "AID_コン・ムー")   # [Kumos]
 
 

@@ -15,7 +15,6 @@ import gamedata_edit
 from .common import F_AID, F_GENDER, F_IDENT, F_NAME, F_REUSE, PAIRS_PER_LINE, SplitMix64, fnv1a64
 
 # >> the pool, in Person.bin's order: each has a model and a portrait of its own (numbered under 300; 3xx are generic) <<
-# >> Kumos has a stock model, and stands last: the other characters' Diadem draws stay <<
 # >> left out: Eshmel, Balor and Oktar (no model), the generic-looking; Maｄ [Mandalan] really ends in a full-width ｄ <<
 POOL = """
     Kai Tia Pet Hur Bel Gat Max Gol Dan Dit Fab Esm Mic Orh Die Lor Set Nin Seo Bon Tob Lil Lys Tal Urs Lou Sim Fia Led Buc
@@ -24,13 +23,12 @@ POOL = """
     Znz Kar Bou Day Baa Bjo Bol Lec Maｄ Ara Hno Lin Ban Bre Qui Dra Coh Mhm Ver Gab Orp Kat Han Kon
 """.split()
 
-# >> the second Eshmel: joins the pool as a look only, parts drawn from the seed <<
+# >> the second Eshmel: joins the pool with a place of her own (place.py), her parts drawn from the seed <<
 # >> Eshmel's own slot is never replaced: the game gives the avatar settings only to Eshmel's own record <<
 KASUMI_IDENT = "Ksm"   # >> id for debugging and logging <<
 KASUMI_MPID = "MPID_Kasumi"   # >> second eshmel <<
 ESHMEL_MPID = "MPID_Eshmel"   # a random draw's; MPID_Ishmal would show the player's custom name
 KASUMI_AID = "AID_カスミ"   # [Kasumi]
-KASUMI_SLOT = "Kon"   # Kumos; she takes his look's place in the draw
 
 ESHMEL_AID = "AID_イシュマール"   # [Eshmel]
 ESHMEL_VOICE = "Ism0"   # + M / F; Eshmel's voice code
@@ -215,7 +213,7 @@ def is_kasumi_name(name):
 def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
     """The (original, replacement) pairs, and warnings.
     Forced pairs first; the rest of the pool is shuffled until nobody drew themselves (about 2.7 times).
-    kasumi: the last candidate; she has no slot, so Kumos is one without a look."""
+    kasumi: the last candidate; her place is the last slot."""
     warn = []
     used, done, out = set(), set(), []
 
@@ -237,9 +235,9 @@ def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
         if ident not in person.by_ident:
             warn.append("pool: no character %s in Person.bin" % ident)
 
-    pool = set(pool)
+    pool = set(pool) | ({KASUMI_IDENT} if kasumi is not None else set())
     origs = [c for c in person.chars if c.ident in pool and c.ident not in done]
-    cands = [c for c in person.chars if c.ident in pool and c.ident not in used and not (kasumi is not None and c.ident == KASUMI_SLOT)]
+    cands = [c for c in person.chars if c.ident in pool and c.ident not in used and c.ident != KASUMI_IDENT]
     if kasumi is not None and kasumi.ident not in used:
         cands.append(kasumi)
 
@@ -249,7 +247,7 @@ def make_mapping(person, seed, pool=POOL, force=(), kasumi=None):
         for i in range(len(cands) - 1, 0, -1):
             j = rng.next() % (i + 1)
             cands[i], cands[j] = cands[j], cands[i]
-        if len(cands) < 2 or all(origs[i] is not cands[i] for i in range(n)):
+        if len(cands) < 2 or all(origs[i].ident != cands[i].ident for i in range(n)):
             break
 
     out += zip(origs[:n], cands[:n])

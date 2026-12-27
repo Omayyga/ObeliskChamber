@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import gamedata_bin as gb  # noqa: E402
 from randomizer import titles as rt, units as ru  # noqa: E402
 from randomizer.tests.builders import ROMFS, Builder, table  # noqa: E402
+from randomizer.place import add_person, add_profile  # noqa: E402
 
 CAI, GUZ, TRO, MNA = "PRF_カイ", "PRF_グザラン", "PRF_トロイア", "PRF_マーナ"   # カイ [Cai], グザラン [Guzran], トロイア [Troy], マーナ [Mahna]
 FROM1, FROM2, IN3, OWN = "1部以降", "2部以降", "3部", "2部クリア_カイ篇"   # [from Part 1 on], [from Part 2 on], [Part 3], [Cai's route cleared]
@@ -87,14 +88,14 @@ class TestTitlesInGame(unittest.TestCase):
             with open(os.path.join(ROMFS, "GameData", name), "rb") as fh:
                 return fh.read()
 
-        person, data = ru.Person(load("Person.bin")), load("Profile.bin")
-        vanilla = gb.GameDataBin(data)
-        t = vanilla.table(rt.F_PROFILE)
         for seed in range(1, 6):
             look = ru.draw_kasumi(seed, seed == 1)
+            person, data = ru.Person(add_person(load("Person.bin"), look)), add_profile(load("Profile.bin"), look)
+            vanilla = gb.GameDataBin(data)
+            t = vanilla.table(rt.F_PROFILE)
             mapping, _ = ru.make_mapping(person, seed, kasumi=ru.kasumi_character(look))
             swaps = rt.titleSwaps(person, mapping)
-            self.assertEqual(len(swaps), 111)   # Orpheus, Katarina and Hannibal have no profile
+            self.assertEqual(len(swaps), 112)   # Orpheus, Katarina and Hannibal have no profile
             out, n = rt.applyTitles(data, swaps)
             edited = gb.GameDataBin(out)
             self.assertGreater(n, 200)

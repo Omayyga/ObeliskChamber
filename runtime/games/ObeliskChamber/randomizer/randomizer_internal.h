@@ -58,13 +58,12 @@ constexpr const char* kFieldAid = "\xe3\x82\xa2\xe3\x82\xbb\xe3\x83\x83\xe3\x83\
 constexpr const char* kTableSkill = "\xe3\x82\xb9\xe3\x82\xad\xe3\x83\xab";   // スキル [ability]; the table and the field
 constexpr const char* kTableLearn = "\xe6\x8a\x80\xe8\x83\xbd\xe7\xbf\x92\xe5\xbe\x97";   // 技能習得 [skill learning]
 
-// >> the second Eshmel ([rand] randomize_eshmel): joins the pool as a look only, parts drawn from the seed <<
+// >> the second Eshmel ([rand] randomize_eshmel): joins the pool with a place of her own, her parts drawn from the seed <<
 // >> Eshmel's own slot is never replaced: the game gives the avatar settings only to Eshmel's own record <<
 constexpr const char* kKasumiIdent = "Ksm";
 constexpr const char* kKasumiMpid = "MPID_Kasumi";   // >> second eshmel <<
 constexpr const char* kEshmelMpid = "MPID_Eshmel";   // >> a random draw's; ObeliskChamber_msg.cpp copies each language's text <<
 constexpr const char* kKasumiAid = "AID_\xe3\x82\xab\xe3\x82\xb9\xe3\x83\x9f";   // AID_カスミ [Kasumi]
-constexpr const char* kKasumiSlot = "Kon";   // Kumos; she takes his look's place in the draw
 constexpr const char* kGeneralPrefix = "PID_\xe5\x86\xa5\xe5\xb0\x86_";   // PID_冥将_ [Underworld general]; their speaker records
 
 constexpr const char* kEshmelAid = "AID_\xe3\x82\xa4\xe3\x82\xb7\xe3\x83\xa5\xe3\x83\x9e\xe3\x83\xbc\xe3\x83\xab";   // AID_イシュマール [Eshmel]
@@ -357,6 +356,8 @@ constexpr const char* kEnemySuffix = "_\xe6\x95\xb5";   // _敵 [enemy]
 constexpr const char* kFieldArmy = "\xe8\xbb\x8d";   // 軍 [army]
 constexpr const char* kFieldPlaceX = "\xe9\x85\x8d\xe7\xbd\xae" "X";   // 配置X [placement X]
 constexpr const char* kFieldPlaceZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";   // 配置Z [placement Z]
+constexpr const char* kFieldProfile = "\xe3\x83\x97\xe3\x83\xad\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\xab";   // プロフィール [profile]; the table has the same name
+constexpr const char* kFieldTitle = "\xe8\x82\xa9\xe6\x9b\xb8";   // 肩書 [title]
 
 constexpr const char* kFieldItemKind = "\xe7\xa8\xae\xe9\xa1\x9e";   // 種類 [kind]
 constexpr const char* kFieldUse = "\xe7\x94\xa8\xe9\x80\x94";   // 用途 [use]
@@ -607,6 +608,9 @@ std::vector<Character> characters(const Bin& b, const PersonTable& t);
 void readTitles(const Bin& b, const PersonTable& t, const std::vector<std::pair<const Character*, const Character*>>& mapping);
 void editTitles(const NxModFile* file, void*);
 void addTitles();
+
+// >> randomizer_place.cpp <<
+bool addPlace();   // before every other edit
 
 // >> randomizer_diadems.cpp <<
 using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn

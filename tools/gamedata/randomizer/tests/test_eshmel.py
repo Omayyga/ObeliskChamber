@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import gamedata_edit as ge  # noqa: E402
 from randomizer import units as ru, assets as ra, rigs as rr  # noqa: E402
 from randomizer.tests import test_assets, test_units  # noqa: E402  (helpers of their test classes)
-from randomizer.tests.builders import Builder, KON, ROWS, asset_table, person, skeleton, string_list, table  # noqa: E402
+from randomizer.tests.builders import Builder, KON, KSM, ROWS, asset_table, person, skeleton, string_list, table  # noqa: E402
 
 
 class TestKasumi(unittest.TestCase):
@@ -62,7 +62,7 @@ class TestKasumi(unittest.TestCase):
         self.assertTrue(ru.is_avatar_term("髪色16") and ru.is_avatar_term("身体E") and not ru.is_avatar_term("頭部E"))
 
     def test_mapping(self):
-        p = ru.Person(person(ROWS + [KON]))
+        p = ru.Person(person(ROWS + [KON, KSM]))
         pool = ["Kai", "Tro", "Lin", "Dag", "Kon"]
         k = ru.kasumi_character(self.LOOK)
         seen = set()
@@ -70,16 +70,17 @@ class TestKasumi(unittest.TestCase):
         for seed in range(100):
             m, warn = ru.make_mapping(p, seed, pool, kasumi=k)
             self.assertEqual(warn, [])
-            self.assertEqual([o.ident for o, _ in m], pool)
-            self.assertEqual(sorted(r.ident for _, r in m), sorted(pool[:4] + ["Ksm"]))   # she takes the place of Kumos's look
+            self.assertEqual([o.ident for o, _ in m], pool + ["Ksm"])   # her place is a slot too
+            self.assertEqual(sorted(r.ident for _, r in m), sorted(pool + ["Ksm"]))
+            self.assertTrue(all(o.ident != r.ident for o, r in m))
             seen.add(next(o.ident for o, r in m if r is k))
 
         self.assertEqual(seen, {"Kai", "Tro", "Lin", "Dag", "Kon"})
         self.assertEqual(sorted(r.ident for _, r in ru.make_mapping(p, 1, pool)[0]), sorted(pool))   # off -> Kumos is a look too
         m, warn = ru.make_mapping(p, 1, pool, ru.parse_force("Lin=Kasumi, Ksm=Kai")[0], k)
         self.assertEqual((m[0][0].ident, m[0][1]), ("Lin", k))
-        self.assertEqual(warn, ["randomize_force: Ksm=Kai: no character named Ksm"])   # she has no slot
-        self.assertEqual(ru.make_mapping(p, 1, pool, ru.parse_force("Lin=Ksm")[0])[1],
+        self.assertEqual((m[1][0].ident, m[1][1].ident, warn), ("Ksm", "Kai", []))
+        self.assertEqual(ru.make_mapping(ru.Person(person(ROWS + [KON])), 1, pool, ru.parse_force("Lin=Ksm")[0])[1],
                          ["randomize_force: Lin=Ksm: no character named Ksm"])   # off -> no such character
         self.assertEqual(ru.mapping_lines(1, [(m[0][0], k)])[1], "randomizer:   Lin(Lindo) -> Ksm(Eshmel)")
 

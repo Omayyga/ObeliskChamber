@@ -224,7 +224,7 @@ const EyeValue kKasumiEyeValues[] = {
 namespace {
 // >> class outfits: a look's own outfit, with its accessories and motions, moves to a new entry right after it <<
 std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks, size_t* gated_n, size_t* hood_n, size_t* eyes_n,
-                                    size_t* skipped) {
+                                    size_t* skipped, bool others) {
     *looks = *gated_n = *hood_n = *eyes_n = *skipped = 0;
     Bin b;
     Table assets;
@@ -297,6 +297,7 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
     std::vector<Outfit> outfits;
 
     for (const char* stem : kOutfitLooks) {
+        if (!others) break;
         const std::string aid = std::string("AID_") + stem;
         size_t own = entries.size();
         for (size_t i = 0; i < entries.size() && own == entries.size(); ++i)
@@ -327,6 +328,7 @@ std::vector<uint8_t> assets_outfits(const std::vector<uint8_t>& d, size_t* looks
     std::vector<std::string> foot_aids;
     for (const Outfit& o : outfits) foot_aids.push_back(o.aid);
     for (const char* stem : kFootDefaultLooks) {
+        if (!others) break;
         const std::string aid = std::string("AID_") + stem;
         if (std::none_of(outfits.begin(), outfits.end(), [&](const Outfit& o) { return o.aid == aid; })) foot_aids.push_back(aid);
     }
@@ -513,7 +515,8 @@ void edit_assets(const NxModFile* file, void*) {
         return;
     }
 
-    if (!g_mapped)
+    const bool others = g_set.on;   // units off -> only my eshmel is new: step 5 alone
+    if (others && !g_mapped)
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the mapping: the cutscenes' Underworld portraits and the "
                       "chapter flags are left as they are", file->path);
     const std::unordered_map<std::string, std::string> swaps = g_mapped ? g_swaps : std::unordered_map<std::string, std::string>();
@@ -588,6 +591,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     // >> 1. living looks <<
     for (const char* look_c : kLivingLooks) {
+        if (!others) break;
         const std::string look = look_c, living = look.substr(0, look.size() - suffix.size());
         const auto src = fids.find("FID_" + look);
         std::string aid;
@@ -622,6 +626,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     // >> 2. Underworld looks <<
     for (const char* stem : kUnderworldForms) {
+        if (!others) break;
         const std::string aid = std::string("AID_") + stem;
         const int64_t plain = plain_of(aid, true);
         const std::string living = plain < 0 ? std::string() : str(entries[static_cast<size_t>(plain)] + f_look);
@@ -824,6 +829,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     size_t part3_same = 0, part3_models = 0;
     for (const auto& [aid, l3] : part3) {
+        if (!others) break;
         const std::string u = underworld_look(aid);
         const auto src = fids.find("FID_" + l3);
         NewFace uw;
@@ -856,7 +862,7 @@ void edit_assets(const NxModFile* file, void*) {
     }
 
     // >> an Underworld look without the keyword gets it: Sha Lan's <<
-    for (size_t i = 0; tpl >= 0 && i < entries.size(); ++i) {
+    for (size_t i = 0; others && tpl >= 0 && i < entries.size(); ++i) {
         const uint64_t rec = entries[i];
         if (str(rec + f_look).empty() || !strings(rec + f_kw).empty()) continue;
         bool uw = false;
@@ -910,12 +916,14 @@ void edit_assets(const NxModFile* file, void*) {
     const std::string general_prefix = kGeneralPrefix;
     size_t general_added = 0;
     for (const NewLook& l : new_looks) general_added += l.terms[0].rfind(general_prefix, 0) == 0;
-    NXLOG_I(kTag, "randomizer: AssetTable.bin: Underworld generals: %zu speaker alternatives need their own look, %zu look entries added",
+    if (others)
+        NXLOG_I(kTag, "randomizer: AssetTable.bin: Underworld generals: %zu speaker alternatives need their own look, %zu look entries added",
             general_needs, general_added);
 
     size_t part3_added = 0;
     for (const NewLook& l : new_looks) part3_added += l.terms.size() == 3 && l.terms[2] == part3_term;
-    NXLOG_I(kTag,
+    if (others)
+        NXLOG_I(kTag,
             "randomizer: AssetTable.bin: Part 3: %zu Underworld portraits added, %zu already their Part 3 face, %zu undead models, %zu "
             "Part 1 Underworld looks not in Part 3",
             part3_added, part3_same, part3_models, part3_guarded);
@@ -951,7 +959,7 @@ void edit_assets(const NxModFile* file, void*) {
             if (alt.size() == 1 && alt[0].rfind("AID_", 0) == 0) look_keys.insert(alt[0]);
     auto contains = [](const Strings& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); };
 
-    for (const FootSets& fs : have_anim ? std::vector<FootSets>(std::begin(kFootSets), std::end(kFootSets)) : std::vector<FootSets>()) {
+    for (const FootSets& fs : others && have_anim ? std::vector<FootSets>(std::begin(kFootSets), std::end(kFootSets)) : std::vector<FootSets>()) {
         const std::string aid = fs.aid;
         std::map<size_t, AnimLook> moved;
         for (size_t i = 0; i < entries.size(); ++i) {
@@ -1048,7 +1056,8 @@ void edit_assets(const NxModFile* file, void*) {
         }
     }
 
-    NXLOG_I(kTag, "randomizer: AssetTable.bin: on foot only: %zu look entries guarded, %zu moved to new ones, %zu re-added after them",
+    if (others)
+        NXLOG_I(kTag, "randomizer: AssetTable.bin: on foot only: %zu look entries guarded, %zu moved to new ones, %zu re-added after them",
             foot_guarded, foot_moved, foot_again);
 
     std::unordered_map<std::string, uint64_t> labels;
@@ -1249,10 +1258,15 @@ void edit_assets(const NxModFile* file, void*) {
     NXLOG_I(kTag, "randomizer: AssetTable.bin: %zu changes (fnv1a64 %016" PRIx64 ")", changes, fnv1a64(out));
 
     size_t outfit_looks = 0, outfit_gated = 0, outfit_hood = 0, outfit_eyes = 0, outfit_skipped = 0;
-    out = assets_outfits(out, &outfit_looks, &outfit_gated, &outfit_hood, &outfit_eyes, &outfit_skipped);
+    out = assets_outfits(out, &outfit_looks, &outfit_gated, &outfit_hood, &outfit_eyes, &outfit_skipped, others);
     NXLOG_I(kTag, "randomizer: AssetTable.bin: class outfits: %zu looks, %zu animation entries with the personal outfit only, %zu second "
             "Eshmel hood entries, %zu hooded heads in a class, %zu skipped (fnv1a64 %016" PRIx64 ")", outfit_looks, outfit_gated, outfit_hood,
             outfit_eyes, outfit_skipped, fnv1a64(out));
+
+    if (!others) {
+        if (changes || outfit_hood) file->replace(file, out.data(), out.size());
+        return;
+    }
 
     // >> Martila: Mahna's Part 3 look, and the Martila look of whoever replaces her <<
     size_t martila_added = 0;

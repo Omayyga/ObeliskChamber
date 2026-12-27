@@ -232,7 +232,7 @@ std::vector<uint8_t> apply_person_duels(const std::vector<uint8_t>& d, const Bin
     }
 
     const std::vector<DuelLook> looks =
-        duel_pick(duel_rng(seed, "looks"), duel_look_candidates(cs, g_set.eshmel ? &kasumi : nullptr, dietrich, g_set.on), kDuelCount);
+        duel_pick(duel_rng(seed, "looks"), duel_look_candidates(cs, g_set.on && g_set.eshmel ? &kasumi : nullptr, dietrich, g_set.on), kDuelCount);
     const std::vector<DuelArt> arts = draw_duel_arts(seed, g_set.arts != 0);
 
     std::unordered_map<std::string, uint64_t> vrecs, recs;
