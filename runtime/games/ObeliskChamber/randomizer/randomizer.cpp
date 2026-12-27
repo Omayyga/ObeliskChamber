@@ -482,11 +482,12 @@ void randomizer_install() {
     g_set.subquests = config_get_bool("rand", "randomize_subquests", false);
     g_set.drops = config_get_bool("rand", "randomize_enemydrops", false);
     g_set.crates = config_get_bool("rand", "randomize_crates", false);
+    g_set.searches = config_get_bool("rand", "randomize_searches", false);
 
     const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems || g_set.subquests || g_set.crates;
     const bool gifts = g_set.gifts || g_set.mapchests;
     if (!g_set.on && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal && !items &&
-        !gifts && !g_set.arts && !g_set.duels && !g_set.drops)
+        !gifts && !g_set.arts && !g_set.duels && !g_set.drops && !g_set.searches)
         return;
 
     const std::string seed = trim(config_get_str("rand", "randomize_seed", "0"));
@@ -584,6 +585,9 @@ void randomizer_install() {
     if (g_set.crates && !add_edit(&match_item, &edit_crates, {"crates"}))
         NXLOG_W(kTag, "randomizer: too late to edit the crates");
 
+    if (g_set.searches && !add_edit(&matchGmap, &editSearches, {"searches"}))
+        NXLOG_W(kTag, "randomizer: too late to edit the world-map searches");
+
     // >> the lords' own weapons, as unbound copies; the item draws hand these out <<
     if ((items || gifts || g_set.drops) && !add_edit(&match_item, &edit_item_unbound, {"item draws"}))
         NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
@@ -622,7 +626,7 @@ void randomizer_install() {
                                (g_set.personal ? std::string(", personal skills (") + personal_mode_name(g_set.personal) + ", fit " +
                                                      (g_set.personal_fit ? "class" : "random") + ")"
                                                : "") +
-                               (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") + (g_set.subquests ? ", subquests" : "") + (g_set.crates ? ", crates" : "") +
+                               (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") + (g_set.subquests ? ", subquests" : "") + (g_set.crates ? ", crates" : "") + (g_set.searches ? ", searches" : "") +
                                (g_set.gifts ? ", gifts" : "") + (g_set.mapchests ? ", map chests" : "") +
                                (g_set.arts ? ", combat arts (" + art_mode_name(g_set.arts) + ")" : "") + (g_set.duels ? ", duels" : "") +
                                (g_set.drops ? ", enemy drops" : "");

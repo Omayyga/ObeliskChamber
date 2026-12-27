@@ -20,7 +20,6 @@ constexpr const char* kNoTitle = "MID_Roster_Position_Ann_003";   // the game's 
 
 enum StoryPart { kPrologue, kPart1, kPart2, kPart3, kCleared };
 
-// >> one title for the whole game: whoever has none in the game, the second Eshmel, Mahna and Castor <<
 struct SetTitle {
     const char *ident, *label, *text;
 };
@@ -92,7 +91,7 @@ struct ProfileTable : Table {
 
 struct ProfileRow {
     uint64_t at = 0;
-    bool own = false;   // not another guise, such as Martila
+    bool own = false;   // not another guise, i.e. Martila
     std::vector<std::string> terms;
     std::string title;
     StoryPart part = kPrologue;

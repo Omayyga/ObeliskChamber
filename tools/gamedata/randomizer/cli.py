@@ -8,7 +8,7 @@ import gamedata_bin
 import inspect_romfs
 
 from . import (arts as ra, classes as rc, crates as rcr, drops as rdr, duels as rd, gifts as rg, items as ri, personal as rp,
-               spells as rs, stats as rst, subquests as rq)
+               searches as rse, spells as rs, stats as rst, subquests as rq)
 from .common import fnv1a64
 from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, generals, kasumi_character, kasumi_line, kasumi_speaker,
                     make_mapping, mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
@@ -285,6 +285,12 @@ def items_main(a, files):
         write(out, a.o_subquest)
 
 
+def searchesMain(a, files):
+    out, spots, changed = rse.applySearches(files.vanilla("Gmap.bin"), a.seed)
+    print("\n".join(rse.searchLines(spots, changed, out)))
+    write(out, a.o_gmap)
+
+
 def hub_main(a, pool):
     for name in sorted(os.listdir(os.path.join(a.romfs, "GameData", ri.HUB_DISPOS))):
         d = load(a.romfs, "GameData", ri.HUB_DISPOS, name)
@@ -356,6 +362,8 @@ def parts_main(a, files, edited, look, mapping):
 
     if item_parts(a):
         items_main(a, files)
+    if a.searches:
+        searchesMain(a, files)
     if gift_parts(a):
         gifts_main(a, files, edited)
     if item_parts(a) or gift_parts(a) or a.drops:
@@ -624,6 +632,8 @@ def main(argv=None):
     ap.add_argument("--subquests", action="store_true", help="as [rand] randomize_subquests = on")
     ap.add_argument("--drops", action="store_true", help="as [rand] randomize_enemydrops = on")
     ap.add_argument("--crates", action="store_true", help="as [rand] randomize_crates = on (writes --o-item)")
+    ap.add_argument("--searches", action="store_true", help="as [rand] randomize_searches = on")
+    ap.add_argument("--o-gmap", help="with --searches: write the edited Gmap.bin here")
     ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
 
     ap.add_argument("--gifts", action="store_true", help="as [rand] randomize_gifts = on")

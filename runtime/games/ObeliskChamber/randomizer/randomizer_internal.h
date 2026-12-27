@@ -184,6 +184,7 @@ struct Settings {
     bool subquests = false;
     bool drops = false;   // randomize_enemydrops
     bool crates = false;
+    bool searches = false;
 };
 
 // >> modes of randomize_stats and randomize_growths <<
@@ -783,6 +784,10 @@ std::string pool_copy(const std::string& key, int level);   // "" -> none
 
 // >> randomizer_crates.cpp <<
 void edit_crates(const NxModFile* file, void*);   // after the shops
+
+// >> randomizer_searches.cpp <<
+bool matchGmap(const std::string& key);
+void editSearches(const NxModFile* file, void*);
 
 // >> randomizer_classes.cpp, for the enemy drops <<
 bool drop_tables_known();   // Job.bin and Item.bin's weapons were read

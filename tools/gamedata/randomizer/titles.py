@@ -1,8 +1,7 @@
 """Character titles: each slot shows its replacement's title, at the same part of the story.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/randomizer_titles.cpp.
 
-    own titles   change with the story, as in the game; a slot with fewer steps shows fewer of them
-    set titles   for whoever has none in the game, the second Eshmel, Mahna and Castor: one for the whole game
+The game's own change with the story; a slot with fewer steps shows fewer of them.
 """
 import gamedata_bin
 import gamedata_edit
@@ -65,7 +64,7 @@ def storyPart(terms, prologue):
 
 
 def profileRows(b, t, profile):
-    """The rows of one character, in story order; not own: another guise, such as Martila."""
+    """The rows of one character, in story order; not own: another guise, i.e. Martila."""
     terms = next(f for f in t.fields if f.name.startswith(F_TERMS))
     group, title = t.field(F_GROUP), t.field(F_TITLE)
     rows = []

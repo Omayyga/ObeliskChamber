@@ -13,6 +13,7 @@
     subquests.py   subquest rewards
     drops.py       enemy drops
     crates.py      what crates open into
+    searches.py    what world-map searches find
     gifts.py       story gifts and battle-map chests
     asf.py         reads the compiled scripts
     assets.py      living and Underworld looks, outfits
