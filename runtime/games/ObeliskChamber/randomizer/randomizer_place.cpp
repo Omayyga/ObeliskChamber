@@ -15,6 +15,7 @@ constexpr const char* kPlaceWeapon = "IID_\xe9\x97\x87\xe6\xa7\x8d\xe3\x83\xb4\x
 constexpr const char* kBaseRecord = "PID_SC00_15_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc";   // PID_SC00_15_ホーリーランサー [Sentinel]
 constexpr const char* kSkillRecord = "PID_SC00_15_\xe3\x82\xbb\xe3\x82\xaa\xe3\x83\x89\xe3\x83\xa9";   // PID_SC00_15_セオドラ [Theodora]
 constexpr const char* kBaseRow = "PID_SC00_15_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc";   // PID_SC00_15_バトルマスター [Battlemaster]
+constexpr const char* kExtraBar = "SID_\xe3\x82\xb9\xe3\x83\x88\xe3\x83\x83\xe3\x82\xaf\xef\xbc\x91";   // SID_ストック１ [Stock 1]; a second HP bar
 constexpr const char* kBlankProfile = "PRF_\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\xbb\xe3\x83\xa0\xe3\x83\xbc";   // PRF_コン・ムー [Kumos]; no birthday, career or gifts
 
 constexpr const char* kGroup = "Enemy";
@@ -237,10 +238,11 @@ std::vector<uint8_t> drawPlace(const std::vector<uint8_t>& d) {
         Bin b;
         PersonTable t;
         std::string why, job = kPlaceClass;
-        uint32_t f_class = 0, f_focus = 0;
+        uint32_t f_class = 0, f_focus = 0, f_skills = 0;
         uint64_t rec = 0;
         if (!b.open(out.data(), out.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
-            !find_field(b, t, kFieldFocus, 2, &f_focus) || !findRecord(b, t, place.pid, &rec))
+            !find_field(b, t, kFieldFocus, 2, &f_focus) || !find_field(b, t, kFieldForced, 16, &f_skills) ||
+            !findRecord(b, t, place.pid, &rec))
             return {};
 
         const bool master = place.x == kLeft, drawn = master || g_set.classes;
@@ -260,6 +262,12 @@ std::vector<uint8_t> drawPlace(const std::vector<uint8_t>& d) {
                 if (least[i]) focus = static_cast<uint16_t>(focus | 1u << i);
             }
             std::memcpy(e.data().data() + rec + f_focus, &focus, 2);
+        }
+
+        if (master) {
+            std::vector<std::string> skills = str_array(b, rec + f_skills);
+            std::erase(skills, kExtraBar);
+            write_arrays(e, b.data_size(), {{rec + f_skills, skills}});
         }
 
         out = e.build();

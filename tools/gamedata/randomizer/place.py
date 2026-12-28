@@ -7,7 +7,8 @@ import gamedata_edit
 from . import classes as rc
 from .assets import FOOT_GUARD
 from .blaze import T_ANIMSET
-from .common import F_AID, F_GENDER, F_IDENT, F_NAME, fnv1a64
+from .common import F_AID, F_FORCED, F_GENDER, F_IDENT, F_NAME, fnv1a64
+from .spells import _array, write_arrays
 from .titles import F_PROFILE, F_TITLE, TITLE_LABELS
 from .units import KASUMI_AID, KASUMI_IDENT, STAND_IDENT, myEshmel
 
@@ -32,6 +33,7 @@ DARK = ["IID_マーズの闇剣", "IID_闇槍ヴェンデッタ", "IID_赤き闇
 BASE_RECORD = "PID_SC00_15_ホーリーランサー"   # [Sentinel]
 SKILL_RECORD = "PID_SC00_15_セオドラ"   # [Theodora]
 BASE_ROW = "PID_SC00_15_バトルマスター"   # [Battlemaster]
+EXTRA_BAR = "SID_ストック１"   # [Stock 1]; a second HP bar
 BLANK_PROFILE = "PRF_コン・ムー"   # [Kumos]; no birthday, career or gifts
 
 GROUP = "Enemy"
@@ -178,6 +180,10 @@ def drawClass(person, seed, jobs, weapons, place, classes, ranks):
         focus = sum(1 << i for i, rank in enumerate(least) if rank)
         at = rec + t.field(rc.F_FOCUS).off
         e.data[at:at + 2] = focus.to_bytes(2, "little")
+
+    if place.at == LEFT:
+        at = rec + t.field(F_FORCED).off
+        write_arrays(e, b.data_size, [(at, [s for s in _array(b, at) if s != EXTRA_BAR])])
     return e.build(), job if tier is not None else None
 
 

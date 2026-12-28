@@ -224,7 +224,9 @@ class TestPlaceInGame(unittest.TestCase):
         for sex in ru.SEXES:
             seen = set()
             for j, weapon, weapons, out, place in self.draws(ru.KasumiLook(sex, "A", "A", 1, 1), 0, False):
-                self.assertEqual(row_of(out, "個人", place.pid)["兵種"], j.key)
+                row = row_of(out, "個人", place.pid)
+                self.assertEqual((row["兵種"], row["強制スキル"]), (j.key, ["SID_内部必殺－３０", "SID_強敵", "SID_冥府の加護"]))   # one HP bar
+                self.assertIn(rpl.EXTRA_BAR, row_of(out, "個人", rpl.STAND_PID)["強制スキル"])   # Kasumi beside keeps two
                 self.assertEqual((j.tier, j.size), (rc.MASTER, 1))
                 self.assertTrue(sex == "女" or j.sex != rc.FEMALE)   # [female]
                 self.assertTrue(weapon in spells or weapon.partition("＋")[0] in rpl.SILVER, weapon)
@@ -241,6 +243,7 @@ class TestPlaceInGame(unittest.TestCase):
             for j, weapon, weapons, out, place in self.draws(look, n, True, 80):
                 row = row_of(out, "個人", place.pid)
                 self.assertEqual((row["兵種"], j.tier, j.size), (j.key, rc.DIVINE, 1))
+                self.assertIn(rpl.EXTRA_BAR, row["強制スキル"])
                 self.assertEqual([row.get(name, 0) for name in rc.PERSON_RANKS], j.least)
                 self.assertEqual(row["自動成長適用技能"], sum(1 << i for i, x in enumerate(j.least) if x))   # [skills auto-levelling trains]
                 if weapon in rpl.BLACK_SPELLS:
