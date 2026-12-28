@@ -130,7 +130,7 @@ class TestDropsInGame(unittest.TestCase):
         # >> a drop from the classes comes first; their draw decides the weapon <<
         jobs, weapons = rc.Jobs(self.read("Job.bin")), rc.Weapons(self.read("Item.bin"))
         for seed in (5, 6):
-            person, _, recs = rc.apply_person(self.person, seed, jobs, weapons, False, self.pool)
+            person, _, recs = rc.apply_person(self.person, seed, jobs, weapons, self.pool)
             for name in self.maps:
                 if not rdr.in_scope(name):
                     continue

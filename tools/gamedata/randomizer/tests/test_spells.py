@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
 from randomizer import units as ru, spells as rs  # noqa: E402
+from randomizer.place import add_person, addAll, places  # noqa: E402
 from randomizer.tests.builders import ROMFS  # noqa: E402
 
 
@@ -135,11 +136,11 @@ class TestSpellsInGame(unittest.TestCase):
                 has[ident] = has.get(ident, False) or any(l in spell_lists for l in x.get("技能習得", []))
         self.assertEqual([i for i in ru.POOL if not has[i]], rs.NEW_LIST_IDENTS)
 
-    def check(self, seed, mode, kasumi):
-        growth, glines = rs.apply_growth(self.growth, seed, mode, kasumi)
+    def check(self, seed, mode, extra):
+        growth, glines = rs.apply_growth(self.growth, seed, mode, extra)
         before, after = self.lists(self.growth), self.lists(growth)
         self.assertEqual(list(after)[:len(before)], list(before))
-        idents = rs.new_list_idents(kasumi)
+        idents = rs.new_list_idents(extra)
         self.assertEqual(list(after)[len(before):], [rs.new_list_name(i) for i in idents])
 
         for name, rows in after.items():
@@ -172,11 +173,11 @@ class TestSpellsInGame(unittest.TestCase):
                 self.assertNotIn(rs.WALL, bases)
 
         # >> Person.bin: every pool character's record names a list that teaches a spell <<
-        person, plines = rs.apply_person(self.person, seed, kasumi)
+        person, plines = rs.apply_person(self.person, seed, extra)
         spell_lists = set(n for n, rows in after.items() if any(rs.spell_by_sid(r[3]) for r in rows))
         recs0, recs1 = self.records(self.person), self.records(person)
         self.assertEqual(list(recs0), list(recs1))
-        persons = set(rs.person_idents(kasumi))
+        persons = set(rs.person_idents(extra))
 
         for key, x in recs1.items():
             x0 = recs0[key]
@@ -222,7 +223,7 @@ class TestSpellsInGame(unittest.TestCase):
             self.assertEqual(a, c)
 
         # >> the maps: only the bosses' spells change <<
-        bosses = rs.boss_pids(self.person, kasumi)
+        bosses = rs.boss_pids(self.person)
         root = os.path.join(ROMFS, "GameData", "Dispos")
         total = 0
         for name in sorted(os.listdir(root)):
@@ -251,14 +252,15 @@ class TestSpellsInGame(unittest.TestCase):
         return glines + plines + ilines
 
     def test_shuffle(self):
-        self.check(777, "shuffle", False)
+        self.check(777, "shuffle", ())
 
-    def test_full_kasumi(self):
-        self.check(42, "full", True)
+    def test_full_extra(self):
+        self.person = addAll(add_person, self.person, places(None))   # with a slot outside the pool
+        self.check(42, "full", ["Kas"])
 
     def test_round_trip(self):
         # >> an edit that changes nothing gives the same bytes <<
-        for data in (rs.apply_growth(self.growth, 3, "full", True)[0], rs.apply_person(self.person, 3, True)[0],
+        for data in (rs.apply_growth(self.growth, 3, "full", ["Ksm"])[0], rs.apply_person(self.person, 3, ["Ksm"])[0],
                      rs.apply_item(self.item, 3, "full", True)[0]):
             self.assertEqual(ge.Editor(data).build(), data)
 

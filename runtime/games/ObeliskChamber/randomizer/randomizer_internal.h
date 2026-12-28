@@ -41,7 +41,7 @@ const char* const kPool[] = {
     "Pep", "Noc", "Sop", "Cat", "Ned", "Zac", "Maj", "Ven", "Ini", "Jas", "Ale", "Nuz", "Cen", "Asw", "Cle", "Mys", "Nat", "Hri", "Kir",
     "Ann", "Gra", "Kra", "Tah", "Cas", "Nom", "Lon", "Cir", "Che", "Shi", "Hyo", "Gan", "Gil", "Zen", "Znz", "Kar", "Bou", "Day", "Baa",
     "Bjo", "Bol", "Lec", "Ma\xef\xbd\x84", "Ara", "Hno", "Lin", "Ban", "Bre", "Qui", "Dra", "Coh", "Mhm", "Ver", "Gab", "Orp", "Kat",
-    "Han", "Kon"};   // Kumos last: the other characters' Diadem draws stay
+    "Han", "Kon"};
 
 // >> pairs per log line; lines are cut at 4096 bytes <<
 constexpr size_t kPairsPerLine = 10;
@@ -77,6 +77,7 @@ constexpr const char* kFieldAnim = "\xe3\x82\xa2\xe3\x83\x8b\xe3\x83\xa1";   // 
 constexpr const char* kPart3 = "3\xe9\x83\xa8";   // 3部 [Part 3]
 constexpr const char* kUnderworld = "SID_\xe5\x86\xa5\xe7\x95\x8c\xe5\x85\xb5";   // SID_冥界兵 [Underworld Soldier]
 
+inline const char* const kFootGuard[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "!\xe9\x87\x8d\xe8\xa3\x85\xe7\xa7\xbb\xe5\x8b\x95"};   // SID_歩兵 [Infantry], not 重装移動 [armored movement]
 // >> when the personal outfit shows: JID_無職 [no class], デフォルト衣装 [default outfit], デモ [cutscene], 拠点 [base] <<
 inline const char* const kOutfitGate[] = {"JID_\xe7\x84\xa1\xe8\x81\xb7", "\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe8\xa1\xa3\xe8\xa3\x85",
                                    "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};
@@ -380,6 +381,7 @@ constexpr const char* kFieldIcon = "\xe8\xa1\xa8\xe7\xa4\xba\xe3\x82\xa2\xe3\x82
 const char* const kFieldDrop[] = {"\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x91", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x92", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x93", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x94", "\xe8\x90\xbd\xe4\xb8\x8b\xef\xbc\x95"};   // 落下１ .. 落下５ [drop 1-5]
 
 // >> Person.bin's rank fields, in the order of the types <<
+constexpr const char* kFieldFocus = "\xe8\x87\xaa\xe5\x8b\x95\xe6\x88\x90\xe9\x95\xb7\xe9\x81\xa9\xe7\x94\xa8\xe6\x8a\x80\xe8\x83\xbd";   // 自動成長適用技能 [skills auto-levelling trains]
 const char* const kClassPersonRanks[] = {"\xe5\x89\xa3", "\xe6\xa7\x8d", "\xe6\x96\xa7", "\xe5\xbc\x93", "\xe6\xa0\xbc\xe9\x97\x98", "\xe9\xbb\x92\xe9\xad\x94", "\xe7\x99\xbd\xe9\xad\x94", "\xe7\x89\xb9\xe6\xae\x8a", "\xe6\xad\xa9\xe5\x85\xb5", "\xe9\xa8\x8e\xe9\xa6\xac", "\xe9\x87\x8d\xe8\xa3\x85", "\xe9\xa3\x9b\xe8\xa1\x8c", "\xe6\x8c\x87\xe6\x8f\xae"};   // 剣 [Swords] 槍 [Spears] 斧 [Axes] 弓 [Bows] 格闘 [Fists] 黒魔 [Black Magic] 白魔 [White Magic] 特殊 [Special] 歩兵 [Infantry] 騎馬 [Riding] 重装 [Armored] 飛行 [Flying] 指揮 [command]
 
 struct PersonTable : Table {
@@ -602,6 +604,14 @@ bool matchAnimset(const std::string& key);
 void editAnimset(const NxModFile* file, void*);   // before AssetTable.bin, which names the new sets
 std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d);
 
+constexpr const char* kTableSets = "AnimSet(\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe7\x94\xa8)";   // AnimSet(バトル用) [for battle]
+// >> an AssetTable.bin entry: its conditions and the animation set it gives <<
+struct LookEntry {
+    std::vector<std::string> terms;
+    std::string name;
+};
+std::vector<uint8_t> addLooks(const std::vector<uint8_t>& d, const std::vector<LookEntry>& entries, size_t* added);
+
 // >> what a replacement hands over, from its base record <<
 struct Character {
     std::string ident, key, mpid, aid;   // AID_カイ [Cai]
@@ -623,15 +633,17 @@ void addTitles();
 
 // >> randomizer_place.cpp <<
 bool addPlace();   // before every other edit
-bool masterPlace();   // whether the second Eshmel's slot gets a Master class
+std::vector<std::string> placeIdents();
+bool placeDraws();   // whether a class or its ranks go in
 std::vector<uint8_t> drawPlace(const std::vector<uint8_t>& d);   // after the units; empty -> unchanged
+std::vector<uint8_t> lanceLook(const std::vector<uint8_t>& d);   // the last step on AssetTable.bin
 
 // >> randomizer_diadems.cpp <<
 using Draws = std::vector<std::pair<std::string, std::vector<std::string>>>;   // identifier -> its Diadems, in the order drawn
 extern Draws g_diadems;
 extern std::string g_treasure;   // the Drake's treasures' Diadem
 std::string draw_treasure(uint64_t seed);
-Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const std::string& treasure);
+Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const std::string& treasure, const std::vector<std::string>& extras);
 void log_diadems(uint64_t seed, const Draws& draws, const std::string& treasure);
 std::vector<uint8_t> apply_diadems(const std::vector<uint8_t>& d, const Draws& draws, const std::string& treasure, size_t* changed);
 
@@ -644,9 +656,9 @@ void edit_skill(const NxModFile* file, void*);
 // >> randomizer_spells.cpp <<
 std::string spell_mode_name(int mode);
 // >> new_only: classes without randomize_spells -> only characters with no spell list get one <<
-std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed,
+std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool* changed,
                                          bool new_only = false);
-std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed, bool new_only = false);
+std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool* changed, bool new_only = false);
 
 bool match_item(const std::string& key);
 void edit_item(const NxModFile* file, void*);
@@ -655,7 +667,7 @@ void edit_dispos(const NxModFile* file, void*);
 uint64_t fnv1a64_str(const std::string& s);
 
 std::vector<std::string> forced_attack_spells();   // low-tier black spells; all attack
-std::vector<std::string> spell_new_idents(bool kasumi);   // pool characters with no spell list
+std::vector<std::string> spell_new_idents();   // pool characters with no spell list
 std::string spell_rank_name(unsigned rank);   // "E" .. "S+"
 bool has_attack_spell(const std::vector<std::string>& items);
 
@@ -668,13 +680,13 @@ void write_arrays(Grow& e, uint64_t end, const std::vector<std::pair<uint64_t, s
 bool match_job(const std::string& key);
 void edit_job(const NxModFile* file, void*);
 void read_class_weapons(const uint8_t* d, size_t n);   // called by edit_item
-std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool* changed);
 extern bool g_class_records_known;
 
 // >> name: the map's file, for its story stage <<
 // >> counts: weapons drawn, drops added, mounts removed, slots moved for a 2x2 class, weapons swapped for items, those dropping <<
 std::vector<uint8_t> apply_dispos_classes(const std::vector<uint8_t>& d, uint64_t seed, size_t counts[6], const std::string& name);
-std::vector<std::string> class_idents(bool kasumi);   // the pool and Eshmel
+std::vector<std::string> class_idents();   // the pool and Eshmel
 std::vector<std::string> boss_idents();   // the named bosses outside the pool
 std::vector<std::string> boss_keys();   // boss_idents, then the one-off records
 bool class_mounted(const std::string& key);   // mounted, or a dismounted twin
@@ -707,8 +719,9 @@ std::vector<uint8_t> asf_set_count(const std::vector<uint8_t>& d, const std::str
 int job_tier(const std::string& key);
 std::string class_name(const std::string& key);   // in English
 
-// >> for the second Eshmel's slot; false -> Job.bin or Item.bin was not read <<
-bool masterDraw(uint64_t seed, bool female, const std::string& pid, std::string* job, std::string* weapon);
+// >> for the second Eshmel's slot <<
+bool placeTables();   // Job.bin and Item.bin were read
+bool placeClass(uint64_t seed, std::string ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon);
 // >> for the duels <<
 bool duel_classes_known();   // Job.bin and Item.bin were read
 std::vector<std::string> duel_classes(int tier, size_t kind, bool female);
@@ -726,7 +739,7 @@ bool line_mounted(const std::vector<std::string>& line);
 const char* personal_mode_name(int mode);
 int personal_mode();
 int personal_fit();
-std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64_t seed, bool* changed);
 void edit_growth_personal(const NxModFile* file, void*);   // late: after Person.bin
 void edit_skill_personal(const NxModFile* file, void*);   // the single skills' personal copies
 
@@ -734,12 +747,12 @@ void edit_skill_personal(const NxModFile* file, void*);   // the single skills' 
 const char* stats_mode_name(int mode);
 int stats_mode(const std::string& key);   // of an ini key
 void read_stat_jobs(const uint8_t* d, size_t n);   // called by edit_job
-std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed);
+std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t seed, bool* changed);
 
 // >> randomizer_arts.cpp <<
 int art_mode();
 std::string art_mode_name(int mode);
-std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed);
+std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool* changed);
 void edit_growth_arts(const NxModFile* file, void*);   // late: after Person.bin
 
 bool match_tutorial_script(const std::string& key);

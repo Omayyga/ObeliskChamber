@@ -216,7 +216,7 @@ void edit_person(const NxModFile* file, void*) {
     std::vector<uint8_t> out(file->data, file->data + file->size);
     int changed = 0;
     if (g_set.on) edit_person_units(b, t, &out, &changed);
-    if (masterPlace()) {
+    if (placeDraws()) {
         const std::vector<uint8_t> drawn = drawPlace(out);
         if (!drawn.empty()) out = drawn, ++changed;
     }
@@ -231,34 +231,34 @@ void edit_person(const NxModFile* file, void*) {
 
     if (g_set.spells) {
         bool spells = false;
-        out = apply_person_spells(out, g_set.seed, g_set.eshmel != 0, &spells);
+        out = apply_person_spells(out, g_set.seed, &spells);
         changed += spells;
     }
 
     if (g_set.classes) {
         bool c = false;
         // >> a magic class needs spells; with randomize_spells off, those with no list get one <<
-        if (!g_set.spells) out = apply_person_spells(out, g_set.seed, g_set.eshmel != 0, &c, true);
+        if (!g_set.spells) out = apply_person_spells(out, g_set.seed, &c, true);
         changed += c;
-        out = apply_person_classes(out, g_set.seed, g_set.eshmel != 0, &c);
+        out = apply_person_classes(out, g_set.seed, &c);
         changed += c;
     }
 
     if (g_set.stats || g_set.growths) {
         bool c = false;
-        out = apply_person_stats(out, g_set.seed, g_set.eshmel != 0, &c);
+        out = apply_person_stats(out, g_set.seed, &c);
         changed += c;
     }
 
     if (g_set.personal) {
         bool c = false;
-        out = apply_person_personal(out, g_set.seed, g_set.eshmel != 0, &c);
+        out = apply_person_personal(out, g_set.seed, &c);
         changed += c;
     }
 
     if (g_set.arts) {
         bool c = false;
-        out = apply_person_arts(out, g_set.seed, g_set.arts, g_set.eshmel != 0, &c);
+        out = apply_person_arts(out, g_set.seed, g_set.arts, &c);
         changed += c;
     }
 
@@ -549,7 +549,7 @@ void randomizer_install() {
     if (g_set.diadems) {
         const std::vector<std::string> idents(std::begin(kPool), std::end(kPool));
         g_treasure = draw_treasure(g_set.seed);
-        g_diadems = draw_diadems(g_set.seed, idents, g_treasure);
+        g_diadems = draw_diadems(g_set.seed, idents, g_treasure, placeIdents());
         if (!add_edit(&match_skill, &edit_skill, {"Diadems"}))
             NXLOG_W(kTag, "randomizer: too late to edit Skill.bin for the Diadems");
         // >> the first Item.bin edit; before the spells and the shops <<
@@ -601,8 +601,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to edit the subquest rewards");
 
     // >> the spells, and the weapons other parts read; before Person.bin in path order <<
-    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops || masterPlace()) &&
-        !add_edit(&match_item, &edit_item, some({{masterPlace(), "the second Eshmel"}, {g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
+    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops || placeDraws()) &&
+        !add_edit(&match_item, &edit_item, some({{placeDraws(), "the second Eshmel"}, {g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
 
     // >> Item.bin goes on: shops, crates, then the unbound copies <<
@@ -619,8 +619,8 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
 
     // >> the classes, and what other parts read of Job.bin <<
-    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops || masterPlace()) &&
-        !add_edit(&match_job, &edit_job, some({{masterPlace(), "the second Eshmel"}, {g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
+    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops || placeDraws()) &&
+        !add_edit(&match_job, &edit_job, some({{placeDraws(), "the second Eshmel"}, {g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
 
     // >> read before its edits <<

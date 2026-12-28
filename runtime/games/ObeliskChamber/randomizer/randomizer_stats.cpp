@@ -289,7 +289,7 @@ std::string show_stats(const StatVec& v) {
 }
 
 // >> Person.bin <<
-std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed) {
+std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t seed, bool* changed) {
     *changed = false;
     const int modes[2] = {g_set.stats, g_set.growths};
     const StatKind* kinds[2] = {&kBases, &kGrowths};
@@ -312,7 +312,7 @@ std::vector<uint8_t> apply_person_stats(const std::vector<uint8_t>& d, uint64_t 
     if (class_mode && !g_stat_jobs_known) NXLOG_W(kTag, "randomizer: Person.bin: Job.bin was not read first: class-based stats use no class");
 
     // >> with the classes on, the named bosses outside the pool too <<
-    std::vector<std::string> idents = class_idents(kasumi);
+    std::vector<std::string> idents = class_idents();
     if (g_set.classes)
         for (const std::string& k : boss_idents()) idents.push_back(k);
 

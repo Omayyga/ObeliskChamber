@@ -508,10 +508,10 @@ int draw_forced_arts(uint64_t seed, const std::string& pid, std::vector<std::str
 std::string art_mode_name(int mode) { return mode == 2 ? "full" : "shuffle"; }
 
 // >> the characters with no spell list have no arts either <<
-std::vector<std::string> art_new_idents(bool kasumi) { return spell_new_idents(kasumi); }
+std::vector<std::string> art_new_idents() { return spell_new_idents(); }
 
 // >> Person.bin: names the new lists, draws forced and excluded arts again, and leaves the plan <<
-std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed) {
+std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool* changed) {
     *changed = false;
     g_art_kinds.clear(), g_art_foot.clear(), g_art_pins.clear(), g_art_new.clear(), g_art_fixed.clear();
     Bin b;
@@ -527,7 +527,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
 
     const bool classes = g_set.classes;
     const std::set<int> avoid = art_avoid();
-    const std::vector<std::string> drawn = class_idents(kasumi);
+    const std::vector<std::string> drawn = class_idents();
     std::set<std::string> keys(drawn.begin(), drawn.end());
     for (const std::string& k : boss_keys()) keys.insert(k);   // the classes' characters and bosses
 
@@ -582,7 +582,7 @@ std::vector<uint8_t> apply_person_arts(const std::vector<uint8_t>& d, uint64_t s
         g_art_foot[name] = foot;
     }
 
-    for (const std::string& i : art_new_idents(kasumi))
+    for (const std::string& i : art_new_idents())
         if (recs.count(i)) g_art_new.push_back(i);
 
     std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;

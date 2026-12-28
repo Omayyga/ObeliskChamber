@@ -10,10 +10,9 @@ import inspect_romfs
 from . import (arts as ra, classes as rc, crates as rcr, drops as rdr, duels as rd, gifts as rg, items as ri, personal as rp,
                searches as rse, spells as rs, stats as rst, subquests as rq)
 from .common import fnv1a64
-from .units import (POOL, Person, apply, asset_swaps, draw_kasumi, generals, kasumi_character, kasumi_line, kasumi_speaker,
+from .units import (POOL, STAND_IDENT, Person, apply, asset_swaps, draw_kasumi, generals, kasumi_character, kasumi_line, kasumi_speaker,
                     make_mapping, mapping_lines, parse_force, show_placements, speaker_renames, summary_line)
-from .diadems import (apply_diadems, apply_growth_diadems, apply_item_diadems, apply_skill_diadems, apply_skill_treasure, diadem_idents,
-                      diadem_lines, diadem_name, draw_diadems, draw_treasure)
+from .diadems import (apply_diadems, apply_growth_diadems, apply_item_diadems, apply_skill_diadems, apply_skill_treasure, diadem_lines, diadem_name, draw_diadems, draw_treasure)
 from .assets import (apply_assets, apply_outfits, assets_line, foot_line, generals_line, kasumi_eye_line, kasumi_eye_material,
                      kasumi_eye_paths, outfit_line, part3_line)
 from .rigs import EYE_RIGS, RIG_FILES, WHITE, kasumi_colours, kasumi_rig_file, rename_eye_slots
@@ -21,10 +20,11 @@ from .quotes import HUB_FILES, QUOTE_FILES, copy_lines, rewrite_speakers
 from .martila import MARTILA_FILES, apply_assets as apply_martila_assets, apply_msbt as apply_martila_msbt, apply_profile
 from .martila import assets_line as martila_assets_line, martila_look, msbt_line as martila_msbt_line, profile_line
 from .martila import replacement as martila_replacement
-from .blaze import applyLooks, applySets, blazeSwaps, fitMotions, looksLine, motionsLine, setsLine
+from .blaze import addLooks, applyLooks, applySets, blazeSwaps, fitMotions, looksLine, motionsLine, setsLine
 from .titles import applyTitles, titlesLine, titleSwaps
 from .texts import TEXT_FILES, addTexts, newTexts
-from .place import PLACE_MAP, add_person, add_profile, add_unit, addAll, drawMaster, masterLine, place_line, places
+from .place import (LANCE_LOOK, PLACE_MAP, add_person, add_profile, add_unit, addAll, addLance, classLine, drawClass, lanceLine, place_line,
+                    places)
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -72,9 +72,9 @@ def gift_parts(a):
     return a.gifts or a.mapchests
 
 
-def diadems_main(a, files, person_data, look):
+def diadems_main(a, files, person_data, extra):
     treasure = draw_treasure(a.seed)
-    draws = draw_diadems(a.seed, diadem_idents(look), treasure)
+    draws = draw_diadems(a.seed, POOL, treasure, extra)
     print("\n".join(diadem_lines(a.seed, draws, treasure)))
     edited, n = apply_diadems(person_data, draws, treasure)
     print("randomizer: Person.bin: Diadems on %d records (fnv1a64 %016x)" % (n, fnv1a64(edited)))
@@ -97,17 +97,16 @@ def diadems_main(a, files, person_data, look):
     return edited
 
 
-def spells_main(a, files, person_data, look):
+def spells_main(a, files, person_data, extra):
     """Returns the edited Person.bin and the bosses whose spells are drawn again."""
-    kasumi = look is not None
     edited, bosses = person_data, None
     if a.spells:
-        growth, lines = rs.apply_growth(files.get("Growth.bin"), a.seed, a.spells, kasumi)
+        growth, lines = rs.apply_growth(files.get("Growth.bin"), a.seed, a.spells, extra)
         print("\n".join(lines))
         files.put("Growth.bin", growth)
-        edited, lines = rs.apply_person(person_data, a.seed, kasumi)
+        edited, lines = rs.apply_person(person_data, a.seed, extra)
         print("\n".join(lines))
-        bosses = rs.boss_pids(person_data, kasumi)
+        bosses = rs.boss_pids(person_data)
         if not a.classes:
             maps_main(a, files, bosses, None)
 
@@ -154,15 +153,13 @@ def maps_main(a, files, bosses, classes, want=None, pool=None):
             write(d, a.o_dispos, name)
 
 
-def classes_main(a, files, person_data, look, bosses):
-    kasumi = look is not None
-
+def classes_main(a, files, person_data, extra, bosses):
     if not a.spells:
         # >> a magic class needs spells, so characters without any get a list <<
-        growth, lines = rs.apply_growth(files.get("Growth.bin"), a.seed, "shuffle", kasumi, new_only=True)
+        growth, lines = rs.apply_growth(files.get("Growth.bin"), a.seed, "shuffle", extra, new_only=True)
         print("\n".join(lines))
         files.put("Growth.bin", growth)
-        person_data, lines = rs.apply_person(person_data, a.seed, kasumi, new_only=True)
+        person_data, lines = rs.apply_person(person_data, a.seed, extra, new_only=True)
         print("\n".join(lines))
 
     vanilla_job, vanilla_item = files.vanilla("Job.bin"), files.vanilla("Item.bin")
@@ -174,29 +171,29 @@ def classes_main(a, files, person_data, look, bosses):
     if not (item_parts(a) or gift_parts(a)):
         print(ri.pool_line(pool))
 
-    edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, kasumi, pool)
+    edited, lines, records = rc.apply_person(person_data, a.seed, jobs, weapons, pool)
     print("\n".join(lines))
     # >> the bosses' forced arts need a weapon of their type <<
-    want = ra.forced_kinds(edited, a.seed, vanilla_job, vanilla_item, kasumi) if a.arts else None
+    want = ra.forced_kinds(edited, a.seed, vanilla_job, vanilla_item) if a.arts else None
     maps_main(a, files, bosses, (records, jobs, weapons), want, pool)
     # >> the class plans; after Person.bin, as its looks decide them <<
-    draws, shared = rc.plan_draws(person_data, a.seed, jobs, kasumi)
+    draws, shared = rc.plan_draws(person_data, a.seed, jobs)
     growth, line = rc.apply_growth_plans(files.get("Growth.bin"), draws, shared, jobs)
     print(line)
     files.put("Growth.bin", growth)
     return edited
 
 
-def stats_main(a, files, person_data, look):
+def stats_main(a, files, person_data):
     edited, lines = rst.apply_person(person_data, a.seed, rst.mode_of(a.stats), rst.mode_of(a.growths), files.vanilla("Job.bin"),
-                                     a.classes, look is not None)
+                                     a.classes)
     print("\n".join(lines))
     return edited
 
 
-def personal_main(a, files, person_data, look):
+def personal_main(a, files, person_data, extra):
     edited, lines, plan = rp.apply_person(person_data, a.seed, rp.mode_of(a.personal), rp.fit_of(a.personal_fit),
-                                          files.vanilla("Job.bin"), a.classes, look is not None)
+                                          files.vanilla("Job.bin"), a.classes, extra)
     print("\n".join(lines))
     growth, line = rp.apply_growth(files.get("Growth.bin"), plan)
     print(line)
@@ -208,10 +205,10 @@ def personal_main(a, files, person_data, look):
     return edited
 
 
-def arts_main(a, files, person_data, look):
+def arts_main(a, files, person_data, extra):
     avoid = frozenset(rd.avoid_arts(a.seed, True)) if a.duels else frozenset()   # the duels' arts are taught only there
     edited, lines, plan = ra.apply_person(person_data, a.seed, a.arts, files.vanilla("Job.bin"), files.vanilla("Item.bin"), a.classes,
-                                          look is not None, avoid)
+                                          extra, avoid)
     print("\n".join(lines))
 
     growth, lines = ra.apply_growth(files.get("Growth.bin"), a.seed, a.arts, plan, avoid)
@@ -341,22 +338,22 @@ def gifts_main(a, files, person_data):
             write(out, a.o_gifts, name)
 
 
-def parts_main(a, files, edited, look, mapping):
+def parts_main(a, files, edited, look, mapping, extra):
     """Every part that is on, in the runtime's order."""
     bosses = None
     if a.diadems:
-        edited = diadems_main(a, files, edited, look)
+        edited = diadems_main(a, files, edited, extra)
 
     if a.spells or a.spell_uses:
-        edited, bosses = spells_main(a, files, edited, look)
+        edited, bosses = spells_main(a, files, edited, extra)
     if a.classes:
-        edited = classes_main(a, files, edited, look, bosses)
+        edited = classes_main(a, files, edited, extra, bosses)
     if a.stats != "off" or a.growths != "off":
-        edited = stats_main(a, files, edited, look)
+        edited = stats_main(a, files, edited)
     if a.personal != "off":
-        edited = personal_main(a, files, edited, look)
+        edited = personal_main(a, files, edited, extra)
     if a.arts:
-        edited = arts_main(a, files, edited, look)
+        edited = arts_main(a, files, edited, extra)
 
     if a.duels:
         edited = duels_main(a, files, edited, look, mapping)
@@ -383,11 +380,32 @@ def place_main(a, files, crowd):
         files.placed[name] = addAll(edit, files.vanilla(name), crowd)
         print(place_line(name, crowd, files.placed[name]))
     write(files.placed["Profile.bin"], a.o_profile)
+    if stands(crowd):
+        files.placed["AnimSet.bin"] = addLance(files.vanilla("AnimSet.bin"))
+        print(lanceLine("AnimSet.bin", files.placed["AnimSet.bin"]))
+        write(files.placed["AnimSet.bin"], a.o_animset)
 
 
-def master_main(a, files, edited, crowd):
-    edited, crowd[0].weapon, job = drawMaster(edited, a.seed, rc.Jobs(files.vanilla("Job.bin")), rc.Weapons(files.vanilla("Item.bin")))
-    print(masterLine(job, crowd[0].weapon, edited))
+def stands(crowd):
+    return crowd[-1].ident == STAND_IDENT
+
+
+def lance_main(files, assets):
+    if "AnimSet.bin" not in files.placed:
+        return assets
+    assets, _ = addLooks(assets, [LANCE_LOOK])
+    print(lanceLine("AssetTable.bin", assets))
+    return assets
+
+
+def place_classes_main(a, files, edited, look, crowd):
+    ranks = a.classes or bool(a.spells) or bool(a.arts)
+    if ranks or (look and not look.hood):
+        jobs, weapons = rc.Jobs(files.vanilla("Job.bin")), rc.Weapons(files.vanilla("Item.bin"))
+        for place in crowd:
+            edited, job = drawClass(edited, a.seed, jobs, weapons, place, a.classes, ranks)
+            if job:
+                print(classLine(place, job, edited))
     return edited
 
 
@@ -454,6 +472,7 @@ def assets_main(a, files, person, mapping, looks):
             swaps = [s for s in blazeSwaps(mapping) if motions or not s[3]]
             assets, n = applyLooks(assets, swaps)
             print(looksLine(swaps, n, assets))
+        assets = lance_main(files, assets)
         write(assets, a.o_assets)
 
     if os.path.exists(os.path.join(a.romfs, "GameData", "Profile.bin")):
@@ -474,7 +493,7 @@ def kasumi_assets_main(a, files, looks):
     print(assets_line(changes, assets))
     assets, outfits = apply_outfits(assets, [], [])
     print(outfit_line(outfits, assets))
-    write(assets, a.o_assets)
+    write(lance_main(files, assets), a.o_assets)
 
 
 def kasumi_eyes_main(a):
@@ -626,7 +645,7 @@ def main(argv=None):
 
     ap.add_argument("-o", help="write the edited Person.bin here")
     ap.add_argument("--o-assets", help="write the edited AssetTable.bin here")
-    ap.add_argument("--o-animset", help="write the edited AnimSet.bin here (the Blaze Arts animations)")
+    ap.add_argument("--o-animset", help="write the edited AnimSet.bin here (the Blaze Arts and lance animations)")
     ap.add_argument("--o-motions", help="write the Blaze Arts motions fitted to the other sex here, uncompressed")
     ap.add_argument("--o-profile", help="write the edited Profile.bin here (the titles; Martila's profile, when Maria's slot is replaced)")
     ap.add_argument("--show", nargs="*", default=[], help="Dispos files (SC00_05) whose placements to list with their new look")
@@ -705,10 +724,9 @@ def run(a):
     data = files.vanilla("Person.bin")
     person = Person(data)   # a damaged one stops here
     edited, mapping = (data, None) if a.no_units else units_main(a, data, person, look)
-    if look and not look.hood:
-        edited = master_main(a, files, edited, crowd)
+    edited = place_classes_main(a, files, edited, look, crowd)
     place_map_main(a, files, crowd)
-    edited = parts_main(a, files, edited, look, mapping)
+    edited = parts_main(a, files, edited, look, mapping, [place.ident for place in crowd])
 
     if a.no_units:
         kasumi_assets_main(a, files, looks)

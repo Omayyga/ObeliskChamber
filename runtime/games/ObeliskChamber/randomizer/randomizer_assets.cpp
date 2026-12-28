@@ -151,7 +151,6 @@ const FootSets kFootSets[] = {
     {"AID_\xe3\x83\xb4\xe3\x82\xa1\xe3\x83\xb3\xe3\x83\x80\xe3\x83\xab", {"AB_171MA_W#"}},   // AID_ヴァンダル [Vandahl]
 };
 
-const char* const kFootGuard[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "!\xe9\x87\x8d\xe8\xa3\x85\xe7\xa7\xbb\xe5\x8b\x95"};   // SID_歩兵 [Infantry], not 重装移動 [armored movement]
 const char* const kFootClassTerms[] = {"SID_\xe6\xad\xa9\xe5\x85\xb5", "\xe3\x83\x87\xe3\x83\xa2", "\xe6\x8b\xa0\xe7\x82\xb9"};   // SID_歩兵 [Infantry], デモ [cutscene], 拠点 [base]; a condition with one of these stays
 
 // >> these looks wore their own outfit in every class; now only with no class, the default outfit, in cutscenes and the base <<
@@ -1267,6 +1266,7 @@ void edit_assets(const NxModFile* file, void*) {
             outfit_eyes, outfit_skipped, fnv1a64(out));
 
     if (!others) {
+        out = lanceLook(out);
         if (changes || outfit_hood) file->replace(file, out.data(), out.size());
         return;
     }
@@ -1281,7 +1281,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     g_martila_look = martila_look(out, g_martila_aid);
     g_martila_ready = true;
-    out = blazeLooks(out);
+    out = lanceLook(blazeLooks(out));
     if (changes || outfit_looks || outfit_gated || outfit_hood || out != before) file->replace(file, out.data(), out.size());
 }
 

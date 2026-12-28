@@ -68,8 +68,8 @@ def treasure_key(treasure):
     return treasure if treasure == VANILLA_TREASURE else treasure + TREASURE_SUFFIX
 
 
-def draw_diadems(seed, idents, treasure):
-    """{identifier: [Diadems]}: the characters in order, then Eshmel's copy, then Balor's display copies."""
+def draw_diadems(seed, idents, treasure, extra=()):
+    """{identifier: [Diadems]}: the characters in order, then Eshmel's copy, then Balor's display copies, then the extra ones."""
     rng = SplitMix64(seed ^ DIADEM_SALT)
     pool = [d for d in DIADEMS if d != treasure]
 
@@ -80,27 +80,24 @@ def draw_diadems(seed, idents, treasure):
             p[i], p[j] = p[j], p[i]
         return p[:n]
 
+    def draw():
+        r, n = rng.next() % 100, 0
+        while r >= DIADEM_ODDS[n]:
+            r -= DIADEM_ODDS[n]
+            n += 1
+        return pick(n)
+
     out = {}
     for ident in idents:
-        if ident in DIADEM_FULL:
-            n = DIADEM_FULL[ident]
-        else:
-            r, n = rng.next() % 100, 0
-            while r >= DIADEM_ODDS[n]:
-                r -= DIADEM_ODDS[n]
-                n += 1
-        out[ident] = pick(n)
+        out[ident] = pick(DIADEM_FULL[ident]) if ident in DIADEM_FULL else draw()
 
     for ident, src in DIADEM_COPY.items():
         if src in out:
             out[ident] = list(out[src])
     out[DIADEM_BOSS] = [d + DISPLAY_SUFFIX for d in [treasure] + pick(2)]
+    for ident in extra:
+        out[ident] = draw()
     return out
-
-
-def diadem_idents(kasumi):
-    """Who draws: the pool."""
-    return list(POOL)
 
 
 def diadem_name(key):

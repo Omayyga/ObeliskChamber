@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
 from randomizer import arts as ra, classes as rc, units as ru  # noqa: E402
+from randomizer.place import add_person, addAll, places  # noqa: E402
 from randomizer.tests.builders import ROMFS  # noqa: E402
 
 H = gb.HEADER
@@ -162,12 +163,12 @@ class TestArtsInGame(unittest.TestCase):
                     else:
                         self.assertIn(s, ra._SUPPORT_SIDS, (name, s))
 
-    def check(self, seed, mode, classes, kasumi):
-        person, plines, plan = ra.apply_person(self.person, seed, mode, self.job, self.item, classes, kasumi)
+    def check(self, seed, mode, classes, extra):
+        person, plines, plan = ra.apply_person(self.person, seed, mode, self.job, self.item, classes, extra)
         growth, glines = ra.apply_growth(self.growth, seed, mode, plan)
         before, after = self.lists(self.growth), self.lists(growth)
         self.assertEqual(list(after)[:len(before)], list(before))
-        self.assertEqual(list(after)[len(before):], [ra.new_list_name(i) for i in ra.new_list_idents(kasumi)])
+        self.assertEqual(list(after)[len(before):], [ra.new_list_name(i) for i in ra.new_list_idents(extra)])
 
         for name, rows in after.items():
             old = before.get(name)
@@ -194,8 +195,8 @@ class TestArtsInGame(unittest.TestCase):
         # >> a reclassed record's forced arts are all of one weapon type <<
         recs0, recs1 = self.records(self.person), self.records(person)
         self.assertEqual(list(recs0), list(recs1))
-        new_idents = set(ra.new_list_idents(kasumi))
-        keys = ra.reclassed(kasumi)
+        new_idents = set(ra.new_list_idents(extra))
+        keys = ra.reclassed()
 
         for key, x in recs1.items():
             x0 = recs0[key]
@@ -238,10 +239,11 @@ class TestArtsInGame(unittest.TestCase):
         return plines + glines
 
     def test_shuffle(self):
-        self.check(777, "shuffle", False, False)
+        self.check(777, "shuffle", False, ())
 
-    def test_full_classes_kasumi(self):
-        self.check(42, "full", True, True)
+    def test_full_classes_extra(self):
+        self.person = addAll(add_person, self.person, places(None))   # with a slot outside the pool
+        self.check(42, "full", True, ["Kas"])
 
     def test_forced_kinds_on_the_maps(self):
         # >> with the classes on, every such boss carries a weapon for its forced arts <<
@@ -275,7 +277,7 @@ class TestArtsInGame(unittest.TestCase):
             self.assertGreater(seen, 30)
 
     def test_round_trip(self):
-        person, _, plan = ra.apply_person(self.person, 3, "full", self.job, self.item, True, True)
+        person, _, plan = ra.apply_person(self.person, 3, "full", self.job, self.item, True)
         growth, _ = ra.apply_growth(self.growth, 3, "full", plan)
         for data in (person, growth):
             self.assertEqual(ge.Editor(data).build(), data)

@@ -184,13 +184,12 @@ def new_list_name(ident):
     return NEW_LIST_PREFIX + ident
 
 
-def new_list_idents(kasumi):
-    return list(NEW_LIST_IDENTS)
+def new_list_idents(extra=()):
+    return NEW_LIST_IDENTS + list(extra)
 
 
-def person_idents(kasumi):
-    """Whose records and bosses change: the pool's."""
-    return list(POOL)
+def person_idents(extra=()):
+    return list(POOL) + list(extra)
 
 
 def _spell_line(entries):
@@ -215,7 +214,7 @@ def _learn_table(b):
     return at, t
 
 
-def apply_growth(data, seed, mode, kasumi=False, new_only=False):
+def apply_growth(data, seed, mode, extra=(), new_only=False):
     """Draws every spell list again and adds the new ones. Returns (bytes, log lines).
     new_only: only the new lists; for randomize_classes without randomize_spells, so that a magic class can attack."""
     b = gamedata_bin.GameDataBin(bytes(data))
@@ -250,7 +249,7 @@ def apply_growth(data, seed, mode, kasumi=False, new_only=False):
         spells_n += len(slots)
         lines.append(_spell_line("%s: %s" % (name, _short(slots, new))))
 
-    idents = new_list_idents(kasumi)
+    idents = new_list_idents(extra)
     groups = list(t.groups)
     names = {g for g, _ in groups}
     idents = [i for i in idents if new_list_name(i) not in names]
@@ -356,7 +355,7 @@ def main_lists(b, t, idents):
     return out
 
 
-def apply_person(data, seed, kasumi=False, new_only=False):
+def apply_person(data, seed, extra=(), new_only=False):
     """Adds the new lists to their characters' records and draws forced and excluded magic again. Returns (bytes, log lines).
     A record that teaches no spell gets its character's main list; new_only: the new lists alone."""
     b = gamedata_bin.GameDataBin(bytes(data))
@@ -364,8 +363,8 @@ def apply_person(data, seed, kasumi=False, new_only=False):
     f_ident, f_lists = t.field(F_IDENT).off, t.field(F_LISTS).off
     f_force, f_excl = t.field(F_FORCE).off, t.field(F_EXCLUDE).off
 
-    idents = person_idents(kasumi)
-    new_idents = set(new_list_idents(kasumi))
+    idents = person_idents(extra)
+    new_idents = set(new_list_idents(extra))
     known = {i: new_list_name(i) for i in new_idents}
     main = main_lists(b, t, [i for i in idents if i not in new_idents])
     main.update(known)
@@ -401,12 +400,12 @@ def apply_person(data, seed, kasumi=False, new_only=False):
                  "(fnv1a64 %016x)" % (appended, forced, excluded, fnv1a64(out))]
 
 
-def boss_pids(person_data, kasumi=False):
+def boss_pids(person_data):
     """{PID: identifier} of the pool characters' records: the bosses, on a map."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table("個人")
     f_ident = t.field(F_IDENT).off
-    idents = set(person_idents(kasumi))
+    idents = set(person_idents())
     out = {}
     for rec in t.records():
         ident = b.string(rec + f_ident)

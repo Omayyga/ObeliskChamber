@@ -27,6 +27,13 @@ constexpr const char* kFieldVariant = "\xe3\x83\x90\xe3\x83\xaa\xe3\x82\xa8\xe3\
 constexpr const char* kFieldAttack = "\xe6\x94\xbb\xe6\x92\x83";   // 攻撃 [attack]
 constexpr const char* kFieldAttackArg = "\xe6\x94\xbb\xe6\x92\x83\xe5\xbc\x95\xe6\x95\xb0";   // 攻撃引数 [attack argument]
 
+constexpr const char* kSolelSet = "AB_003MA_W2";
+constexpr const char* kLanceSet = "AB_003FA_W2";
+constexpr const char* kFemaleSets[][2] = {{"AB_015MA", "AB_016FA"}, {"AB_999MA", "AB_999FA"}};   // Eshmel's, the common ones
+constexpr const char* kCritical[] = {"AttackC", "AB_422FA_W2&"};
+constexpr const char* kLance = "\xe6\xa7\x8d";   // 槍 [lance]
+bool lanceKnown = false;
+
 struct Place {
     const char *ident, *pid, *profile;
     KasumiLook look;
@@ -170,28 +177,96 @@ std::vector<uint8_t> profileRow(const std::vector<uint8_t>& d, const Place& plac
 }
 
 void addProfile(const NxModFile* file, void*) { addAll(file, "Profile.bin", &profileRow); }
+
+void addLance(const NxModFile* file, void*) {
+    lanceKnown = false;
+    Bin b;
+    Table t;
+    uint32_t critical = 0;
+    uint64_t src = 0;
+    if (!b.open(file->data, file->size) || !find_table(b, kTableSets, &t) || !find_field(b, t, kCritical[0], 8, &critical) ||
+        !findRecord(b, t, kSolelSet, &src)) {
+        damaged("it has no lance animations of Solel's");
+        return;
+    }
+
+    Grow e(file->data, file->size);
+    const uint64_t rec = addRecord(b, t, e, src, kLanceSet);
+    for (uint32_t o = 0x18; o < t.rec_size; o += 8) {
+        const char* text = b.string(src + o);
+        const std::string motion = text ? text : "";
+        for (const auto& [male, female] : kFemaleSets)
+            if (motion.rfind(male, 0) == 0) e.set_ptr(rec + o, female + motion.substr(std::strlen(male)));
+    }
+    e.set_ptr(rec + critical, std::string(kCritical[1]));
+
+    const std::vector<uint8_t> out = e.build();
+    NXLOG_I(kTag, "randomizer: AnimSet.bin: %s added (fnv1a64 %016" PRIx64 ")", kLanceSet, fnv1a64(out));
+    file->replace(file, out.data(), out.size());
+    lanceKnown = true;
+}
 }  // namespace
 
-bool masterPlace() { return g_set.eshmel && !g_kasumi.hood; }
+std::vector<uint8_t> lanceLook(const std::vector<uint8_t>& d) {
+    if (!lanceKnown) return d;
+    size_t added = 0;
+    std::vector<uint8_t> out = addLooks(d, {{{kKasumiAid, kLance, kFootGuard[0], kFootGuard[1]}, kLanceSet}}, &added);
+    NXLOG_I(kTag, "randomizer: AssetTable.bin: %s added (fnv1a64 %016" PRIx64 ")", kLanceSet, fnv1a64(out));
+    return out;
+}
 
+std::vector<std::string> placeIdents() {
+    std::vector<std::string> out;
+    for (const Place& place : places) out.push_back(place.ident);
+    return out;
+}
+
+// >> the spell and art lists teach nothing without the ranks the class needs <<
+bool needRanks() { return g_set.classes || g_set.spells || g_set.arts; }
+bool placeDraws() { return needRanks() || (g_set.eshmel && !g_kasumi.hood); }
+
+// >> a Master class on the left, a Divine one elsewhere with classes on, and a weapon for it <<
 std::vector<uint8_t> drawPlace(const std::vector<uint8_t>& d) {
-    Bin b;
-    PersonTable t;
-    std::string why, job, weapon;
-    uint32_t f_class = 0;
-    uint64_t rec = 0;
-    if (!placeKnown || !b.open(d.data(), d.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
-        !findRecord(b, t, kPlacePid, &rec) || !masterDraw(g_set.seed, b.u8(rec + t.f_gender) == 2, kPlacePid, &job, &weapon)) {
-        NXLOG_W(kTag, "randomizer: Person.bin: the second Eshmel's slot gets no Master class");
+    if (!placeKnown || !placeTables()) {
+        NXLOG_W(kTag, "randomizer: Person.bin: the second Eshmel's slot draws no class");
         return {};
     }
 
-    Grow e(d.data(), d.size());
-    e.set_ptr(rec + f_class, job);
-    const std::vector<uint8_t> out = e.build();
-    places[0].weapon = weapon;
-    NXLOG_I(kTag, "randomizer: Person.bin: the second Eshmel's slot: %s, %s (fnv1a64 %016" PRIx64 ")", class_name(job).c_str(),
-            weapon.c_str(), fnv1a64(out));
+    std::vector<uint8_t> out = d;
+    for (Place& place : places) {
+        Bin b;
+        PersonTable t;
+        std::string why, job = kPlaceClass;
+        uint32_t f_class = 0, f_focus = 0;
+        uint64_t rec = 0;
+        if (!b.open(out.data(), out.size()) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
+            !find_field(b, t, kFieldFocus, 2, &f_focus) || !findRecord(b, t, place.pid, &rec))
+            return {};
+
+        const bool master = place.x == kLeft, drawn = master || g_set.classes;
+        Grow e(out.data(), out.size());
+        if (drawn) {
+            if (!placeClass(g_set.seed, place.ident, place.pid, master, b.u8(rec + t.f_gender) == 2, &job, &place.weapon)) return {};
+            e.set_ptr(rec + f_class, job);
+        }
+
+        if (needRanks()) {
+            const std::vector<uint8_t> least = class_least(job);
+            uint16_t focus = 0;
+            for (size_t i = 0; i < least.size(); ++i) {
+                uint32_t rank = 0;
+                if (!find_typed_field(b, t, kClassPersonRanks[i], "u8", &rank)) return {};
+                e.data()[rec + rank] = least[i];
+                if (least[i]) focus = static_cast<uint16_t>(focus | 1u << i);
+            }
+            std::memcpy(e.data().data() + rec + f_focus, &focus, 2);
+        }
+
+        out = e.build();
+        if (drawn)
+            NXLOG_I(kTag, "randomizer: Person.bin: %s: %s, %s (fnv1a64 %016" PRIx64 ")", place.ident, class_name(job).c_str(), place.weapon.c_str(),
+                    fnv1a64(out));
+    }
     return out;
 }
 
@@ -201,6 +276,7 @@ bool addPlace() {
     if (!g_set.eshmel || !g_kasumi.hood) places.push_back({kStandIdent, kStandPid, kStandProfile, kasumi_egg(), alone ? kMiddle : kRight});
     for (const Place& place : places) eshmelLooks.push_back(place.look);
 
+    if ((!g_set.eshmel || !g_kasumi.hood) && !add_edit(&matchAnimset, &addLance, {"the second Eshmel"})) return false;
     return add_edit(&match_person, &addPerson, {"the second Eshmel"}) && add_edit(&matchPlaceMap, &addUnit, {"the second Eshmel"}, true) &&
            add_edit(&match_profile, &addProfile, {"the second Eshmel"});
 }

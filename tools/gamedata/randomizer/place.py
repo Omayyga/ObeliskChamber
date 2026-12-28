@@ -5,9 +5,11 @@ import gamedata_bin
 import gamedata_edit
 
 from . import classes as rc
+from .assets import FOOT_GUARD
+from .blaze import T_ANIMSET
 from .common import F_AID, F_GENDER, F_IDENT, F_NAME, fnv1a64
 from .titles import F_PROFILE, F_TITLE, TITLE_LABELS
-from .units import KASUMI_IDENT, STAND_IDENT, myEshmel
+from .units import KASUMI_AID, KASUMI_IDENT, STAND_IDENT, myEshmel
 
 PLACE_PID = "PID_SC00_15_カスミ"   # [Kasumi]
 PLACE_PROFILE = "PRF_カスミ"   # [Kasumi]
@@ -24,6 +26,9 @@ SILVER = {"IID_銀の剣", "IID_銀の槍", "IID_銀の斧", "IID_銀の弓", "I
 BLACK_SPELLS = ["IID_エクスカリバー", "IID_アロー", "IID_デスΓ", "IID_硝子の車輪", "IID_アイスブレード"]   # [Excalibur], [Sagittae], [Death], [Glass Wheel], [Ice Blade]
 WHITE_SPELLS = ["IID_オーラ", "IID_スターライト"]   # [Aura], [Starlight]
 
+# >> what a Divine class carries: the strongest dark weapon of each type <<
+DARK = ["IID_マーズの闇剣", "IID_闇槍ヴェンデッタ", "IID_赤き闇斧", "IID_ヘダグの闇弓", "IID_闇甲ドンデボック"]   # [Shadowing Sword], [Dark Vendetta], [Dark Bloodaxe], [Hedagg's Dark Bow], [Dark Dondebok]
+
 BASE_RECORD = "PID_SC00_15_ホーリーランサー"   # [Sentinel]
 SKILL_RECORD = "PID_SC00_15_セオドラ"   # [Theodora]
 BASE_ROW = "PID_SC00_15_バトルマスター"   # [Battlemaster]
@@ -32,6 +37,11 @@ BLANK_PROFILE = "PRF_コン・ムー"   # [Kumos]; no birthday, career or gifts
 GROUP = "Enemy"
 HOLDS = "AI_AC_AttackRange"
 USES_ARTS = ("AI_AT_ArtsAttack", "1")
+
+SOLEL_SET, LANCE_SET = "AB_003MA_W2", "AB_003FA_W2"
+FEMALE_SETS = {"AB_015MA": "AB_016FA", "AB_999MA": "AB_999FA"}   # Eshmel's, the common ones
+CRITICAL = ("AttackC", "AB_422FA_W2&")
+LANCE_LOOK = ([KASUMI_AID, "槍"] + FOOT_GUARD, LANCE_SET)   # [lance]
 
 
 class Place:
@@ -120,43 +130,78 @@ def add_profile(data, place):
     return e.build()
 
 
+def addLance(data):
+    b = gamedata_bin.GameDataBin(bytes(data))
+    t = b.table(T_ANIMSET)
+    src = next(r for r in t.records() if b.key(r) == SOLEL_SET)
+    e = gamedata_edit.Editor(data)
+    rec = _add_record(b, t, e, src, LANCE_SET)
+    for f in t.fields:
+        motion = b.string(src + f.off) or ""
+        if motion[:8] in FEMALE_SETS:
+            e.set_ptr(rec + f.off, FEMALE_SETS[motion[:8]] + motion[8:])
+    e.set_ptr(rec + t.field(CRITICAL[0]).off, CRITICAL[1])
+    return e.build()
+
+
 def addAll(edit, data, crowd):
     for place in crowd:
         data = edit(data, place)
     return data
 
 
-def drawMaster(person, seed, jobs, weapons):
-    """The second Eshmel's slot, once somebody else is in it: a Master class and a weapon for it.
-    Returns (bytes, weapon, class)."""
+def drawClass(person, seed, jobs, weapons, place, classes, ranks):
+    """A Master class on the left, a Divine one elsewhere with classes on, and a weapon for it.
+    ranks: gives the ranks the class needs, or the spell and art lists teach nothing. Returns (bytes, class or None)."""
     b = gamedata_bin.GameDataBin(bytes(person))
     t = b.table("個人")   # [person]
-    rec = next(r for r in t.records() if b.key(r) == PLACE_PID)
+    rec = next(r for r in t.records() if b.key(r) == place.pid)
     female = b.d[gamedata_bin.HEADER + rec + t.field(F_GENDER).off] == rc.FEMALE
-    ident = KASUMI_IDENT
-    draw = rc.draw_character(seed, ident, jobs, female)
-    while jobs.tier_of(draw.line[rc.MASTER]) != rc.MASTER:   # the Elephant Rider's line has none
-        ident += "+"
-        draw = rc.draw_character(seed, ident, jobs, female)
-    job = draw.line[rc.MASTER]
-    least = jobs.by_key[job].least
-
-    rng = rc.rng_for(seed, "place|" + PLACE_PID)
-    silver = rc.pick_weapon(rng, weapons, jobs, job, least, draw.boons, exclude={w.key for w in weapons.list} - SILVER)
-    if silver is not None:
-        weapon = rc.upgrade(rng, silver, rc.map_stage("SC00_15"))
-    else:
-        spells = BLACK_SPELLS if least[rc.BLACK] else WHITE_SPELLS
-        weapon = spells[rng.next() % len(spells)]
-
+    tier = rc.MASTER if place.at == LEFT else rc.DIVINE if classes else None
     e = gamedata_edit.Editor(person)
-    e.set_ptr(rec + t.field(rc.F_CLASS).off, job)
-    return e.build(), weapon, job
+
+    job = PLACE_CLASS
+    if tier is not None:
+        ident = place.ident
+        draw = rc.draw_character(seed, ident, jobs, female)
+        while jobs.tier_of(draw.line[tier]) != tier:   # the Elephant Rider's line has no Master class
+            ident += "+"
+            draw = rc.draw_character(seed, ident, jobs, female)
+        job = draw.line[tier]
+        e.set_ptr(rec + t.field(rc.F_CLASS).off, job)
+        place.weapon = drawWeapon(rc.rng_for(seed, "place|" + place.pid), weapons, jobs, job, draw.boons, tier)
+
+    if ranks:
+        least = jobs.by_key[job].least
+        for name, rank in zip(rc.PERSON_RANKS, least):
+            e.data[rec + rc.typed_field(t, name, "u8").off] = rank
+        focus = sum(1 << i for i, rank in enumerate(least) if rank)
+        at = rec + t.field(rc.F_FOCUS).off
+        e.data[at:at + 2] = focus.to_bytes(2, "little")
+    return e.build(), job if tier is not None else None
+
+
+def drawWeapon(rng, weapons, jobs, job, boons, tier):
+    j = jobs.by_key[job]
+    if tier == rc.DIVINE:
+        dark = [k for k in DARK if k in weapons.by_key and weapons.by_key[k].usable(j, j.least)]
+        if dark:
+            return dark[rng.next() % len(dark)]
+    else:
+        silver = rc.pick_weapon(rng, weapons, jobs, job, j.least, boons, exclude={w.key for w in weapons.list} - SILVER)
+        if silver is not None:
+            return rc.upgrade(rng, silver, rc.map_stage("SC00_15"))
+    spells = BLACK_SPELLS if j.least[rc.BLACK] else WHITE_SPELLS
+    return spells[rng.next() % len(spells)]
 
 
 def place_line(name, crowd, out):
     return "randomizer: %s: %d rows added (fnv1a64 %016x)" % (name, len(crowd), fnv1a64(out))
 
 
-def masterLine(job, weapon, out):
-    return "randomizer: Person.bin: the second Eshmel's slot: %s, %s (fnv1a64 %016x)" % (rc.class_name(job), weapon, fnv1a64(out))
+def classLine(place, job, out):
+    return "randomizer: Person.bin: %s: %s, %s (fnv1a64 %016x)" % (place.ident, rc.class_name(job), place.weapon, fnv1a64(out))
+
+
+def lanceLine(name, out):
+    return "randomizer: %s: %s added (fnv1a64 %016x)" % (name, LANCE_SET, fnv1a64(out))

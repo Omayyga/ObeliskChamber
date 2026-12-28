@@ -647,7 +647,7 @@ def pick_weapon(rng, weapons, jobs, job, ranks, boons, player=False, only=None, 
     return pool[rng.next() % len(pool)]
 
 
-def class_idents(kasumi):
+def class_idents():
     """Whose classes change."""
     return list(POOL) + [ESHMEL]
 
@@ -747,7 +747,7 @@ def has_attack_spell(items):
     return any(s is not None and s.type == BLACK and s.base != WALL for s in map(spell_by_iid, items))
 
 
-def apply_person(data, seed, jobs, weapons, kasumi=False, pool=None):
+def apply_person(data, seed, jobs, weapons, pool=None):
     """Returns (bytes, log lines, {PID: Record}); pool: the item pool, for the magic-only units."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(T_PERSON)
@@ -756,7 +756,7 @@ def apply_person(data, seed, jobs, weapons, kasumi=False, pool=None):
     rank_f = [typed_field(t, n, "u8").off for n in PERSON_RANKS]
     apt_f = [typed_field(t, n, "s8").off for n in TYPES]
 
-    idents = class_idents(kasumi)
+    idents = class_idents()
     keys = idents + boss_keys()
     recs = {}
     base = {}
@@ -897,12 +897,12 @@ def own_classes(b, f, recs, jobs):
     return list(dict.fromkeys(k for k in (b.string(rec + f[F_CLASS]) for rec in recs) if jobs.tier_of(k)))
 
 
-def plan_draws(person_data, seed, jobs, kasumi=False):
+def plan_draws(person_data, seed, jobs):
     """Returns ({class plan: Draw}, the plans two characters share, which stay)."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table(T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_PLAN)}
-    idents = class_idents(kasumi)
+    idents = class_idents()
     recs, base = own_records(b, t, f, idents)
     owner, out = {}, {}
 

@@ -103,8 +103,8 @@ std::string treasure_key(const std::string& treasure) {
 }
 }  // namespace
 
-// >> the characters in order, then Eshmel's copy, then Balor's display copies <<
-Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const std::string& treasure) {
+// >> the characters in order, then Eshmel's copy, then Balor's display copies, then the extra ones <<
+Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const std::string& treasure, const std::vector<std::string>& extras) {
     uint64_t s = seed ^ kDiademSalt;
     std::vector<std::string> pool;
     for (const char* d : kDiadems)
@@ -116,17 +116,15 @@ Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const 
         return p;
     };
 
-    Draws out;
-    for (const std::string& ident : idents) {
+    auto draw = [&] {
         size_t n = 0;
-        if (ident == kDiademFullIdent) {
-            n = kDiademFull;
-        } else {
-            uint64_t r = splitmix64(s) % 100;
-            while (n < 3 && r >= kDiademOdds[n]) r -= kDiademOdds[n], ++n;
-        }
-        out.push_back({ident, pick(n)});
-    }
+        uint64_t r = splitmix64(s) % 100;
+        while (n < 3 && r >= kDiademOdds[n]) r -= kDiademOdds[n], ++n;
+        return pick(n);
+    };
+
+    Draws out;
+    for (const std::string& ident : idents) out.push_back({ident, ident == kDiademFullIdent ? pick(kDiademFull) : draw()});
 
     for (const auto& [ident, ds] : Draws(out))
         if (ident == kDiademCopyFrom) out.push_back({kDiademCopyIdent, ds});
@@ -135,6 +133,7 @@ Draws draw_diadems(uint64_t seed, const std::vector<std::string>& idents, const 
     for (const std::string& d : pick(2)) boss.push_back(d);
     for (std::string& d : boss) d += kDisplaySuffix;
     out.push_back({kDiademBoss, boss});
+    for (const std::string& ident : extras) out.push_back({ident, draw()});
     return out;
 }
 
@@ -330,7 +329,7 @@ void edit_growth(const NxModFile* file, void*) {
     if (g_set.spells || g_set.classes) {
         // >> classes on, spells off: only the new lists, so that a magic class can attack <<
         bool spells = false;
-        out = apply_growth_spells(out, g_set.seed, g_set.spells ? g_set.spells : 1, g_set.eshmel != 0, &spells, !g_set.spells);
+        out = apply_growth_spells(out, g_set.seed, g_set.spells ? g_set.spells : 1, &spells, !g_set.spells);
         changed = changed || spells;
     }
     if (changed) file->replace(file, out.data(), out.size());

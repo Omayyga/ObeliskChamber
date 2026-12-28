@@ -286,7 +286,7 @@ class TestClassesInGame(unittest.TestCase):
         maps = sorted(os.listdir(os.path.join(ROMFS, "GameData", "Dispos")))
 
         for seed in range(4):
-            out, lines, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons, False, pool)
+            out, lines, recs = rc.apply_person(self.person, seed, self.jobs, self.weapons, pool)
             self.assertIn("items given to magic-only units", lines[-1])
             b = gb.GameDataBin(out)
             t = b.table(rc.T_PERSON)
@@ -304,7 +304,7 @@ class TestClassesInGame(unittest.TestCase):
                         self.assertGreaterEqual(j.apt[w.kind], 0, (seed, b.key(r), k))   # no weapon its class cannot use
 
                 # >> a recruit, or a unit with a special weapon, has an item <<
-                if rc.best_weapon_kind(j) is None and not j.own and (rec.base and rec.ident in rc.class_idents(False) or any(
+                if rc.best_weapon_kind(j) is None and not j.own and (rec.base and rec.ident in rc.class_idents() or any(
                         k in self.weapons.by_key and self.weapons.by_key[k].signature() for k in got)):
                     self.assertTrue(any(k in usable for k in got), (seed, b.key(r), got))
                     given += 1
@@ -353,7 +353,7 @@ class TestClassesInGame(unittest.TestCase):
         count = {t: {} for t in (rc.ADVANCED, rc.MASTER, rc.DIVINE)}
         n = 0
         for seed in range(30):
-            for k, ident in enumerate(rc.class_idents(False)):
+            for k, ident in enumerate(rc.class_idents()):
                 line = rc.draw_character(seed, ident, jobs, (seed + k) % 5 < 2).line
                 n += 1
                 for t in count:
@@ -369,7 +369,7 @@ class TestClassesInGame(unittest.TestCase):
     def test_growth_plans(self):
         # >> each plan follows its character's line; the shared one stays <<
         growth = self.read("Growth.bin")
-        draws, shared = rc.plan_draws(self.person, 5, self.jobs, False)
+        draws, shared = rc.plan_draws(self.person, 5, self.jobs)
         self.assertEqual(shared, ["GLID_ザーコネ"])   # [Zarcone]
         self.assertGreater(len(draws), 60)
         out, line = rc.apply_growth_plans(growth, draws, shared, self.jobs)
@@ -419,13 +419,13 @@ class TestClassesInGame(unittest.TestCase):
             mapping, _ = ru.make_mapping(p, seed, ru.POOL, {}, ru.kasumi_character(look) if look else None)
             person, _, _ = ru.apply(person, mapping)
 
-        out, lines, recs = rc.apply_person(person, seed, self.jobs, self.weapons, kasumi)
+        out, lines, recs = rc.apply_person(person, seed, self.jobs, self.weapons)
         self.assertEqual(ge.Editor(out).build(), out)
         b0, t0, r0 = self.records(person)
         b1, t1, r1 = self.records(out)
         self.assertEqual(list(r0), list(r1))
 
-        idents = rc.class_idents(kasumi)
+        idents = rc.class_idents()
         keys = idents + rc.boss_keys()
         draws = {}
         f_ident, f_gender = t0.field("識別子").off, t0.field("性別").off
@@ -695,7 +695,7 @@ class TestClassesInGame(unittest.TestCase):
     def test_story_stages(self):
         root = os.path.join(ROMFS, "GameData")
         maps, recruits = rc.story_stages(lambda n: open(os.path.join(root, n), "rb").read(),
-                                         sorted(os.listdir(os.path.join(root, "Dispos"))), rc.class_idents(True))
+                                         sorted(os.listdir(os.path.join(root, "Dispos"))), rc.class_idents())
         self.assertEqual({m: st for st, ms in rc.MAP_STAGES.items() for m in ms}, maps)
         self.assertEqual({i: st for i, st in recruits.items() if st != 1},
                          {i: st for st, ids in rc.RECRUIT_STAGES.items() for i in ids})
@@ -714,7 +714,7 @@ class TestClassesInGame(unittest.TestCase):
     def test_new_spell_lists_only(self):
         # >> only the new lists are added; the game's own stay <<
         growth = self.read("Growth.bin")
-        out, lines = rs.apply_growth(growth, 5, "shuffle", False, new_only=True)
+        out, lines = rs.apply_growth(growth, 5, "shuffle", new_only=True)
         b0, b1 = gb.GameDataBin(growth), gb.GameDataBin(out)
         g0 = dict(b0.table("技能習得").groups)   # [skill learning]
         g1 = dict(b1.table("技能習得").groups)
@@ -723,7 +723,7 @@ class TestClassesInGame(unittest.TestCase):
         for name, recs in g0.items():
             self.assertEqual([b0.record(t0, r) for r in recs], [b1.record(t1, r) for r in g1[name]])
 
-        person, _ = rs.apply_person(self.person, 5, False, new_only=True)
+        person, _ = rs.apply_person(self.person, 5, new_only=True)
         _, t, r0 = self.records(self.person)
         bp, tp, r1 = self.records(person)
         b0p = gb.GameDataBin(self.person)

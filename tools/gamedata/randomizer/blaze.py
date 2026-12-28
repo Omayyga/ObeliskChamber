@@ -179,6 +179,10 @@ def lookEntries(swaps):
 
 
 def applyLooks(data, swaps):
+    return addLooks(data, lookEntries(swaps))
+
+
+def addLooks(data, entries):
     """The entries go to the end of AssetTable.bin's table, where they win."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table("アセットテーブル")   # アセットテーブル [asset table]
@@ -188,7 +192,6 @@ def applyLooks(data, swaps):
     recs, size = list(t.records()), t.rec_size
     onlyAnim = {cond + 8, anim + 8}
     template = next((r for r in recs if {o for o in range(0, size, 8) if r + o in b.ptrs} == onlyAnim), None)
-    entries = lookEntries(swaps)
     if template is None or not entries:
         return bytes(data), 0
 

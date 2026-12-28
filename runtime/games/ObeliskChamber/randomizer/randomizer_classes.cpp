@@ -85,7 +85,6 @@ const char* const kClassNames[][2] = {
 constexpr const char* kTableRide = "\xe4\xb9\x97\xe3\x82\x8a\xe7\x89\xa9";   // 乗り物 [mount]
 constexpr const char* kFieldEarly = "\xe5\x89\x8d\xe6\x9c\x9f\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe5\x85\xb5\xe7\xa8\xae";   // 前期デフォルト兵種 [early default classes]
 constexpr const char* kFieldLate = "\xe5\xbe\x8c\xe6\x9c\x9f\xe3\x83\x87\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xab\xe3\x83\x88\xe5\x85\xb5\xe7\xa8\xae";   // 後期デフォルト兵種 [late default classes]
-constexpr const char* kFieldFocus = "\xe8\x87\xaa\xe5\x8b\x95\xe6\x88\x90\xe9\x95\xb7\xe9\x81\xa9\xe7\x94\xa8\xe6\x8a\x80\xe8\x83\xbd";   // 自動成長適用技能 [skills auto-levelling trains]
 constexpr const char* kFieldPlan = "\xe6\x88\x90\xe9\x95\xb7\xe3\x83\xaa\xe3\x82\xb9\xe3\x83\x88";   // 成長リスト [growth list]; Person.bin's field and Growth.bin's table
 constexpr const char* kFieldCategory = "\xe3\x82\xab\xe3\x83\x86\xe3\x82\xb4\xe3\x83\xaa";   // カテゴリ [category]
 constexpr uint8_t kPlanClasses = 0;   // a class plan's rows: the class at each level
@@ -1063,7 +1062,7 @@ std::unordered_map<std::string, ClassDraw> g_plan_draws;
 size_t g_plan_shared = 0;
 bool g_plan_known = false;
 
-std::vector<std::string> class_idents(bool) {
+std::vector<std::string> class_idents() {
     std::vector<std::string> out(std::begin(kPool), std::end(kPool));
     out.push_back(kEshmelIdent);
     return out;
@@ -1151,7 +1150,7 @@ bool stats_person_traits(const Bin& b, const Table& t, uint64_t rec, std::vector
     return true;
 }
 
-std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed) {
+std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_t seed, bool* changed) {
     *changed = false;
     if (!g_jobs_known || !g_weapons_known) {
         NXLOG_W(kTag, "randomizer: Person.bin: Job.bin or Item.bin was not read first: classes are not randomized");
@@ -1175,7 +1174,7 @@ std::vector<uint8_t> apply_person_classes(const std::vector<uint8_t>& d, uint64_
             return d;
         }
 
-    const std::vector<std::string> idents = class_idents(kasumi);
+    const std::vector<std::string> idents = class_idents();
     std::vector<std::string> keys = idents;
     for (const std::string& k : boss_keys()) keys.push_back(k);
     std::unordered_map<std::string, std::vector<uint64_t>> recs;
@@ -1532,29 +1531,46 @@ constexpr const char* kStrongWhite[] = {
     "IID_\xe3\x82\xaa\xe3\x83\xbc\xe3\x83\xa9",   // IID_オーラ [Aura]
     "IID_\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x88",   // IID_スターライト [Starlight]
 };
+// >> what a Divine class carries: the strongest dark weapon of each type <<
+constexpr const char* kDark[] = {
+    "IID_\xe3\x83\x9e\xe3\x83\xbc\xe3\x82\xba\xe3\x81\xae\xe9\x97\x87\xe5\x89\xa3",   // IID_マーズの闇剣 [Shadowing Sword]
+    "IID_\xe9\x97\x87\xe6\xa7\x8d\xe3\x83\xb4\xe3\x82\xa7\xe3\x83\xb3\xe3\x83\x87\xe3\x83\x83\xe3\x82\xbf",   // IID_闇槍ヴェンデッタ [Dark Vendetta]
+    "IID_\xe8\xb5\xa4\xe3\x81\x8d\xe9\x97\x87\xe6\x96\xa7",   // IID_赤き闇斧 [Dark Bloodaxe]
+    "IID_\xe3\x83\x98\xe3\x83\x80\xe3\x82\xb0\xe3\x81\xae\xe9\x97\x87\xe5\xbc\x93",   // IID_ヘダグの闇弓 [Hedagg's Dark Bow]
+    "IID_\xe9\x97\x87\xe7\x94\xb2\xe3\x83\x89\xe3\x83\xb3\xe3\x83\x87\xe3\x83\x9c\xe3\x83\x83\xe3\x82\xaf",   // IID_闇甲ドンデボック [Dark Dondebok]
+};
 constexpr size_t kBlackMagic = 5;   // in kClassPersonRanks
-constexpr int kMasterTries = 100;
+constexpr int kPlaceTries = 100;
 
-bool masterDraw(uint64_t seed, bool female, const std::string& pid, std::string* job, std::string* weapon) {
-    if (g_jobs.list.empty() || !g_weapons_known) return false;
-    std::string ident = kKasumiIdent;
+std::string placeWeapon(uint64_t s, const std::string& job, const std::vector<size_t>& boons, int tier) {
+    const ClassJob& j = *g_jobs.get(job);
+    if (tier == kDivineTier) {
+        std::vector<std::string> dark;
+        for (const char* key : kDark)
+            if (const ClassWeapon* w = g_weapons.get(key); w && w->usable(j, j.least)) dark.push_back(key);
+        if (!dark.empty()) return dark[static_cast<size_t>(splitmix64(s) % dark.size())];
+    } else {
+        std::set<std::string> others;
+        for (const ClassWeapon& w : g_weapons.list)
+            if (!kSilver.count(w.key)) others.insert(w.key);
+        if (const ClassWeapon* silver = pick_weapon(s, job, j.least, boons, false, -1, &others)) return upgrade(s, *silver, map_stage("SC00_15"));
+    }
+    if (j.least[kBlackMagic]) return kStrongBlack[splitmix64(s) % std::size(kStrongBlack)];
+    return kStrongWhite[splitmix64(s) % std::size(kStrongWhite)];
+}
+
+bool placeTables() { return !g_jobs.list.empty() && g_weapons_known; }
+
+bool placeClass(uint64_t seed, std::string ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon) {
+    const uint8_t tier = master ? kMasterTier : kDivineTier;
     ClassDraw draw = draw_character(seed, ident, g_jobs, female);
-    for (int i = 0; g_jobs.tier_of(draw.line[kMasterTier]) != kMasterTier; ++i) {   // the Elephant Rider's line has none
-        if (i == kMasterTries) return false;
+    for (int i = 0; g_jobs.tier_of(draw.line[tier]) != tier; ++i) {   // the Elephant Rider's line has no Master class
+        if (i == kPlaceTries) return false;
         ident += "+";
         draw = draw_character(seed, ident, g_jobs, female);
     }
-    *job = draw.line[kMasterTier];
-    const uint8_t* least = g_jobs.get(*job)->least;
-
-    std::set<std::string> others;
-    for (const ClassWeapon& w : g_weapons.list)
-        if (!kSilver.count(w.key)) others.insert(w.key);
-
-    uint64_t s = seed ^ kClassSalt ^ fnv1a64_str("place|" + pid);
-    if (const ClassWeapon* silver = pick_weapon(s, *job, least, draw.boons, false, -1, &others)) *weapon = upgrade(s, *silver, map_stage("SC00_15"));
-    else if (least[kBlackMagic]) *weapon = kStrongBlack[splitmix64(s) % std::size(kStrongBlack)];
-    else *weapon = kStrongWhite[splitmix64(s) % std::size(kStrongWhite)];
+    *job = draw.line[tier];
+    *weapon = placeWeapon(seed ^ kClassSalt ^ fnv1a64_str("place|" + pid), *job, draw.boons, tier);
     return true;
 }
 

@@ -329,13 +329,13 @@ def new_list_name(ident):
     return NEW_LIST_PREFIX + ident
 
 
-def new_list_idents(kasumi):
-    return list(NEW_LIST_IDENTS)
+def new_list_idents(extra=()):
+    return NEW_LIST_IDENTS + list(extra)
 
 
-def reclassed(kasumi):
+def reclassed():
     """The characters and bosses randomize_classes reclasses."""
-    return set(rc.class_idents(kasumi)) | set(rc.BOSS_IDENTS) | set(rc.BOSS_RECORDS)
+    return set(rc.class_idents()) | set(rc.BOSS_IDENTS) | set(rc.BOSS_RECORDS)
 
 
 # >> Person.bin <<
@@ -360,14 +360,14 @@ def _ranks(b, t, rec):
     return [b.d[H + rec + rc.typed_field(t, n, "u8").off] for n in rc.PERSON_RANKS]
 
 
-def forced_kinds(person_data, seed, job_data, item_data, kasumi=False):
+def forced_kinds(person_data, seed, job_data, item_data):
     """{PID: the weapon type its forced arts drew}, for the reclassed bosses; their maps give them such a weapon.
     person_data: Person.bin after the classes' edit."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table(rc.T_PERSON)
     f_ident, f_class, f_force = (t.field(n).off for n in (F_IDENT, F_CLASS, F_FORCE))
     jobs, weapons = rc.Jobs(job_data), rc.Weapons(item_data)
-    keys = reclassed(kasumi)
+    keys = reclassed()
 
     out = {}
     for rec in t.records():
@@ -392,7 +392,7 @@ def _mounted(jobs, k):
     return jobs.mount_kind(k) is not None or k.endswith(rc.DISMOUNT_SUFFIX)
 
 
-def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=False, avoid=frozenset()):
+def apply_person(data, seed, mode, job_data, item_data, classes=False, extra=(), avoid=frozenset()):
     """Names the new lists and draws forced and excluded arts again. Returns (bytes, log lines, Plan).
     job_data, item_data: the vanilla files; avoid: the duels' arts."""
     b = gamedata_bin.GameDataBin(bytes(data))
@@ -400,7 +400,7 @@ def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=Fa
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_LISTS, F_FORCE, F_EXCLUDE)}
 
     jobs, weapons = rc.Jobs(job_data), rc.Weapons(item_data)
-    drawn = set(rc.class_idents(kasumi))
+    drawn = set(rc.class_idents())
     recs, base = rc.own_records(b, t, f)
     owners = rc.list_owners(b, t, f)
 
@@ -417,11 +417,11 @@ def apply_person(data, seed, mode, job_data, item_data, classes=False, kasumi=Fa
     feet = {}
     for name, who in owners.items():
         plan.foot[name] = all(feet.setdefault(i, foot_of(i)) for i in who)
-    plan.new = [i for i in new_list_idents(kasumi) if i in recs]
+    plan.new = [i for i in new_list_idents(extra) if i in recs]
 
     arrays, forced_lines = [], []
     named = n_forced = n_kind = n_excl = 0
-    keys = reclassed(kasumi)
+    keys = reclassed()
     for rec in t.records():
         pid = b.key(rec)
         ident = b.string(rec + f[F_IDENT])

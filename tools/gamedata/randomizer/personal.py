@@ -184,9 +184,9 @@ def new_list_name(ident):
     return NEW_LIST_PREFIX + ident
 
 
-def personal_idents(kasumi):
+def personal_idents(extra=()):
     """Who draws: everyone but Eshmel, who only gets the extra."""
-    return [i for i in rc.class_idents(kasumi) if i != ESHMEL]
+    return [i for i in rc.class_idents() if i != ESHMEL] + list(extra)
 
 
 class Line:
@@ -256,20 +256,20 @@ class Plan:
         self.clear, self.new = [], []   # list names; (list name, its (level, skill) rows)
 
 
-def apply_person(data, seed, mode, fit, job_data, classes=False, kasumi=False):
+def apply_person(data, seed, mode, fit, job_data, classes=False, extra=()):
     """Returns (bytes, log lines, Plan); job_data is the vanilla Job.bin."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(rc.T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, F_REUSE, F_CLASS, F_LISTS, F_FORCED)}
     jobs = rc.Jobs(job_data)
-    idents = personal_idents(kasumi)
+    idents = personal_idents(extra)
     recs, base = rc.own_records(b, t, f, idents + [ESHMEL])
     owners = rc.list_owners(b, t, f, idents)
 
     def line_of(ident):
         rs = recs.get(ident, [])
         first = base.get(ident, rs[0] if rs else None)
-        if classes and first is not None:
+        if classes and first is not None and ident not in extra:   # these have one class, not a line
             keys = rc.drawn_line(seed, ident, jobs, b.d[H + first + f[F_GENDER]] == rc.FEMALE)
         else:
             keys = rc.own_classes(b, f, rs, jobs)

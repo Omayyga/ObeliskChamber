@@ -101,7 +101,7 @@ class TestPersonalInGame(unittest.TestCase):
         g = gb.GameDataBin(self.growth)
         gt = g.table("技能習得")
         rows = {n: [g.string(r + gt.field("スキル").off) for r in rs] for n, rs in gt.groups}
-        idents = set(rp.personal_idents(False))
+        idents = set(rp.personal_idents())
         seen = set()
 
         for r in t.records():
@@ -130,7 +130,7 @@ class TestPersonalInGame(unittest.TestCase):
             self.assertEqual(ge.Editor(growth).build(), growth)
             self.assertIn("115 new lists", line)
             before, after = self.lists(self.person), self.lists(person)
-            idents = set(rp.personal_idents(False))
+            idents = set(rp.personal_idents())
             for pid, (ident, ls, forced) in before.items():
                 ls1, forced1 = after[pid][1], after[pid][2]
                 if ident in idents or ident == rp.ESHMEL:

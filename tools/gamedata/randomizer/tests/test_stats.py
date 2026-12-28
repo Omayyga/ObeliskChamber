@@ -140,7 +140,7 @@ class TestStatsInGame(unittest.TestCase):
         for mode in range(1, len(rst.MODES)):
             for classes in (False, True):
                 # >> with the classes on, the named bosses too <<
-                idents = set(rc.class_idents(False)) | (set(rc.BOSS_IDENTS) if classes else set())
+                idents = set(rc.class_idents()) | (set(rc.BOSS_IDENTS) if classes else set())
                 out, lines = rst.apply_person(self.person, 777, mode, mode, self.job, classes)
                 self.assertEqual(len(out), len(self.person))
                 self.assertEqual(out, rst.apply_person(self.person, 777, mode, mode, self.job, classes)[0])

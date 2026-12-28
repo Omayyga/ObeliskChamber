@@ -360,18 +360,20 @@ bool has_attack_spell(const std::vector<std::string>& items) {
     return false;
 }
 
-std::vector<std::string> spell_new_idents(bool) {
+std::vector<std::string> spell_new_idents() {
     std::vector<std::string> out(std::begin(kSpellNewIdents), std::end(kSpellNewIdents));
+    for (const std::string& ident : placeIdents()) out.push_back(ident);
     return out;
 }
 
-std::vector<std::string> spell_person_idents(bool) {
+std::vector<std::string> spell_person_idents() {
     std::vector<std::string> out(std::begin(kPool), std::end(kPool));
+    for (const std::string& ident : placeIdents()) out.push_back(ident);
     return out;
 }
 
 // >> Growth.bin: every spell list drawn again, the new ones added; new_only: only the new ones <<
-std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool kasumi, bool* changed, bool new_only) {
+std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t seed, int mode, bool* changed, bool new_only) {
     *changed = false;
     Bin b;
     GroupTable t;
@@ -413,7 +415,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
     }
 
     std::vector<std::string> idents;
-    for (const std::string& ident : spell_new_idents(kasumi))
+    for (const std::string& ident : spell_new_idents())
         if (std::none_of(t.groups.begin(), t.groups.end(), [&](const GroupTable::Group& g) { return g.name == kSpellNewPrefix + ident; }))
             idents.push_back(ident);
     if (!idents.empty()) {
@@ -485,7 +487,7 @@ std::vector<uint8_t> apply_growth_spells(const std::vector<uint8_t>& d, uint64_t
 std::unordered_map<std::string, std::string> g_spell_bosses;
 bool g_spell_bosses_known = false;
 
-std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed, bool new_only) {
+std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t seed, bool* changed, bool new_only) {
     *changed = false;
     Bin b;
     PersonTable t;
@@ -496,7 +498,7 @@ std::vector<uint8_t> apply_person_spells(const std::vector<uint8_t>& d, uint64_t
         NXLOG_W(kTag, "randomizer: Person.bin: no spell fields: the spells are left as they are");
         return d;
     }
-    const std::vector<std::string> idents = spell_person_idents(kasumi), new_idents = spell_new_idents(kasumi);
+    const std::vector<std::string> idents = spell_person_idents(), new_idents = spell_new_idents();
     auto in = [](const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); };
 
     // >> a character's main list: the one most of its records name; never an enemy list, the first on a tie <<
@@ -591,7 +593,7 @@ std::vector<unsigned> draw_spell_uses(uint64_t seed) {
 // >> Item.bin: the tomes' spells and the cast limits <<
 void edit_item(const NxModFile* file, void*) {
     // >> Person.bin's edit needs these, and Item.bin comes first <<
-    if (g_set.classes || g_set.gifts || g_set.duels || g_set.drops || masterPlace()) read_class_weapons(file->data, file->size);
+    if (g_set.classes || g_set.gifts || g_set.duels || g_set.drops || placeDraws()) read_class_weapons(file->data, file->size);
     if (g_set.duels) read_duel_items(file->data, file->size);   // the throwing weapons
 
     if (!g_set.spells && !g_set.spell_uses) return;

@@ -11,7 +11,6 @@
 namespace nxrt::games::ObeliskChamber::randomizer {
 
 namespace {
-constexpr const char* kTableSets = "AnimSet(\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe7\x94\xa8)";   // AnimSet(バトル用) [for battle]
 constexpr const char* kCohenAid = "AID_\xe3\x82\xb3\xe3\x83\xbc\xe3\x82\xa8\xe3\x83\xb3";   // AID_コーエン [Cohen]
 constexpr const char* kMotions[] = {"BlazeArts1", "BlazeArts2", "BlazeArts3", "OverBlaze1"};
 constexpr size_t kBlazeOnly = 3;
@@ -199,11 +198,6 @@ std::vector<uint8_t> fitMotion(const std::vector<uint8_t>& d, const std::string&
     return out;
 }
 
-struct LookEntry {
-    std::vector<std::string> terms;
-    std::string name;
-};
-
 std::vector<LookEntry> lookEntries(const std::vector<BlazeSwap>& swaps) {
     std::vector<LookEntry> out;
     for (const BlazeSwap& swap : swaps) {
@@ -325,18 +319,13 @@ void editAnimset(const NxModFile* file, void*) {
 }
 
 // >> the entries go to the end of the table, where they win <<
-std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d) {
-    if (!setsAdded) return d;
+std::vector<uint8_t> addLooks(const std::vector<uint8_t>& d, const std::vector<LookEntry>& entries, size_t* added) {
     Bin b;
     Table t;
     uint32_t cond = 0, anim = 0;
-    const bool ready = fitted.size() == motionCopies().size();
-    std::vector<BlazeSwap> swaps;
-    for (const BlazeSwap& s : blazeSwaps)
-        if (ready || !s.crossed) swaps.push_back(s);
-    const std::vector<LookEntry> entries = lookEntries(swaps);
     uint64_t pattern = 0;
     bool found = false;
+    *added = 0;
 
     if (b.open(d.data(), d.size()) && find_table(b, kTableAssets, &t) && find_field(b, t, kFieldCond, 16, &cond) &&
         find_field(b, t, kFieldAnim, 16, &anim))
@@ -345,44 +334,52 @@ std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d) {
             found = true;
             for (uint32_t o = 0; o < t.rec_size && found; o += 8) found = b.is_ptr(pattern + o) == (o == cond + 8 || o == anim + 8);
         }
+    if (!found || entries.empty()) return d;
 
-    std::vector<uint8_t> out = d;
-    const size_t added = found ? entries.size() : 0;
-    if (added) {
-        const uint64_t end = t.rec(t.count);
-        const uint32_t lastRow = b.u32(t.rec(t.count - 1) + 0x14) >> 16;
-        uint64_t room = 0;
-        for (const LookEntry& l : entries) room += 24 + 8 * l.terms.size();
-        std::vector<uint8_t> raw;
-        const auto from = d.begin() + static_cast<std::ptrdiff_t>(kHeader + pattern);
-        for (size_t i = 0; i < added; ++i) raw.insert(raw.end(), from, from + t.rec_size);
+    *added = entries.size();
+    const uint64_t end = t.rec(t.count);
+    const uint32_t lastRow = b.u32(t.rec(t.count - 1) + 0x14) >> 16;
+    uint64_t room = 0;
+    for (const LookEntry& l : entries) room += 24 + 8 * l.terms.size();
+    std::vector<uint8_t> raw;
+    const auto from = d.begin() + static_cast<std::ptrdiff_t>(kHeader + pattern);
+    for (size_t i = 0; i < entries.size(); ++i) raw.insert(raw.end(), from, from + t.rec_size);
 
-        Grow e(d.data(), d.size());
-        e.set_u32(t.obj + 0x10, uint32_t(t.count + added) << 16);
-        e.insert(b.data_size(), std::vector<uint8_t>(room, 0));
-        e.insert(end, raw);
+    Grow e(d.data(), d.size());
+    e.set_u32(t.obj + 0x10, uint32_t(t.count + entries.size()) << 16);
+    e.insert(b.data_size(), std::vector<uint8_t>(room, 0));
+    e.insert(end, raw);
 
-        uint64_t lists = b.data_size() + raw.size();
-        for (uint32_t i = 0; i < added; ++i) {
-            const LookEntry& l = entries[i];
-            const uint64_t rec = end + uint64_t(t.rec_size) * i;
-            e.set_u32(rec + 0x10, 0x10000u | (t.count + i));
-            e.set_u32(rec + 0x14, (lastRow + 1 + i) << 16);
+    uint64_t lists = b.data_size() + raw.size();
+    for (uint32_t i = 0; i < entries.size(); ++i) {
+        const LookEntry& l = entries[i];
+        const uint64_t rec = end + uint64_t(t.rec_size) * i;
+        e.set_u32(rec + 0x10, 0x10000u | (t.count + i));
+        e.set_u32(rec + 0x14, (lastRow + 1 + i) << 16);
 
-            e.set_u32(rec + cond, 1u | 16u << 16);
-            e.set_ptr(rec + cond + 8, lists);
-            e.set_u32(lists, uint32_t(l.terms.size()) | 8u << 16);
-            e.set_ptr(lists + 8, lists + 16);
-            for (size_t k = 0; k < l.terms.size(); ++k) e.set_ptr(lists + 16 + 8 * k, l.terms[k]);
-            lists += 16 + 8 * l.terms.size();
+        e.set_u32(rec + cond, 1u | 16u << 16);
+        e.set_ptr(rec + cond + 8, lists);
+        e.set_u32(lists, uint32_t(l.terms.size()) | 8u << 16);
+        e.set_ptr(lists + 8, lists + 16);
+        for (size_t k = 0; k < l.terms.size(); ++k) e.set_ptr(lists + 16 + 8 * k, l.terms[k]);
+        lists += 16 + 8 * l.terms.size();
 
-            e.set_u32(rec + anim, 1u | 8u << 16);
-            e.set_ptr(rec + anim + 8, lists);
-            e.set_ptr(lists, l.name);
-            lists += 8;
-        }
-        out = e.build();
+        e.set_u32(rec + anim, 1u | 8u << 16);
+        e.set_ptr(rec + anim + 8, lists);
+        e.set_ptr(lists, l.name);
+        lists += 8;
     }
+    return e.build();
+}
+
+std::vector<uint8_t> blazeLooks(const std::vector<uint8_t>& d) {
+    if (!setsAdded) return d;
+    const bool ready = fitted.size() == motionCopies().size();
+    std::vector<BlazeSwap> swaps;
+    for (const BlazeSwap& s : blazeSwaps)
+        if (ready || !s.crossed) swaps.push_back(s);
+    size_t added = 0;
+    const std::vector<uint8_t> out = addLooks(d, lookEntries(swaps), &added);
 
     uint64_t total = 0;
     for (const auto& [name, sum] : fitted) total ^= sum;

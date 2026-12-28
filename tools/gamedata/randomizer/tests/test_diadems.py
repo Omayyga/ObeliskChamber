@@ -14,9 +14,9 @@ class TestDiadems(unittest.TestCase):
         counts = [0, 0, 0, 0]
         for seed in range(1, 1001):
             treasure = rd.draw_treasure(seed)
-            draws = rd.draw_diadems(seed, rd.diadem_idents(None), treasure)
+            draws = rd.draw_diadems(seed, rd.POOL, treasure)
             self.assertEqual(list(draws), ru.POOL + ["Ism", rd.DIADEM_BOSS])
-            self.assertEqual(draws, rd.draw_diadems(seed, rd.diadem_idents(None), treasure))
+            self.assertEqual(draws, rd.draw_diadems(seed, rd.POOL, treasure))
             self.assertEqual(draws["Ism"], draws["Sol"])
 
             for ident, ds in draws.items():
@@ -37,8 +37,14 @@ class TestDiadems(unittest.TestCase):
         total = sum(counts)
         for n, want in enumerate(rd.DIADEM_ODDS):
             self.assertAlmostEqual(100 * counts[n] / total, want, delta=1.0)
-        self.assertEqual(list(rd.draw_diadems(5, rd.diadem_idents(None), rd.draw_treasure(5)))[-3:],
+        self.assertEqual(list(rd.draw_diadems(5, rd.POOL, rd.draw_treasure(5)))[-3:],
                          ["Kon", "Ism", rd.DIADEM_BOSS])
+
+    def test_extra(self):
+        treasure = rd.draw_treasure(5)
+        draws, more = rd.draw_diadems(5, rd.POOL, treasure), rd.draw_diadems(5, rd.POOL, treasure, ["Ksm", "Kas"])
+        self.assertEqual(list(more)[-2:], ["Ksm", "Kas"])
+        self.assertEqual({k: more[k] for k in draws}, draws)   # nobody else's change
 
     def test_treasure(self):
         counts = {}
@@ -52,7 +58,7 @@ class TestDiadems(unittest.TestCase):
 
         # >> when it is Duality, the characters draw from the other 13 <<
         seed = next(s for s in range(1, 1000) if rd.draw_treasure(s) == rd.VANILLA_TREASURE)
-        draws = rd.draw_diadems(seed, rd.diadem_idents(None), rd.VANILLA_TREASURE)
+        draws = rd.draw_diadems(seed, rd.POOL, rd.VANILLA_TREASURE)
         self.assertFalse(any(rd.VANILLA_TREASURE in ds for ident, ds in draws.items() if ident != rd.DIADEM_BOSS))
 
     def test_lines(self):
@@ -78,7 +84,7 @@ class TestDiademsInGame(unittest.TestCase):
     def test_person(self):
         with open(os.path.join(ROMFS, "GameData", "Person.bin"), "rb") as fh:
             data = fh.read()
-        draws = rd.draw_diadems(1234, rd.diadem_idents(None), rd.VANILLA_TREASURE)
+        draws = rd.draw_diadems(1234, rd.POOL, rd.VANILLA_TREASURE)
         out, n = rd.apply_diadems(data, draws, rd.VANILLA_TREASURE)
         before, after = self.forced(data), self.forced(out)
         self.assertEqual(list(before), list(after))
@@ -113,7 +119,7 @@ class TestDiademsInGame(unittest.TestCase):
             data = fh.read()
         treasure = "SID_大地の天冠"   # [Diadem of the Earth]
         tkey = rd.treasure_key(treasure)
-        draws = rd.draw_diadems(1234, rd.diadem_idents(None), treasure)
+        draws = rd.draw_diadems(1234, rd.POOL, treasure)
         before, after = self.forced(data), self.forced(rd.apply_diadems(data, draws, treasure)[0])
         same = self.forced(rd.apply_diadems(data, draws, rd.VANILLA_TREASURE)[0])
         holders = 0

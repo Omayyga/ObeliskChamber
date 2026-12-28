@@ -7,8 +7,8 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))   # tools/gamedata
 import gamedata_bin as gb  # noqa: E402
 import gamedata_edit as ge  # noqa: E402
-from randomizer import classes as rc, place as rpl, titles as rt, units as ru  # noqa: E402
-from randomizer.tests.builders import Builder, group_table, string_list, table  # noqa: E402
+from randomizer import assets as ra, blaze as rb, classes as rc, personal as rp, place as rpl, titles as rt, units as ru  # noqa: E402
+from randomizer.tests.builders import Builder, group_table, look_entries, string_list, table  # noqa: E402
 
 ROMFS = os.environ.get("FEFW_ROMFS", "")
 HOOD = ru.draw_kasumi(1, hood=True)
@@ -83,6 +83,19 @@ class TestPlace(unittest.TestCase):
                                "条件": rpl.HOLDS, "攻撃": rpl.USES_ARTS[0], "攻撃引数": "1"})
 
 
+def motions(sets, looks, terms):
+    """The lance motions a unit plays: entries whose conditions hold, the last one that names a motion wins."""
+    out = {}
+    for alts, names, _ in looks:
+        if not any(all(t[1:] not in terms if t.startswith("!") else t in terms for t in alt) for alt in alts):
+            continue
+        for name in (n.replace("#", "2") for n in names):
+            for column, text in sets.get(name, {}).items():
+                if name.endswith("_W2") and column not in ("$key", "兵種名"):   # [class name]
+                    out[column] = "%s_%s" % (name, column) if text == "&" else text[:-1] + "_" + column if text.endswith("W2&") else text
+    return out
+
+
 def deep(b, at, size):
     """The bytes of a field with what its pointers name in their place; lists within lists too."""
     out = []
@@ -140,6 +153,31 @@ class TestPlaceInGame(unittest.TestCase):
             self.assertEqual(len(set(tiles)), len(tiles))
             self.assertEqual([r["個人"] for r in rows[-len(crowd):]], [p.pid for p in crowd])
 
+    def test_lance(self):
+        sets = gb.GameDataBin(rpl.addLance(self.load("AnimSet.bin")))
+        t = sets.table(rb.T_ANIMSET)
+        sets = {sets.key(r): {k: v for k, v in sets.record(t, r).items() if v} for r in t.records()}
+        assets, _ = ra.apply_assets(self.load("AssetTable.bin"), kasumi=[HOOD])
+        looks = look_entries(rb.addLooks(ra.apply_outfits(assets)[0], [rpl.LANCE_LOOK])[0])
+
+        trident = {rpl.PLACE_CLASS, "SID_歩兵", "SID_冥界兵", "槍"}   # [Infantry], [Underworld Soldier], [lance]
+        solel = motions(sets, looks, trident | {"AID_ソレル", "男", "デフォルト衣装"})   # [Solel], [male], [default outfit]
+        hers = motions(sets, looks, trident | {ru.KASUMI_AID, "女"})   # [female]
+        self.assertEqual((hers["IdleLoop"], hers["Attack1"], hers["AttackC"]),
+                         ("AB_016FA_W2_IdleLoop", "AB_016FA_W2_Attack1", "AB_422FA_W2_AttackC"))
+        female = {"AB_015MA": "AB_016FA", "AB_422MA": "AB_422FA", "AB_998MA": "AB_998FA", "AB_999MA": "AB_999FA"}
+        self.assertEqual(hers, {k: female.get(v[:8], v[:8]) + v[8:] for k, v in solel.items()})
+        for name in hers.values():
+            if name.startswith("AB_") and name.count("_") == 3:
+                self.assertTrue(os.path.exists(os.path.join(ROMFS, *rb.motionPath(name).split("/"))), name)
+
+        # >> another class with a lance on foot: the same; mounted, with a sword or somebody else: not <<
+        blade = {"JID_ザ・ブレイド", "SID_歩兵", "女"}   # [The Blade]
+        self.assertEqual(motions(sets, looks, blade | {ru.KASUMI_AID, "槍"})["AttackC"], "AB_422FA_W2_AttackC")
+        for terms in ({ru.KASUMI_AID, "槍", "女", "JID_ザ・キャバリアー", "騎馬移動"},   # [The Cavalier], [cavalry movement]
+                      blade | {ru.KASUMI_AID, "剣"}, trident | {"AID_ソフィア", "女"}):   # [sword], [Sophia]
+            self.assertFalse([v for v in motions(sets, looks, terms).values() if v.startswith("AB_016FA")])
+
     def test_profile(self):
         for place, title in ((rpl.places(None)[0], "MID_RandTitle_KsmHood"), (rpl.places(MAN)[0], "MID_RandTitle_Ksm")):
             row = row_of(gb.GameDataBin(rpl.add_profile(self.load("Profile.bin"), place)), rt.F_PROFILE, place.profile)
@@ -172,16 +210,21 @@ class TestPlaceInGame(unittest.TestCase):
             mapping, _ = ru.make_mapping(p, seed, kasumi=ru.kasumi_character(MAN))
             self.assertEqual(row_of(gb.GameDataBin(ru.apply(person, mapping)[0]), "個人", rpl.STAND_PID), before)
 
-    def test_master(self):
+    def draws(self, look, n, classes, count=150):
+        """The class and weapon the n-th place draws, with its record, by seed."""
         jobs, weapons = rc.Jobs(self.load("Job.bin")), rc.Weapons(self.load("Item.bin"))
+        person = rpl.addAll(rpl.add_person, self.load("Person.bin"), rpl.places(look))
+        for seed in range(count):
+            place = rpl.places(look)[n]
+            out, job = rpl.drawClass(person, seed, jobs, weapons, place, classes, classes)
+            yield jobs.by_key[job], place.weapon, weapons, gb.GameDataBin(out), place
+
+    def test_master(self):
         spells = set(rpl.BLACK_SPELLS + rpl.WHITE_SPELLS)
         for sex in ru.SEXES:
-            person = rpl.add_person(self.load("Person.bin"), rpl.places(ru.KasumiLook(sex, "A", "A", 1, 1))[0])
             seen = set()
-            for seed in range(150):
-                out, weapon, job = rpl.drawMaster(person, seed, jobs, weapons)
-                self.assertEqual(row_of(gb.GameDataBin(out), "個人", rpl.PLACE_PID)["兵種"], job)
-                j = jobs.by_key[job]
+            for j, weapon, weapons, out, place in self.draws(ru.KasumiLook(sex, "A", "A", 1, 1), 0, False):
+                self.assertEqual(row_of(out, "個人", place.pid)["兵種"], j.key)
                 self.assertEqual((j.tier, j.size), (rc.MASTER, 1))
                 self.assertTrue(sex == "女" or j.sex != rc.FEMALE)   # [female]
                 self.assertTrue(weapon in spells or weapon.partition("＋")[0] in rpl.SILVER, weapon)
@@ -189,8 +232,41 @@ class TestPlaceInGame(unittest.TestCase):
                     self.assertTrue(weapons.by_key[weapon].usable(j, j.least))
                 else:
                     self.assertGreaterEqual(j.apt[rc.BLACK if weapon in rpl.BLACK_SPELLS else rc.WHITE], 0)
-                seen.add(job)
+                seen.add(j.key)
             self.assertGreater(len(seen), 15)
+
+    def test_divine(self):
+        for look, n in ((None, 0), (HOOD, 0), (MAN, 1)):
+            seen = set()
+            for j, weapon, weapons, out, place in self.draws(look, n, True, 80):
+                row = row_of(out, "個人", place.pid)
+                self.assertEqual((row["兵種"], j.tier, j.size), (j.key, rc.DIVINE, 1))
+                self.assertEqual([row.get(name, 0) for name in rc.PERSON_RANKS], j.least)
+                self.assertEqual(row["自動成長適用技能"], sum(1 << i for i, x in enumerate(j.least) if x))   # [skills auto-levelling trains]
+                if weapon in rpl.BLACK_SPELLS:
+                    self.assertEqual(j.key, "JID_ジ・アヴァタール")   # [The Avatar]
+                else:
+                    self.assertIn(weapon, rpl.DARK)
+                    self.assertTrue(weapons.by_key[weapon].usable(j, j.least))
+                seen.add(j.key)
+            self.assertEqual(len(seen), 8)
+
+    def test_dark_weapons(self):
+        weapons = rc.Weapons(self.load("Item.bin"))
+        self.assertEqual([weapons.by_key[k].kind for k in rpl.DARK], list(range(rc.WEAPON_KINDS)))   # one of each type
+
+    def test_draws_of_their_own(self):
+        """A personal skill and lists for both, and nobody else's draw changes."""
+        crowd = rpl.places(MAN)
+        extra = [p.ident for p in crowd]
+        person, job = rpl.addAll(rpl.add_person, self.load("Person.bin"), crowd), self.load("Job.bin")
+        for mode in (rp.SHUFFLE, rp.RANDOM):
+            plain = rp.apply_person(person, 5, mode, rp.FIT_CLASS, job)[2].new
+            out, _, plan = rp.apply_person(person, 5, mode, rp.FIT_CLASS, job, extra=extra)
+            mine = [rp.new_list_name(i) for i in extra]
+            self.assertEqual([x for x in plan.new if x[0] not in mine], plain)
+            for p in crowd:
+                self.assertIn(rp.new_list_name(p.ident), row_of(gb.GameDataBin(out), "個人", p.pid)["技能習得"])   # [skill learning]
 
 
 if __name__ == "__main__":

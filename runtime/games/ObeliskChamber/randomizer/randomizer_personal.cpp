@@ -224,7 +224,7 @@ std::vector<std::pair<std::string, std::vector<std::pair<int, std::string>>>> g_
 bool g_personal_known = false;
 
 // >> Person.bin <<
-std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64_t seed, bool kasumi, bool* changed) {
+std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64_t seed, bool* changed) {
     *changed = false;
     const int mode = g_set.personal, fit = g_set.personal_fit;
 
@@ -239,8 +239,10 @@ std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64
     }
 
     std::vector<std::string> idents;
-    for (const std::string& i : class_idents(kasumi))
+    for (const std::string& i : class_idents())
         if (i != kPersonalEshmel) idents.push_back(i);
+    const std::vector<std::string> extras = placeIdents();
+    idents.insert(idents.end(), extras.begin(), extras.end());
     auto drawing = [&](const std::string& i) { return std::find(idents.begin(), idents.end(), i) != idents.end(); };
 
     std::unordered_map<std::string, std::vector<uint64_t>> recs;
@@ -273,7 +275,8 @@ std::vector<uint8_t> apply_person_personal(const std::vector<uint8_t>& d, uint64
             first = bi != base.end() ? bi->second : rs->second.front();
             have = true;
         }
-        if (g_set.classes && have && stats_class_line(seed, ident, b.u8(first + t.f_gender) == kPersonalFemale, &keys, &bo, &ba))
+        const bool line = std::find(extras.begin(), extras.end(), ident) == extras.end();   // these have one class, not a line
+        if (g_set.classes && have && line && stats_class_line(seed, ident, b.u8(first + t.f_gender) == kPersonalFemale, &keys, &bo, &ba))
             return personal_line(keys);
         keys.clear();
         if (rs != recs.end())

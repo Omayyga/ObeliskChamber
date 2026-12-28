@@ -293,7 +293,7 @@ class TestDuelsInGame(unittest.TestCase):
 
         for seed, mode in ((1, "shuffle"), (2, "full"), (9, "shuffle"), (4, "full")):
             avoid = frozenset(rd.avoid_arts(seed, True))
-            person, _, plan = ra.apply_person(self.person, seed, mode, self.job, self.item, False, False, avoid)
+            person, _, plan = ra.apply_person(self.person, seed, mode, self.job, self.item, False, (), avoid)
             growth, _ = ra.apply_growth(self.growth, seed, mode, plan, avoid)
 
             g = gb.GameDataBin(growth)

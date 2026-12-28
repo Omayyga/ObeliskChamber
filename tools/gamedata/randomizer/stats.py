@@ -237,7 +237,7 @@ def move_offsets(o, growths, order, before, after):
     return list(o)
 
 
-def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=False):
+def apply_person(data, seed, stats, growths, job_data, classes=False):
     """Returns (bytes, log lines); stats and growths are modes, job_data is the vanilla Job.bin."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(rc.T_PERSON)
@@ -248,7 +248,7 @@ def apply_person(data, seed, stats, growths, job_data, classes=False, kasumi=Fal
     offset_blocks = [stat_fields(t, k) for k in OFFSET_BLOCKS]
     mods, tiers = job_mods(job_data)
     jobs = rc.Jobs(job_data) if CLASS in (stats, growths) else None
-    idents = rc.class_idents(kasumi) + (rc.BOSS_IDENTS if classes else [])
+    idents = rc.class_idents() + (rc.BOSS_IDENTS if classes else [])
     recs, base = rc.own_records(b, t, f, idents)
 
     out = bytearray(data)
