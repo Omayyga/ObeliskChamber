@@ -1,9 +1,12 @@
 """Second records of the recruitable characters ([rand] randomize_bal), made from the finished files after every other part.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/Randomise_Bal/Randomise_Bal.cpp.
 """
+import re
+
 import gamedata_bin
 import gamedata_edit
 
+from . import script as rs
 from .. import classes as rc
 from ..common import F_AID, F_CARRY, F_GENDER, F_IDENT, F_NAME, F_PERSON, T_PERSON, T_PLACE, fnv1a64
 from ..place import BASE_RECORD, WHITE_SPELLS, lineDraw
@@ -35,6 +38,14 @@ MASTERS = {
 IDENTS = " ".join(MASTERS.values()).split()
 PID_PREFIX = "PID_SC00_15_Bal_"
 GROUP = "Bal"
+BAL_SCRIPT = "Script/bmap/SC00_15.bin"
+WAVE = re.compile(r".+S[0-3]")
+# >> who can have a row of their own in the script, and its number <<
+LORDS = {"Dit": ("ディートリヒ", 2), "Bel": ("ベルトラン", 3), "Tal": ("タリムーン", 4), "Seo": ("セオドラ", 5), "Kai": ("カイ", 6), "Led": ("レダ", 7),   # [Dietrich], [Bertrand], [Tal], [Theodora], [Cai], [Leda]
+         "Anh": ("アナトリア", 8), "Sar": ("サラン", 8)}   # [Anatolia], [Sha Lan]
+EFFECT = "Bmap_Summon_Hades_Hit"
+FLAG_NAMES = (b"DisposFlag_Focus", b"DisposFlag_Warp", b"DisposFlag_Summon", b"DisposFlag_Covered")
+ROW_X, ROW_Z, ROW = 12, 28, 52   # the script function's own variables
 
 # >> what the plain soldiers carry there <<
 ARMS = ["IID_銀の剣", "IID_銀の槍", "IID_スレンドスピア", "IID_銀の斧", "IID_サガリス", "IID_銀の弓", "IID_銀の籠手"]   # [Silver Sword], [Silver Spear], [Slend Spear], [Silver Axe], [Sagaris], [Silver Bow], [Silver Gauntlets]
@@ -42,6 +53,7 @@ BLACK_SPELL, HEAL_SPELL = "IID_ボルガノン", "IID_リカバー"   # [Bolgano
 
 F_VARIANT, F_PROFILE = "バリエーション", "プロフィール"   # [variation], [profile]
 F_WHEN, F_ATTACK, F_ATTACK_ARG, F_MOVE = "条件", "攻撃", "攻撃引数", "移動"   # [condition], [attack], [its argument], [movement]
+F_X, F_Z, F_TURNED = "配置X", "配置Z", "向き"   # [placement X, Z], [facing]
 PLAIN_ROW = {F_WHEN: "AI_AC_Everytime", F_ATTACK: "AI_AT_Attack", F_MOVE: "AI_MV_Hero"}
 HEALS = ("AI_AT_HealToAttack", "1")
 
@@ -51,7 +63,7 @@ H = gamedata_bin.HEADER
 class Fighter:
     def __init__(self, ident, rec, job, items):
         self.ident, self.rec, self.job, self.items = ident, rec, job, items
-        self.pid = PID_PREFIX + ident
+        self.pid = PID_PREFIX + str(IDENTS.index(ident))
 
 
 def drawItems(seed, ident, job, weapons):
@@ -73,9 +85,7 @@ def drawFighters(person, seed, jobs, weapons, classes):
     own = {ident: key for key, idents in MASTERS.items() for ident in idents.split()}
     out = []
     for ident in IDENTS:
-        rec = base.get(ident)
-        if rec is None:
-            continue
+        rec = base[ident]
         key = None if classes else own[ident]
         if key is None:
             key = lineDraw(seed, ident, jobs, b.d[H + rec + f[F_GENDER]] == rc.FEMALE, rc.MASTER).line[rc.MASTER]
@@ -113,45 +123,283 @@ def addPeople(person, fighters):
     return e.build()
 
 
+def groupName(who, x, z):
+    return GROUP + str(who * 1024 + x * 32 + z)
+
+
 def addRows(data, fighters):
-    """A group of their own at the end, one row each."""
+    """Groups of one row: the script's command places a whole group."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(T_PLACE)
-    f = {n: t.field(n).off for n in (F_PERSON, F_WHEN, F_ATTACK, F_ATTACK_ARG, F_MOVE, *F_CARRY[:2])}
+    f = {n: t.field(n).off for n in (F_PERSON, F_X, F_Z, F_TURNED, F_WHEN, F_ATTACK, F_ATTACK_ARG, F_MOVE, *F_CARRY[:2])}
     rows = list(t.records())
-    src = next(r for r in rows if all(b.string(r + f[n]) == v for n, v in PLAIN_ROW.items()) and not b.string(r + f[F_CARRY[1]]))
+    plain = next(r for r in rows if all(b.string(r + f[n]) == v for n, v in PLAIN_ROW.items()) and not b.string(r + f[F_CARRY[1]]))
+    spots, new = {}, []
+    for name, recs in t.groups:
+        for i, r in enumerate(recs if WAVE.fullmatch(name) else ()):
+            x, z, turned = (b.d[H + r + f[n]] for n in (F_X, F_Z, F_TURNED))
+            if i == 0:
+                spots.setdefault((x, z), turned)
+            new.append((name + str(i), r, None, None))
+    new += [(groupName(who, *spot), plain, fighter, (*spot, turned)) for who, fighter in enumerate(fighters) for spot, turned in spots.items()]
+
     obj = next(o for o, name in b.labels if name == t.name)
-    first, groups = b.ptr(obj + 0x28), len(t.groups)
+    first, groups, size = b.ptr(obj + 0x28), len(t.groups), t.rec_size
     row = max(b.u32(o + 0x14) >> 16 for o in rows + [first + 0x30 * g for g in range(groups)])
+    head, grown = first + 0x30 * groups, 0x30 * len(new)
+    ptrs = {src: [o for o in range(0x18, size, 8) if src + o in b.ptrs] for src in {src for _, src, _, _ in new}}
 
     e = gamedata_edit.Editor(bytes(data))
-    head = first + 0x30 * groups
-    e.u32(obj + 0x10, b.u32(obj + 0x10) + 0x10000)
-    e.insert(head, bytes(0x30))
-    src += 0x30 if src >= head else 0
-    child, raw = len(e.data), bytes(e.data[src:src + t.rec_size])
-    ptrs = [o for o in range(0x18, t.rec_size, 8) if src + o in e.vals]
-    e.insert(child, raw * len(fighters))
+    e.u32(obj + 0x10, b.u32(obj + 0x10) + 0x10000 * len(new))
+    e.insert(b.data_size, b"".join(bytes(b.d[H + src:H + src + size]) for _, src, _, _ in new))
+    e.insert(head, bytes(grown))
+    for i, (name, src, fighter, place) in enumerate(new):
+        at, rec = head + 0x30 * i, b.data_size + grown + size * i
+        now = src + (grown if src >= head else 0)
+        e.set_ptr(at + 8, name)
+        e.u32(at + 0x10, (groups + i) | 1 << 16)
+        e.u32(at + 0x14, (row + 1 + 2 * i) << 16)
+        e.set_ptr(at + 0x20, rec)
+        e.add_label(at, name)
 
-    e.set_ptr(head + 8, GROUP)
-    e.u32(head + 0x10, groups | len(fighters) << 16)
-    e.u32(head + 0x14, (row + 1) << 16)
-    e.set_ptr(head + 0x20, child)
-    e.add_label(head, GROUP)
-
-    for i, fighter in enumerate(fighters):
-        rec = child + t.rec_size * i
-        e.copy_ptrs([(rec + o, src + o) for o in ptrs])
-        e.set_ptr(rec + 8, GROUP)
-        e.u32(rec + 0x10, (e.u32(src + 0x10) & 0xFFFF0000) | i)
-        e.u32(rec + 0x14, (row + 2 + i) << 16 | (e.u32(src + 0x14) & 0xFFFF))
+        e.copy_ptrs([(rec + o, now + o) for o in ptrs[src]])
+        e.set_ptr(rec + 8, name)
+        e.u32(rec + 0x10, b.u32(src + 0x10) & 0xFFFF0000)
+        e.u32(rec + 0x14, (row + 2 + 2 * i) << 16 | (b.u32(src + 0x14) & 0xFFFF))
+        if fighter is None:
+            continue
+        e.data[rec + f[F_X]], e.data[rec + f[F_Z]], e.data[rec + f[F_TURNED]] = place
         e.set_ptr(rec + f[F_PERSON], fighter.pid)
-        for name, item in zip(F_CARRY, fighter.items):
-            e.set_ptr(rec + f[name], item)
+        for field, item in zip(F_CARRY, fighter.items):
+            e.set_ptr(rec + f[field], item)
         if HEAL_SPELL in fighter.items:
             e.set_ptr(rec + f[F_ATTACK], HEALS[0])
             e.set_ptr(rec + f[F_ATTACK_ARG], HEALS[1])
     return e.build()
+
+
+class _Code:
+    """Instructions for a new function; the numbers in the calls are the script's own."""
+
+    def __init__(self, script):
+        self.script, self.ops, self.blocks = script, [], []
+        names = [u[1][1] for u in script.sections["used"]]
+        self.make, self.destroy = names.index(b"$beh0"), names.index(b"$beh2")
+        self.join = next(i for i, u in enumerate(script.sections["used"]) if u[1][1] == b"opAdd" and u[4] == LONG)
+
+    def op(self, name, *args):
+        self.ops.append((OPS[name], list(args)))
+
+    def call(self, name, text=False):
+        """text: of commands with the same name, the one that takes a text."""
+        found = [i for i, x in enumerate(self.script.sections["imports"]) if x[1][1] == name.encode() and (not text or x[4] == rs.TEXT)]
+        self.op("CALLBND", found[0])
+
+    def local(self, text, at):
+        """A text in a variable of its own; destroy it after use."""
+        self.op("PGA", 2 * self.script.addItem("constants", [("s", text.encode())]))
+        self.op("PSF", at)
+        self.op("CALLSYS", self.make)
+        self.blocks.append((len(self.ops), at, 1))
+
+    def drop(self, at):
+        self.op("PSF", at)
+        self.op("CALLSYS", self.destroy)
+        self.blocks.append((len(self.ops), at, 0))
+
+    def text(self, text, at, spare, now=True):
+        """Pushes a text as an argument; now: nothing else is pushed after it."""
+        self.op("PSF", at)
+        self.local(text, spare)
+        self.op("PSF", spare)
+        self.op("ALLOC", 0, 1)
+        self.drop(spare)
+        self.op("VAR", at)
+        if now:
+            self.op("GETOBJ", 0)
+
+    def copy(self, at, handle):
+        """Pushes a variable's text as an argument."""
+        self.op("PSF", handle)
+        self.op("PSF", at)
+        self.op("ALLOC", 0, 1)
+        self.op("VAR", handle)
+        self.op("GETOBJ", 0)
+
+    def joined(self, text, number):
+        """Text and number in NAME; destroy it after use."""
+        self.local(text, SPARE)
+        self.op("iTOi64", WIDE, number)
+        self.op("PshV8", WIDE)
+        self.op("PSF", NAME)
+        self.op("PSF", SPARE)
+        self.op("CALLSYS", self.join)
+        self.blocks.append((len(self.ops), NAME, 1))
+        self.drop(SPARE)
+
+    def number(self, variable, at):
+        """at: where the script's variable goes."""
+        self.text(variable, HANDLE, SPARE)
+        self.call("VariableGet")
+        self.op("CpyRtoV4", at)
+
+    def skip(self, name):
+        """A jump whose target land() fills in."""
+        self.op(name, 0)
+        return len(self.ops) - 1
+
+    def land(self, *jumps):
+        for x in jumps:
+            self.ops[x][1][0] = len(self.ops) - x - 1
+
+
+OPS = {"PshV4": 3, "PSF": 4, "CALL": 9, "RET": 10, "JMP": 11, "JZ": 12, "JNZ": 13, "ADDi": 115, "SUBIi": 131, "MULIi": 132, "PshC4": 2, "CMPIi": 54, "CALLSYS": 61, "CALLBND": 62, "SUSPEND": 63,
+       "ALLOC": 64, "FREE": 65, "GETOBJ": 68, "SetV4": 77, "CpyRtoV4": 85, "CpyGtoV4": 87, "PGA": 98, "VAR": 100, "iTOi64": 147, "PshV8": 179,
+       "JLowNZ": 188, "PshVPtr": 48}
+LONG = ("t", (("v", 0x47), ("b", 0)))
+# >> the new function's variables <<
+HANDLE, OTHER, SPARE, NAME, NEXT, FOUND, WIDE, FLAGS, FLAG, HOSTILE = range(4, 44, 4)
+NOBODY = 99
+ROW_ARG, X_ARG, Z_ARG = -1, -2, -3
+
+
+def order(seed):
+    rng, out = rc.rng_for(seed, "bal|order"), list(range(len(IDENTS)))
+    for i in range(len(out) - 1, 0, -1):
+        k = rng.next() % (i + 1)
+        out[i], out[k] = out[k], out[i]
+    return out
+
+
+def placeCode(script, seed, pids):
+    """BalPlace(group, row, x, z): one row."""
+    c = _Code(script)
+    c.op("SUSPEND")
+    c.op("SetV4", FOUND, NOBODY)
+    c.op("CMPIi", ROW_ARG, 0)
+    later = c.skip("JNZ")
+    c.number(GROUP, NEXT)
+    done = []
+    for step, who in enumerate(order(seed)):
+        ident = IDENTS[who]
+        c.op("SUSPEND")
+        c.op("CMPIi", NEXT, step)
+        away = [c.skip("JNZ")]
+        c.op("SetV4", NEXT, step + 1)
+        c.text(pids[ident], HANDLE, SPARE)
+        c.call("UnitIsJoined", True)
+        away.append(c.skip("JLowNZ"))
+
+        if ident in LORDS:
+            name, gate = LORDS[ident]
+            c.number("敵対_" + name, HOSTILE)   # [hostile]
+            c.op("CMPIi", HOSTILE, 1)
+            here = c.skip("JNZ")
+            c.number("第%d門クリア" % gate, HOSTILE)   # [gate cleared]
+            c.op("CMPIi", HOSTILE, 0)
+            away.append(c.skip("JZ"))
+            c.land(here)
+        c.op("SetV4", FOUND, who)
+        done.append(c.skip("JMP"))
+        c.land(*away)
+    c.land(later, *done)
+
+    c.op("SUSPEND")
+    c.op("CMPIi", FOUND, NOBODY)
+    theirs = c.skip("JNZ")
+    c.op("iTOi64", WIDE, ROW_ARG)
+    c.op("PshV8", WIDE)
+    c.op("PSF", NAME)
+    c.op("PshVPtr", 0)
+    c.op("CALLSYS", c.join)
+    c.blocks.append((len(c.ops), NAME, 1))
+    both = c.skip("JMP")
+    c.land(theirs)
+    c.op("MULIi", FLAGS, FOUND, 1024)   # as groupName
+    c.op("MULIi", FLAG, X_ARG, 32)
+    c.op("ADDi", FLAGS, FLAGS, FLAG)
+    c.op("ADDi", FLAGS, FLAGS, Z_ARG)
+    c.joined(GROUP, FLAGS)
+    c.land(both)
+
+    c.op("SUSPEND")
+    c.text(EFFECT, HANDLE, SPARE, now=False)
+    for i, flag in enumerate(FLAG_NAMES):
+        number = next(k for k, x in enumerate(script.sections["engineGlobals"]) if x[0][1] == flag)
+        c.op("CpyGtoV4", FLAG if i else FLAGS, 2 * number + 1)
+        if i:
+            c.op("ADDi", FLAGS, FLAGS, FLAG)
+    for at in (FLAGS, Z_ARG, X_ARG):
+        c.op("PshV4", at)
+    c.copy(NAME, OTHER)
+    c.op("GETOBJ", 4)
+    c.call("DisposSingle")
+    c.op("SUSPEND")
+    c.call("CameraWait")
+    c.op("SUSPEND")
+    c.drop(NAME)
+
+    c.op("CMPIi", ROW_ARG, 0)
+    end = c.skip("JNZ")
+    c.op("CMPIi", FOUND, NOBODY)
+    none = c.skip("JZ")
+    c.joined(PID_PREFIX, FOUND)
+    c.copy(NAME, HANDLE)
+    c.call("UnitExistOnMap", True)
+    came = c.skip("JLowNZ")
+    c.op("SUBIi", NEXT, NEXT, 1)   # the spot was taken: again next time
+    c.land(came)
+    c.drop(NAME)
+    c.land(none)
+    c.op("SUSPEND")
+    c.op("PshV4", NEXT)
+    c.text(GROUP, HANDLE, SPARE)
+    c.call("VariableSet")
+    c.land(end)
+    c.op("FREE", 0, 0)
+    c.op("RET", 0)
+    objects = [("v", 4)] + [x for at in (HANDLE, OTHER, SPARE, NAME) for x in (*rs.STRING, ("v", at))] + [("v", 2)]
+    return script.addFunction("BalPlace", c.ops, 40, objects, c.blocks, (rs.TEXT, rs.INT, rs.INT, rs.INT))
+
+
+def applyScript(data, seed, pids):
+    """pids: {identifier: its own record's key}. None -> not the script we know."""
+    script = rs.read(data)
+    f, entry = (script.function(n) if script else None for n in ("SummonGateDisposNormalChk", "Startup_VariableEntry"))
+    if f is None or entry is None:
+        return None
+    imports = [x[1][1] for x in script.sections["imports"]]
+    group, column = imports.index(b"Dispos"), imports.index(b"DisposGetPosZ")
+    codes = [(code, args[0] if args else None) for code, args in f.ops]
+    whole = max(i for i, x in enumerate(codes) if x == (OPS["CALLBND"], group))
+    skip = max(i for i in range(whole) if codes[i][0] == OPS["JNZ"])
+    place = next(i for i in range(max(i for i, x in enumerate(codes) if x == (OPS["CALLBND"], column)), len(codes)) if codes[i][0] == OPS["JNZ"])
+    if f.ops[skip][1] != [whole + 2 - skip] or f.ops[place - 1] != (OPS["CMPIi"], [-2, 0]):
+        return None
+
+    call = placeCode(script, seed, pids)
+    f.ops[skip] = (OPS["JMP"], f.ops[skip][1])   # no whole group at once
+    c = _Code(script)
+    c.op("SUSPEND")
+    for at in (ROW_Z, ROW_X, ROW):
+        c.op("PshV4", at)
+    c.copy(4, 20)
+    c.op("CALL", call)
+    script.insertOps(f.name, place + 1, c.ops)
+
+    c = _Code(script)
+    c.op("SUSPEND")
+    c.op("PshC4", 0)
+    c.text(GROUP, 12, 8)
+    c.call("VariableEntry")
+    end = len(entry.ops) - 2
+    script.insertOps(entry.name, end, c.ops)
+    entry.blocks += [(end + at, offset, what) for at, offset, what in c.blocks]
+    return script.write()
+
+
+def scriptLine(out):
+    return "randomizer: %s: bal (fnv1a64 %016x)" % (BAL_SCRIPT, fnv1a64(out))
 
 
 def balLine(name, fighters, out):

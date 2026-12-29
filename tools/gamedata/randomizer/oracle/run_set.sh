@@ -53,7 +53,7 @@ on enemydrops && args+=(--drops)
 on crates && args+=(--crates)
 on bal && args+=(--bal)
 on searches && args+=(--searches --o-gmap "$o/py/Gmap.bin")
-{ on gifts || on mapchests || on arts; } && args+=(--o-scripts "$o/py/scripts")
+{ on gifts || on mapchests || on arts || on bal; } && args+=(--o-scripts "$o/py/scripts")
 
 python3 -I "$HERE/../../randomize_units.py" "$R" "${args[@]}" 2>&1 | sed "s#$o#OUT#g" > "$o/py.log"
 py=${PIPESTATUS[0]}

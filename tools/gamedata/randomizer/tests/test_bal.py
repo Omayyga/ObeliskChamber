@@ -35,36 +35,41 @@ class TestBal(unittest.TestCase):
         self.assertEqual(ge.Editor(out).build(), out)
         g = gb.GameDataBin(out)
         got = [g.record(g.table("個人"), r) for r in g.table("個人").records()]
-        self.assertEqual([r["$key"] for r in got], ["PID_カイ", rpl.BASE_RECORD, "PID_SC00_15_Bal_Kai", "PID_SC00_15_Bal_Tia"])
-        self.assertEqual(got[2], {"$key": "PID_SC00_15_Bal_Kai", "名前": "MPID_Kai", "識別子": "Kai", "アセットフラグ": "AID_カイ",
+        self.assertEqual([r["$key"] for r in got], ["PID_カイ", rpl.BASE_RECORD, "PID_SC00_15_Bal_48", "PID_SC00_15_Bal_42"])
+        self.assertEqual(got[2], {"$key": "PID_SC00_15_Bal_48", "名前": "MPID_Kai", "識別子": "Kai", "アセットフラグ": "AID_カイ",
                                   "兵種": "JID_ドルイド", "プロフィール": "PRF_カイ", "性別": 2, "HP": 0})
-        self.assertIn("PID_SC00_15_Bal_Tia", [name for _, name in g.labels])
+        self.assertIn("PID_SC00_15_Bal_42", [name for _, name in g.labels])
 
     def test_rows(self):
         names = (rb.F_PERSON, *rb.F_CARRY[:2])
         fields = [(n, "data", 16, 0x20 + 16 * i) for i, n in enumerate(names)] + [
-            (n, "string", 8, 0x50 + 8 * i) for i, n in enumerate((rb.F_WHEN, rb.F_ATTACK, rb.F_ATTACK_ARG, rb.F_MOVE))]
+            (n, "string", 8, 0x50 + 8 * i) for i, n in enumerate((rb.F_WHEN, rb.F_ATTACK, rb.F_ATTACK_ARG, rb.F_MOVE))] + [
+            (n, "s8", 1, 0x70 + i) for i, n in enumerate((rb.F_X, rb.F_Z, rb.F_TURNED))]
 
         def write(at, row):
             for i, text in enumerate(row[1:4]):
                 b.strptr(at + 0x20 + 16 * i, text)
-            for i, text in enumerate(row[4:]):
+            for i, text in enumerate(row[4:8]):
                 b.strptr(at + 0x50 + 8 * i, text)
+            b.data[at + 0x70:at + 0x73] = bytes(row[8])
 
         plain = ("AI_AC_Everytime", "AI_AT_Attack", None, "AI_MV_Hero")
         b = Builder()
-        group_table(b, "配置", fields, 0x70, [("A", [("A", "PID_A", "IID_A", None, "AI_X", None, None, None)]),
-                                            ("B", [("B", "PID_B", "IID_B", "IID_C", *plain), ("B", "PID_C", "IID_D", None, *plain)])], write)
+        group_table(b, "配置", fields, 0x78, [("A", [("A", "PID_A", "IID_A", None, "AI_X", None, None, None, (9, 9, 9))]),
+                                            ("BS3", [("BS3", "PID_B", "IID_B", "IID_C", *plain, (1, 2, 4)), ("BS3", "PID_C", "IID_D", None, *plain, (3, 4, 8))]),
+                                            ("BS2", [("BS2", "PID_B", "IID_B", None, *plain, (1, 2, 4))])], write)
         data = b.build()
         out = rb.addRows(data, [rb.Fighter("Kai", 0, None, ["IID_銀の剣"]), rb.Fighter("Tia", 0, None, ["IID_オーラ", rb.HEAL_SPELL])])   # [Silver Sword], [Aura]
         self.assertEqual(ge.Editor(out).build(), out)
 
         before, after = gb.GameDataBin(data).dump()["配置"], gb.GameDataBin(out).dump()["配置"]
-        new = after.pop(rb.GROUP)
-        self.assertEqual(after, before)
-        self.assertEqual([(r[rb.F_PERSON], r[rb.F_CARRY[0]], r.get(rb.F_CARRY[1]), r[rb.F_ATTACK], r.get(rb.F_ATTACK_ARG), r[rb.F_MOVE]) for r in new],
-                         [("PID_SC00_15_Bal_Kai", "IID_銀の剣", None, "AI_AT_Attack", None, "AI_MV_Hero"),
-                          ("PID_SC00_15_Bal_Tia", "IID_オーラ", "IID_リカバー", "AI_AT_HealToAttack", "1", "AI_MV_Hero")])   # [Recover]
+        shown = (rb.F_PERSON, *rb.F_CARRY[:2], rb.F_ATTACK, rb.F_ATTACK_ARG, rb.F_MOVE, rb.F_X, rb.F_Z, rb.F_TURNED)
+        x, z, turned = 1, 2, 4
+        for who, row in enumerate((("PID_SC00_15_Bal_48", "IID_銀の剣", None, "AI_AT_Attack", None, "AI_MV_Hero"),
+                                   ("PID_SC00_15_Bal_42", "IID_オーラ", "IID_リカバー", "AI_AT_HealToAttack", "1", "AI_MV_Hero"))):   # [Recover]
+            self.assertEqual([tuple(r.get(n) for n in shown) for r in after.pop(rb.groupName(who, x, z))], [(*row, x, z, turned)])
+        copies = {"BS30": before["BS3"][0], "BS31": before["BS3"][1], "BS20": before["BS2"][0]}
+        self.assertEqual(after, {**before, **{name: [{**row, "$key": name}] for name, row in copies.items()}})
 
 
 @unittest.skipUnless(ROMFS, "set FEFW_ROMFS to test on the game's files")
@@ -112,13 +117,13 @@ class TestBalInGame(unittest.TestCase):
 
     def test_only_theirs_are_new(self):
         fighters = self.check(5, True, self.person)
-        for data, edit, name in ((self.person, rb.addPeople, "個人"), (self.map, rb.addRows, "配置")):   # [person], [placement]
+        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 64), (self.map, rb.addRows, "配置", 64 * 9 + 122)):   # [person], [placement]
             out = edit(data, fighters)
             self.assertEqual(ge.Editor(out).build(), out)
             old, new = gb.GameDataBin(data), gb.GameDataBin(out)
             t0, t1 = old.table(name), new.table(name)
             before, after = [old.record(t0, r) for r in t0.records()], [new.record(t1, r) for r in t1.records()]
-            self.assertEqual((after[:len(before)], len(after)), (before, len(before) + 64))
+            self.assertEqual((after[:len(before)], len(after)), (before, len(before) + count))
 
     def test_swapped(self):
         """They follow the unit swap."""
@@ -131,7 +136,7 @@ class TestBalInGame(unittest.TestCase):
         recs = {b.key(r): b.record(t, r) for r in t.records()}
         plain = recs[rpl.BASE_RECORD]
         for ident, rep in ((o.ident, r) for o, r in mapping if o.ident in rb.IDENTS):
-            got = recs[rb.PID_PREFIX + ident]
+            got = recs[rb.PID_PREFIX + str(rb.IDENTS.index(ident))]
             self.assertEqual((got["識別子"], got["名前"], got["アセットフラグ"]), (ident, rep.mpid, rep.aid))
             self.assertEqual([got[k] for k in ("所属", "強制スキル", "相対成長", "HP")], [plain[k] for k in ("所属", "強制スキル", "相対成長", "HP")])   # [affiliation], [forced abilities], [relative level]
 

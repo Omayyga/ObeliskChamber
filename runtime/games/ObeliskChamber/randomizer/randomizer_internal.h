@@ -368,6 +368,7 @@ constexpr const char* kListNone = "LID_\xe7\x84\xa1\xe3\x81\x97";   // LID_無�
 constexpr const char* kEnemySuffix = "_\xe6\x95\xb5";   // _敵 [enemy]
 constexpr const char* kFieldArmy = "\xe8\xbb\x8d";   // 軍 [army]
 constexpr const char* kFieldPlaceX = "\xe9\x85\x8d\xe7\xbd\xae" "X";   // 配置X [placement X]
+constexpr const char* kFieldTurned = "\xe5\x90\x91\xe3\x81\x8d";   // 向き [facing]
 constexpr const char* kFieldPlaceZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";   // 配置Z [placement Z]
 constexpr const char* kFieldProfile = "\xe3\x83\x97\xe3\x83\xad\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\xab";   // プロフィール [profile]; the table has the same name
 constexpr const char* kBaseRecord = "PID_SC00_15_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc";   // PID_SC00_15_ホーリーランサー [Sentinel]
@@ -730,6 +731,7 @@ std::string class_name(const std::string& key);   // in English
 bool placeTables();   // Job.bin and Item.bin were read
 bool placeClass(uint64_t seed, const std::string& ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon);
 // >> a plain soldier's weapons for a Master class; empty job -> the seed's <<
+uint64_t balSeed(uint64_t seed, const std::string& key);
 bool balKit(uint64_t seed, const std::string& ident, bool female, std::string* job, std::vector<std::string>* items);
 // >> for the duels <<
 bool duel_classes_known();   // Job.bin and Item.bin were read
@@ -917,7 +919,7 @@ struct Script {
         kEnums, kClasses, kFuncdefs, kTypedefs, kGlobals, kFunctions, kPublished,
         kImports, kTypes, kTypeIds, kUsed, kEngineGlobals, kConstants, kProperties, kSections
     };
-    static constexpr int64_t kVoid = 0x50, kInt = 0x44, kReadOnly = 8;
+    static constexpr int64_t kVoid = 0x50, kInt = 0x44, kLong = 0x47, kReadOnly = 8;
 
     std::vector<uint8_t> header;
     std::vector<ScriptTokens> items[kSections], types;
@@ -927,9 +929,10 @@ struct Script {
     std::vector<uint8_t> write() const;
     ScriptFunction* function(const std::string& name);
     ScriptToken typeOf(int64_t token, int64_t bits = 0);
+    ScriptToken typeOf(const ScriptTokens& type);
 
     int64_t addItem(Section section, const ScriptTokens& item);
-    int64_t addFunction(const std::string& name, ScriptFunction f);   // without arguments; returns its number for the CALL instruction
+    int64_t addFunction(const std::string& name, ScriptFunction f, const ScriptTokens& params = {});   // returns its number for the CALL instruction
     // >> before number at; a jump to it runs the new ones too <<
     bool insertOps(const std::string& name, size_t at, const std::vector<ScriptOp>& ops);
 };

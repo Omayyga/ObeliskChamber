@@ -27,6 +27,7 @@ VOID = ("t", (("v", 0x50), ("b", 0)))
 INT = ("t", (("v", 0x44), ("b", 0)))
 CONST_INT = ("t", (("v", 0x44), ("b", 8)))
 STRING = (("b", ord("o")), ("s", b"string"), ("s", b""))
+TEXT = ("t", (("v", 5), *STRING, ("b", 0)))
 
 
 def encode(v):
@@ -288,9 +289,10 @@ class Script:
             items.append(item)
         return items.index(item)
 
-    def addFunction(self, name, ops, space=0, objects=None, blocks=()):
-        """A function without arguments; returns its number for the CALL instruction."""
-        head = [("s", name.encode()), VOID, ("v", 0), ("v", SCRIPT_KIND), ("b", 0), ("s", b"")]
+    def addFunction(self, name, ops, space=0, objects=None, blocks=(), params=()):
+        """Returns its number for the CALL instruction."""
+        none = [("v", 0)] if params else []
+        head = [("s", name.encode()), VOID, ("v", len(params)), *params, *none, ("v", SCRIPT_KIND), *none, ("b", 0), ("s", b"")]
         saved = len(self.sections["functions"]) + sum(1 for g in self.sections["globals"] if g[3] != ("b", 0))
         self.sections["functions"].append(Function([("b", ord("f"))] + head, ops, space, objects, list(blocks)))
         self.sections["published"].append([("b", ord("r")), ("v", saved)])

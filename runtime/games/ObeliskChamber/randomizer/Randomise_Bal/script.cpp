@@ -338,8 +338,9 @@ ScriptFunction* Script::function(const std::string& name) {
     return nullptr;
 }
 
-ScriptToken Script::typeOf(int64_t token, int64_t bits) {
-    const ScriptTokens t = {{'v', token, ""}, {'b', bits, ""}};
+ScriptToken Script::typeOf(int64_t token, int64_t bits) { return typeOf({{'v', token, ""}, {'b', bits, ""}}); }
+
+ScriptToken Script::typeOf(const ScriptTokens& t) {
     const auto it = std::find(types.begin(), types.end(), t);
     const int64_t at = it - types.begin();
     if (it == types.end()) types.push_back(t);
@@ -354,8 +355,13 @@ int64_t Script::addItem(Section section, const ScriptTokens& item) {
     return at;
 }
 
-int64_t Script::addFunction(const std::string& name, ScriptFunction f) {
-    const ScriptTokens head = {{'s', 0, name}, typeOf(kVoid), {'v', 0, ""}, {'v', kScriptKind, ""}, {'b', 0, ""}, {'s', 0, ""}};
+int64_t Script::addFunction(const std::string& name, ScriptFunction f, const ScriptTokens& params) {
+    ScriptTokens head = {{'s', 0, name}, typeOf(kVoid), {'v', static_cast<int64_t>(params.size()), ""}};
+    head.insert(head.end(), params.begin(), params.end());
+    if (!params.empty()) head.push_back({'v', 0, ""});
+    head.push_back({'v', kScriptKind, ""});
+    if (!params.empty()) head.push_back({'v', 0, ""});
+    head.push_back({'b', 0, ""}), head.push_back({'s', 0, ""});
     size_t saved = functions.size();
     for (const ScriptTokens& g : items[kGlobals]) saved += g[3] != ScriptToken{'b', 0, ""};
 

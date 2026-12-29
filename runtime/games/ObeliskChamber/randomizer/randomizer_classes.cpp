@@ -1592,6 +1592,8 @@ bool placeClass(uint64_t seed, const std::string& ident, const std::string& pid,
     return true;
 }
 
+uint64_t balSeed(uint64_t seed, const std::string& key) { return seed ^ kClassSalt ^ fnv1a64_str("bal|" + key); }
+
 bool balKit(uint64_t seed, const std::string& ident, bool female, std::string* job, std::vector<std::string>* items) {
     if (job->empty()) {
         ClassDraw draw;
@@ -1601,7 +1603,7 @@ bool balKit(uint64_t seed, const std::string& ident, bool female, std::string* j
 
     const ClassJob* j = g_jobs.get(*job);
     if (!j) return false;
-    uint64_t s = seed ^ kClassSalt ^ fnv1a64_str("bal|" + ident);
+    uint64_t s = balSeed(seed, ident);
     std::vector<const char*> arms;
     for (const char* key : kArms)
         if (const ClassWeapon* w = g_weapons.get(key); w && w->usable(*j, j->least)) arms.push_back(key);

@@ -25,7 +25,7 @@ from .titles import applyTitles, titlesLine, titleSwaps
 from .texts import TEXT_FILES, addTexts, newTexts
 from .place import (LANCE_LOOK, PLACE_MAP, add_person, add_profile, add_unit, addAll, addLance, classLine, drawClass, lanceLine, place_line,
                     places)
-from .Randomise_Bal.Randomise_Bal import addPeople, addRows, balLine, drawFighters
+from .Randomise_Bal.Randomise_Bal import BAL_SCRIPT, addPeople, addRows, applyScript, balLine, drawFighters, scriptLine
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -420,11 +420,16 @@ def place_map_main(a, files, crowd):
 def balMain(a, files, edited):
     jobs, weapons = rc.Jobs(files.vanilla("Job.bin")), rc.Weapons(files.vanilla("Item.bin"))
     fighters = drawFighters(edited, a.seed, jobs, weapons, a.classes)
+    b = gamedata_bin.GameDataBin(edited)
+    pids = {x.ident: b.key(x.rec) for x in fighters}
     edited = addPeople(edited, fighters)
     print(balLine("Person.bin", fighters, edited))
     rows = addRows(files.get(PLACE_MAP), fighters)
     print(balLine(PLACE_MAP, fighters, rows))
     write(rows, a.o_dispos, PLACE_MAP.split("/")[1])
+    script = applyScript(load(a.romfs, BAL_SCRIPT + rg.SCRIPT_ZST), a.seed, pids)
+    print(scriptLine(script))
+    write(script, a.o_scripts, *BAL_SCRIPT.split("/")[-2:])
     return edited
 
 
@@ -715,7 +720,7 @@ def main(argv=None):
 
     ap.add_argument("--gifts", action="store_true", help="as [rand] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [rand] randomize_mapchests = on")
-    ap.add_argument("--o-scripts", help="with --gifts, --mapchests or --arts: write each edited script here, as "
+    ap.add_argument("--o-scripts", help="with --gifts, --mapchests, --arts or --bal: write each edited script here, as "
                                         "<bmap|hub>/<name>.bin, decompressed")
     ap.add_argument("--o-gifts", help="with --gifts: write the edited Facility.bin, Reward.bin and SideStory.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
