@@ -12,7 +12,6 @@ constexpr uint8_t kLeft = 14, kMiddle = 15, kRight = 16, kPlaceZ = 14;
 constexpr const char* kPlaceClass = "JID_\xe3\x82\xb6\xe3\x83\xbb\xe3\x83\x88\xe3\x83\xa9\xe3\x82\xa4\xe3\x83\x87\xe3\x83\xb3\xe3\x83\x88";   // JID_ザ・トライデント [The Trident]
 constexpr const char* kPlaceWeapon = "IID_\xe9\x97\x87\xe6\xa7\x8d\xe3\x83\xb4\xe3\x82\xa7\xe3\x83\xb3\xe3\x83\x87\xe3\x83\x83\xe3\x82\xbf";   // IID_闇槍ヴェンデッタ [Dark Vendetta]
 
-constexpr const char* kBaseRecord = "PID_SC00_15_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc";   // PID_SC00_15_ホーリーランサー [Sentinel]
 constexpr const char* kSkillRecord = "PID_SC00_15_\xe3\x82\xbb\xe3\x82\xaa\xe3\x83\x89\xe3\x83\xa9";   // PID_SC00_15_セオドラ [Theodora]
 constexpr const char* kBaseRow = "PID_SC00_15_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc";   // PID_SC00_15_バトルマスター [Battlemaster]
 constexpr const char* kExtraBar = "SID_\xe3\x82\xb9\xe3\x83\x88\xe3\x83\x83\xe3\x82\xaf\xef\xbc\x91";   // SID_ストック１ [Stock 1]; a second HP bar
@@ -24,9 +23,6 @@ constexpr const char* kUsesArts[] = {"AI_AT_ArtsAttack", "1"};
 
 constexpr const char* kFieldDeath = "\xe6\xad\xbb\xe4\xba\xa1\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 死亡タイプ [death type]
 constexpr const char* kFieldRelative = "\xe7\x9b\xb8\xe5\xaf\xbe\xe6\x88\x90\xe9\x95\xb7";   // 相対成長 [relative level]
-constexpr const char* kFieldVariant = "\xe3\x83\x90\xe3\x83\xaa\xe3\x82\xa8\xe3\x83\xbc\xe3\x82\xb7\xe3\x83\xa7\xe3\x83\xb3";   // バリエーション [variation]
-constexpr const char* kFieldAttack = "\xe6\x94\xbb\xe6\x92\x83";   // 攻撃 [attack]
-constexpr const char* kFieldAttackArg = "\xe6\x94\xbb\xe6\x92\x83\xe5\xbc\x95\xe6\x95\xb0";   // 攻撃引数 [attack argument]
 
 constexpr const char* kSolelSet = "AB_003MA_W2";
 constexpr const char* kLanceSet = "AB_003FA_W2";
@@ -67,6 +63,7 @@ uint64_t addRecord(const Bin& b, const Table& t, Grow& e, uint64_t src, const st
     e.add_label(at, key);
     return at;
 }
+}  // namespace
 
 bool findRecord(const Bin& b, const Table& t, const char* key, uint64_t* rec) {
     for (uint32_t i = 0; i < t.count; ++i) {
@@ -78,6 +75,7 @@ bool findRecord(const Bin& b, const Table& t, const char* key, uint64_t* rec) {
     return false;
 }
 
+namespace {
 // >> edits the file once for each place; edit returns empty when it cannot <<
 bool addAll(const NxModFile* file, const char* name, std::vector<uint8_t> (*edit)(const std::vector<uint8_t>& d, const Place& place)) {
     std::vector<uint8_t> d(file->data, file->data + file->size);

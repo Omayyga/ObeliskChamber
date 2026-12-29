@@ -152,6 +152,14 @@ def addAll(edit, data, crowd):
     return data
 
 
+def lineDraw(seed, ident, jobs, female, tier):
+    draw = rc.draw_character(seed, ident, jobs, female)
+    while jobs.tier_of(draw.line[tier]) != tier:   # the Elephant Rider's line has no Master class
+        ident += "+"
+        draw = rc.draw_character(seed, ident, jobs, female)
+    return draw
+
+
 def drawClass(person, seed, jobs, weapons, place, classes, ranks):
     """A Master class on the left, a Divine one elsewhere with classes on, and a weapon for it.
     ranks: gives the ranks the class needs, or the spell and art lists teach nothing. Returns (bytes, class or None)."""
@@ -164,11 +172,7 @@ def drawClass(person, seed, jobs, weapons, place, classes, ranks):
 
     job = PLACE_CLASS
     if tier is not None:
-        ident = place.ident
-        draw = rc.draw_character(seed, ident, jobs, female)
-        while jobs.tier_of(draw.line[tier]) != tier:   # the Elephant Rider's line has no Master class
-            ident += "+"
-            draw = rc.draw_character(seed, ident, jobs, female)
+        draw = lineDraw(seed, place.ident, jobs, female, tier)
         job = draw.line[tier]
         e.set_ptr(rec + t.field(rc.F_CLASS).off, job)
         place.weapon = drawWeapon(rc.rng_for(seed, "place|" + place.pid), weapons, jobs, job, draw.boons, tier)

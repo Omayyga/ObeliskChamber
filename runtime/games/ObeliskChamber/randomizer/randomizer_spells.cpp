@@ -593,7 +593,7 @@ std::vector<unsigned> draw_spell_uses(uint64_t seed) {
 // >> Item.bin: the tomes' spells and the cast limits <<
 void edit_item(const NxModFile* file, void*) {
     // >> Person.bin's edit needs these, and Item.bin comes first <<
-    if (g_set.classes || g_set.gifts || g_set.duels || g_set.drops || placeDraws()) read_class_weapons(file->data, file->size);
+    if (g_set.classes || g_set.gifts || g_set.duels || g_set.drops || g_set.bal || placeDraws()) read_class_weapons(file->data, file->size);
     if (g_set.duels) read_duel_items(file->data, file->size);   // the throwing weapons
 
     if (!g_set.spells && !g_set.spell_uses) return;

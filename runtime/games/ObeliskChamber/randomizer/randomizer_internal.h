@@ -195,6 +195,7 @@ struct Settings {
     bool drops = false;   // randomize_enemydrops
     bool crates = false;
     bool searches = false;
+    bool bal = false;
 };
 
 // >> modes of randomize_stats and randomize_growths <<
@@ -369,6 +370,11 @@ constexpr const char* kFieldArmy = "\xe8\xbb\x8d";   // 軍 [army]
 constexpr const char* kFieldPlaceX = "\xe9\x85\x8d\xe7\xbd\xae" "X";   // 配置X [placement X]
 constexpr const char* kFieldPlaceZ = "\xe9\x85\x8d\xe7\xbd\xae" "Z";   // 配置Z [placement Z]
 constexpr const char* kFieldProfile = "\xe3\x83\x97\xe3\x83\xad\xe3\x83\x95\xe3\x82\xa3\xe3\x83\xbc\xe3\x83\xab";   // プロフィール [profile]; the table has the same name
+constexpr const char* kBaseRecord = "PID_SC00_15_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc";   // PID_SC00_15_ホーリーランサー [Sentinel]
+constexpr const char* kFieldVariant = "\xe3\x83\x90\xe3\x83\xaa\xe3\x82\xa8\xe3\x83\xbc\xe3\x82\xb7\xe3\x83\xa7\xe3\x83\xb3";   // バリエーション [variation]
+constexpr const char* kFieldAttack = "\xe6\x94\xbb\xe6\x92\x83";   // 攻撃 [attack]
+constexpr const char* kFieldAttackArg = "\xe6\x94\xbb\xe6\x92\x83\xe5\xbc\x95\xe6\x95\xb0";   // 攻撃引数 [attack argument]
+constexpr const char* kHealSpell = "IID_\xe3\x83\xaa\xe3\x82\xab\xe3\x83\x90\xe3\x83\xbc";   // IID_リカバー [Recover]
 constexpr const char* kFieldTitle = "\xe8\x82\xa9\xe6\x9b\xb8";   // 肩書 [title]
 
 constexpr const char* kFieldItemKind = "\xe7\xa8\xae\xe9\xa1\x9e";   // 種類 [kind]
@@ -633,6 +639,7 @@ void addTitles();
 
 // >> randomizer_place.cpp <<
 bool addPlace();   // before every other edit
+bool findRecord(const Bin& b, const Table& t, const char* key, uint64_t* rec);
 std::vector<std::string> placeIdents();
 bool placeDraws();   // whether a class or its ranks go in
 std::vector<uint8_t> drawPlace(const std::vector<uint8_t>& d);   // after the units; empty -> unchanged
@@ -721,7 +728,9 @@ std::string class_name(const std::string& key);   // in English
 
 // >> for the second Eshmel's slot <<
 bool placeTables();   // Job.bin and Item.bin were read
-bool placeClass(uint64_t seed, std::string ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon);
+bool placeClass(uint64_t seed, const std::string& ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon);
+// >> a plain soldier's weapons for a Master class; empty job -> the seed's <<
+bool balKit(uint64_t seed, const std::string& ident, bool female, std::string* job, std::vector<std::string>* items);
 // >> for the duels <<
 bool duel_classes_known();   // Job.bin and Item.bin were read
 std::vector<std::string> duel_classes(int tier, size_t kind, bool female);
@@ -875,6 +884,9 @@ std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string
                                 int* voices_n);
 bool match_voice_events(const std::string& key);
 void edit_voice_events(const NxModFile* file, void*);
+
+// >> Randomise_Bal/Randomise_Bal.cpp <<
+bool addBal();   // after every other edit
 
 // >> Randomise_Bal/script.cpp: a compiled script, to add commands and functions to <<
 struct ScriptToken {

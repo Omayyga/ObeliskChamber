@@ -515,6 +515,7 @@ void edit_assets(const NxModFile* file, void*) {
     }
 
     const bool others = g_set.on;   // units off -> only my eshmel is new: step 5 alone
+    const bool undead = others || g_set.bal;   // steps 2 and 7
     if (others && !g_mapped)
         NXLOG_W(kTag, "randomizer: %s: edited before Person.bin, so without the mapping: the cutscenes' Underworld portraits and the "
                       "chapter flags are left as they are", file->path);
@@ -625,7 +626,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     // >> 2. Underworld looks <<
     for (const char* stem : kUnderworldForms) {
-        if (!others) break;
+        if (!undead) break;
         const std::string aid = std::string("AID_") + stem;
         const int64_t plain = plain_of(aid, true);
         const std::string living = plain < 0 ? std::string() : str(entries[static_cast<size_t>(plain)] + f_look);
@@ -831,7 +832,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     size_t part3_same = 0, part3_models = 0;
     for (const auto& [aid, l3] : part3) {
-        if (!others) break;
+        if (!undead) break;
         const std::string u = underworld_look(aid);
         const auto src = fids.find("FID_" + l3);
         NewFace uw;
@@ -864,7 +865,7 @@ void edit_assets(const NxModFile* file, void*) {
     }
 
     // >> an Underworld look without the keyword gets it: Sha Lan's <<
-    for (size_t i = 0; others && tpl >= 0 && i < entries.size(); ++i) {
+    for (size_t i = 0; undead && tpl >= 0 && i < entries.size(); ++i) {
         const uint64_t rec = entries[i];
         if (str(rec + f_look).empty() || !strings(rec + f_kw).empty()) continue;
         bool uw = false;
@@ -924,7 +925,7 @@ void edit_assets(const NxModFile* file, void*) {
 
     size_t part3_added = 0;
     for (const NewLook& l : new_looks) part3_added += l.terms.size() == 3 && l.terms[2] == part3_term;
-    if (others)
+    if (undead)
         NXLOG_I(kTag,
             "randomizer: AssetTable.bin: Part 3: %zu Underworld portraits added, %zu already their Part 3 face, %zu undead models, %zu "
             "Part 1 Underworld looks not in Part 3",

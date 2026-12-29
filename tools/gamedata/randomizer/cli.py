@@ -25,6 +25,7 @@ from .titles import applyTitles, titlesLine, titleSwaps
 from .texts import TEXT_FILES, addTexts, newTexts
 from .place import (LANCE_LOOK, PLACE_MAP, add_person, add_profile, add_unit, addAll, addLance, classLine, drawClass, lanceLine, place_line,
                     places)
+from .Randomise_Bal.Randomise_Bal import addPeople, addRows, balLine, drawFighters
 from .voices import VOICE_DATA, VOICE_FILES, add_events, add_voice, events_line, voices_line
 
 
@@ -150,6 +151,7 @@ def maps_main(a, files, bosses, classes, want=None, pool=None):
                 d, changed = out, True
 
         if changed:
+            files.edited["Dispos/" + name] = d
             write(d, a.o_dispos, name)
 
 
@@ -415,6 +417,17 @@ def place_map_main(a, files, crowd):
     write(files.placed[PLACE_MAP], a.o_dispos, PLACE_MAP.split("/")[1])
 
 
+def balMain(a, files, edited):
+    jobs, weapons = rc.Jobs(files.vanilla("Job.bin")), rc.Weapons(files.vanilla("Item.bin"))
+    fighters = drawFighters(edited, a.seed, jobs, weapons, a.classes)
+    edited = addPeople(edited, fighters)
+    print(balLine("Person.bin", fighters, edited))
+    rows = addRows(files.get(PLACE_MAP), fighters)
+    print(balLine(PLACE_MAP, fighters, rows))
+    write(rows, a.o_dispos, PLACE_MAP.split("/")[1])
+    return edited
+
+
 def units_main(a, data, person, look):
     force, warn = parse_force(a.force)
     mapping, warn2 = make_mapping(person, a.seed, POOL, force, kasumi_character(look) if look else None)
@@ -488,8 +501,10 @@ def assets_main(a, files, person, mapping, looks):
 
 
 def kasumi_assets_main(a, files, looks):
-    """Units off: only Kasumi's look."""
-    assets, changes = apply_assets(files.vanilla("AssetTable.bin"), kasumi=looks, others=False)
+    """Units off: only Kasumi's look, and with --bal the Underworld looks."""
+    assets, changes = apply_assets(files.vanilla("AssetTable.bin"), kasumi=looks, others=False, undead=a.bal)
+    if a.bal:
+        print(part3_line(changes))
     print(assets_line(changes, assets))
     assets, outfits = apply_outfits(assets, [], [])
     print(outfit_line(outfits, assets))
@@ -694,6 +709,7 @@ def main(argv=None):
     ap.add_argument("--drops", action="store_true", help="as [rand] randomize_enemydrops = on")
     ap.add_argument("--crates", action="store_true", help="as [rand] randomize_crates = on (writes --o-item)")
     ap.add_argument("--searches", action="store_true", help="as [rand] randomize_searches = on")
+    ap.add_argument("--bal", action="store_true", help="as [rand] randomize_bal = on")
     ap.add_argument("--o-gmap", help="with --searches: write the edited Gmap.bin here")
     ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
 
@@ -727,6 +743,9 @@ def run(a):
     edited = place_classes_main(a, files, edited, look, crowd)
     place_map_main(a, files, crowd)
     edited = parts_main(a, files, edited, look, mapping, [place.ident for place in crowd])
+
+    if a.bal:
+        edited = balMain(a, files, edited)
 
     if a.no_units:
         kasumi_assets_main(a, files, looks)

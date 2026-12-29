@@ -51,6 +51,7 @@ on duels && args+=(--duels --o-msg "$o/py/msg")
 on subquests && args+=(--subquests --o-subquest "$o/py/Subquest.bin")
 on enemydrops && args+=(--drops)
 on crates && args+=(--crates)
+on bal && args+=(--bal)
 on searches && args+=(--searches --o-gmap "$o/py/Gmap.bin")
 { on gifts || on mapchests || on arts; } && args+=(--o-scripts "$o/py/scripts")
 

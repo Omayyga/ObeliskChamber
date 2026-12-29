@@ -1542,6 +1542,28 @@ constexpr const char* kDark[] = {
 constexpr size_t kBlackMagic = 5;   // in kClassPersonRanks
 constexpr int kPlaceTries = 100;
 
+// >> what the plain soldiers carry there <<
+constexpr const char* kArms[] = {
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe5\x89\xa3",   // IID_銀の剣 [Silver Sword]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe6\xa7\x8d",   // IID_銀の槍 [Silver Spear]
+    "IID_\xe3\x82\xb9\xe3\x83\xac\xe3\x83\xb3\xe3\x83\x89\xe3\x82\xb9\xe3\x83\x94\xe3\x82\xa2",   // IID_スレンドスピア [Slend Spear]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe6\x96\xa7",   // IID_銀の斧 [Silver Axe]
+    "IID_\xe3\x82\xb5\xe3\x82\xac\xe3\x83\xaa\xe3\x82\xb9",   // IID_サガリス [Sagaris]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe5\xbc\x93",   // IID_銀の弓 [Silver Bow]
+    "IID_\xe9\x8a\x80\xe3\x81\xae\xe7\xb1\xa0\xe6\x89\x8b",   // IID_銀の籠手 [Silver Gauntlets]
+};
+constexpr const char* kBlackSpell = "IID_\xe3\x83\x9c\xe3\x83\xab\xe3\x82\xac\xe3\x83\x8e\xe3\x83\xb3";   // IID_ボルガノン [Bolganone]
+
+bool lineDraw(uint64_t seed, std::string ident, bool female, uint8_t tier, ClassDraw* draw) {
+    *draw = draw_character(seed, ident, g_jobs, female);
+    for (int i = 0; g_jobs.tier_of(draw->line[tier]) != tier; ++i) {   // the Elephant Rider's line has no Master class
+        if (i == kPlaceTries) return false;
+        ident += "+";
+        *draw = draw_character(seed, ident, g_jobs, female);
+    }
+    return true;
+}
+
 std::string placeWeapon(uint64_t s, const std::string& job, const std::vector<size_t>& boons, int tier) {
     const ClassJob& j = *g_jobs.get(job);
     if (tier == kDivineTier) {
@@ -1561,16 +1583,31 @@ std::string placeWeapon(uint64_t s, const std::string& job, const std::vector<si
 
 bool placeTables() { return !g_jobs.list.empty() && g_weapons_known; }
 
-bool placeClass(uint64_t seed, std::string ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon) {
+bool placeClass(uint64_t seed, const std::string& ident, const std::string& pid, bool master, bool female, std::string* job, std::string* weapon) {
     const uint8_t tier = master ? kMasterTier : kDivineTier;
-    ClassDraw draw = draw_character(seed, ident, g_jobs, female);
-    for (int i = 0; g_jobs.tier_of(draw.line[tier]) != tier; ++i) {   // the Elephant Rider's line has no Master class
-        if (i == kPlaceTries) return false;
-        ident += "+";
-        draw = draw_character(seed, ident, g_jobs, female);
-    }
+    ClassDraw draw;
+    if (!lineDraw(seed, ident, female, tier, &draw)) return false;
     *job = draw.line[tier];
     *weapon = placeWeapon(seed ^ kClassSalt ^ fnv1a64_str("place|" + pid), *job, draw.boons, tier);
+    return true;
+}
+
+bool balKit(uint64_t seed, const std::string& ident, bool female, std::string* job, std::vector<std::string>* items) {
+    if (job->empty()) {
+        ClassDraw draw;
+        if (!lineDraw(seed, ident, female, kMasterTier, &draw)) return false;
+        *job = draw.line[kMasterTier];
+    }
+
+    const ClassJob* j = g_jobs.get(*job);
+    if (!j) return false;
+    uint64_t s = seed ^ kClassSalt ^ fnv1a64_str("bal|" + ident);
+    std::vector<const char*> arms;
+    for (const char* key : kArms)
+        if (const ClassWeapon* w = g_weapons.get(key); w && w->usable(*j, j->least)) arms.push_back(key);
+    if (!arms.empty()) *items = {arms[splitmix64(s) % arms.size()]};
+    else if (j->least[kBlackMagic]) *items = {kBlackSpell};
+    else *items = {kStrongWhite[splitmix64(s) % std::size(kStrongWhite)], kHealSpell};
     return true;
 }
 
