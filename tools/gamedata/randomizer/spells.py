@@ -400,12 +400,12 @@ def apply_person(data, seed, extra=(), new_only=False):
                  "(fnv1a64 %016x)" % (appended, forced, excluded, fnv1a64(out))]
 
 
-def boss_pids(person_data):
-    """{PID: identifier} of the pool characters' records: the bosses, on a map."""
+def boss_pids(person_data, extra=()):
+    """{PID: identifier} of the pool characters' records, and extra's: the bosses, on a map."""
     b = gamedata_bin.GameDataBin(bytes(person_data))
     t = b.table("個人")
     f_ident = t.field(F_IDENT).off
-    idents = set(person_idents())
+    idents = set(person_idents(extra))
     out = {}
     for rec in t.records():
         ident = b.string(rec + f_ident)

@@ -106,7 +106,7 @@ def spells_main(a, files, person_data, extra):
         files.put("Growth.bin", growth)
         edited, lines = rs.apply_person(person_data, a.seed, extra)
         print("\n".join(lines))
-        bosses = rs.boss_pids(person_data)
+        bosses = rs.boss_pids(person_data, extra)
         if not a.classes:
             maps_main(a, files, bosses, None)
 

@@ -876,4 +876,50 @@ std::vector<uint8_t> add_events(const std::vector<uint8_t>& d, const std::string
 bool match_voice_events(const std::string& key);
 void edit_voice_events(const NxModFile* file, void*);
 
+// >> Randomise_Bal/script.cpp: a compiled script, to add commands and functions to <<
+struct ScriptToken {
+    char kind = 0;   // b: a byte, v: a number, s: a text, t: a type, by its place in Script::types
+    int64_t value = 0;
+    std::string text;
+    bool operator==(const ScriptToken&) const = default;
+};
+using ScriptTokens = std::vector<ScriptToken>;
+
+struct ScriptOp {
+    uint8_t code = 0;
+    std::vector<int64_t> args;
+};
+struct ScriptFunction {
+    ScriptTokens head;
+    std::vector<ScriptOp> ops;
+    int64_t space = 0;
+    bool locals = false;
+    ScriptTokens objects;
+    std::vector<std::array<int64_t, 3>> blocks;   // instruction, stack offset, what happens there
+    ScriptTokens tokens() const;
+};
+
+struct Script {
+    // >> in file order <<
+    enum Section {
+        kEnums, kClasses, kFuncdefs, kTypedefs, kGlobals, kFunctions, kPublished,
+        kImports, kTypes, kTypeIds, kUsed, kEngineGlobals, kConstants, kProperties, kSections
+    };
+    static constexpr int64_t kVoid = 0x50, kInt = 0x44, kReadOnly = 8;
+
+    std::vector<uint8_t> header;
+    std::vector<ScriptTokens> items[kSections], types;
+    std::vector<ScriptFunction> functions;
+
+    bool read(const std::vector<uint8_t>& d);
+    std::vector<uint8_t> write() const;
+    ScriptFunction* function(const std::string& name);
+    ScriptToken typeOf(int64_t token, int64_t bits = 0);
+
+    int64_t addItem(Section section, const ScriptTokens& item);
+    int64_t addFunction(const std::string& name, ScriptFunction f);   // without arguments; returns its number for the CALL instruction
+    // >> before number at; a jump to it runs the new ones too <<
+    bool insertOps(const std::string& name, size_t at, const std::vector<ScriptOp>& ops);
+};
+
 }  // namespace nxrt::games::ObeliskChamber::randomizer

@@ -224,6 +224,7 @@ class TestSpellsInGame(unittest.TestCase):
 
         # >> the maps: only the bosses' spells change <<
         bosses = rs.boss_pids(self.person)
+        self.assertEqual(set(rs.boss_pids(self.person, ["Ism"]).values()) - set(bosses.values()), {"Ism"})
         root = os.path.join(ROMFS, "GameData", "Dispos")
         total = 0
         for name in sorted(os.listdir(root)):

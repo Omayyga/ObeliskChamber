@@ -9,6 +9,7 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <zstd.h>
 
 #include "ObeliskChamber_game.h"
 #include "nxrt/config.h"
@@ -85,6 +86,40 @@ bool read_settings(int argc, char** argv, std::map<std::string, std::string>* ou
     return true;
 }
 
+// >> the same addition as test_script.py's test_proven, to the same bytes <<
+template <class Expect> void checkScript(const fs::path& romfs, const Expect& expect) {
+    using namespace nxrt::games::ObeliskChamber::randomizer;
+    const std::vector<uint8_t> packed = read(romfs / "Script/bmap/SC00_15.bin.zst");
+    std::vector<uint8_t> d(static_cast<size_t>(ZSTD_getFrameContentSize(packed.data(), packed.size())));
+    ZSTD_decompress(d.data(), d.size(), packed.data(), packed.size());
+
+    Script s;
+    g_damage.clear();
+    expect(s.read(d) && g_damage.empty(), "a script is read");
+    if (!g_damage.empty()) return;
+    const ScriptToken plainInt = s.typeOf(Script::kInt), constInt = s.typeOf(Script::kInt, Script::kReadOnly);
+    const int64_t mode = s.addItem(Script::kImports, {{'b', 'f', ""}, {'s', 0, "GameModeGet"}, plainInt, {'v', 0, ""}, {'v', 5, ""},
+                                                      {'b', 0, ""}, {'s', 0, ""}, {'s', 0, "BmapCommon"}});
+    const int64_t classic = s.addItem(Script::kEngineGlobals, {{'s', 0, "Classic"}, {'s', 0, "game::gamemode"}, constInt, {'b', 0, ""}});
+
+    ScriptFunction f;
+    f.ops = {{63, {}}, {62, {mode}}, {85, {12}}, {87, {16, 2 * classic + 1}}, {53, {12, 16}}, {13, {12}}, {63, {}}};
+    const std::vector<ScriptOp>& turn = s.function("Turn1P")->ops;
+    f.ops.insert(f.ops.end(), turn.begin() + 38, turn.begin() + 49);
+    f.ops.push_back({63, {}}), f.ops.push_back({10, {0}});
+    const ScriptToken text[] = {{'b', 'o', ""}, {'s', 0, "string"}, {'s', 0, ""}};
+    f.space = 16, f.locals = true;
+    f.objects = {{'v', 2, ""}, text[0], text[1], text[2], {'v', 8, ""}, text[0], text[1], text[2], {'v', 4, ""}, {'v', 1, ""}};
+    f.blocks = {{6, 0, 2}, {11, 4, 1}, {15, 4, 0}, {18, 0, 3}};
+
+    const int64_t call = s.addFunction("Turn1PClassic", f);
+    expect(s.insertOps("Turn1P", 49, {{63, {}}, {9, {call}}}), "instructions are added to a script");
+    expect(fnv1a64(s.write()) == 0x2eea7d9a95418adaull, "the changed script is Python's");
+
+    d.pop_back();
+    expect(!s.read(d) && !g_damage.empty(), "a script cut short is refused");
+}
+
 // >> what a normal run cannot show: damage is refused and named, an error is caught <<
 int self_check(const fs::path& romfs) {
     using namespace nxrt::games::ObeliskChamber::randomizer;
@@ -133,6 +168,8 @@ int self_check(const fs::path& romfs) {
     expect(martila_lines(junk, "x", &n, &m).empty() && !g_damage.empty(), "a file that is no message file is named");
     g_damage.clear();
     expect(add_events(junk, "Ism0F", "Ksm0F", &n, &m).empty() && !g_damage.empty(), "a file that is no voice event file is named");
+
+    checkScript(romfs, expect);
 
     // >> an edit that throws is caught, and the next one still runs <<
     static int ran = 0;

@@ -21,6 +21,7 @@
     blaze.py       Blaze Arts and Overblaze animations
     titles.py      character titles
     place.py       my eshmel's own slot
+    Randomise_Bal/script.py   adds commands and functions to a compiled script
     texts.py       new names and titles in the message files
     rigs.py        portrait rigs: red eyes, my eshmel's colours
     quotes.py      who speaks the quotes
