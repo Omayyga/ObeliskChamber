@@ -1,4 +1,4 @@
-"""Tests of the recruitable characters' second records."""
+"""Tests of the characters' second records."""
 import os
 import struct
 import sys
@@ -71,6 +71,15 @@ class TestBal(unittest.TestCase):
         copies = {"BS30": before["BS3"][0], "BS31": before["BS3"][1], "BS20": before["BS2"][0]}
         self.assertEqual(after, {**before, **{name: [{**row, "$key": name}] for name, row in copies.items()}})
 
+        pair = [rb.Fighter(i, 0, None, ["IID_銀の剣"]) for i in ("Ish", "Gan")]   # [Silver Sword]
+        out = rb.addRows(data, pair)
+        self.assertEqual(ge.Editor(out).build(), out)
+        b = gb.GameDataBin(out)
+        groups = dict(b.table("配置").groups)   # [placement]
+        self.assertEqual(len(groups), 3 + 3 + 1)
+        rows = [b.record(b.table("配置"), r) for r in groups[rb.groupName(0, 1, 2)]]
+        self.assertEqual([(r[rb.F_PERSON], r[rb.F_X], r[rb.F_Z], r[rb.F_TURNED]) for r in rows], [(pair[0].pid, 1, 2, 4), (pair[1].pid, 3, 4, 8)])
+
 
 @unittest.skipUnless(ROMFS, "set FEFW_ROMFS to test on the game's files")
 class TestBalInGame(unittest.TestCase):
@@ -107,7 +116,7 @@ class TestBalInGame(unittest.TestCase):
         plans = {plan: {"JID_" + (b.string(r + x) or "") for r in recs if b.d[gb.HEADER + r + category] == rc.PLAN_CLASSES for x in levels}
                  for plan, recs in t.groups}
         plan = p.table("個人").field(rc.F_PLAN).off
-        for x in self.check(1, False, self.person):
+        for x in self.check(1, False, self.person)[:len(rb.RECRUITS)]:
             masters = [k for k in plans[p.string(x.rec + plan)] if self.jobs.tier_of(k) == rc.MASTER]
             self.assertEqual(masters, [x.job] if x.ident != "Ven" else [])
 
@@ -117,7 +126,7 @@ class TestBalInGame(unittest.TestCase):
 
     def test_only_theirs_are_new(self):
         fighters = self.check(5, True, self.person)
-        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 64), (self.map, rb.addRows, "配置", 64 * 9 + 122)):   # [person], [placement]
+        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 69), (self.map, rb.addRows, "配置", 69 * 9 + 122)):   # [person], [placement]
             out = edit(data, fighters)
             self.assertEqual(ge.Editor(out).build(), out)
             old, new = gb.GameDataBin(data), gb.GameDataBin(out)

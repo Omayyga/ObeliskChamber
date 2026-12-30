@@ -18,6 +18,7 @@ class Machine:
     def __init__(self, script, rows, joined=(), variables=()):
         """rows: {group: [(who, x, z)]}."""
         self.script, self.rows, self.joined, self.variables, self.log, self.taken = script, rows, set(joined), dict(variables), [], set()
+        self.standing = set()
 
     def VariableGet(self, name):
         return self.variables.get(name, 0)
@@ -34,16 +35,33 @@ class Machine:
     def DisposSingle(self, group, x, z, flags, effect):
         """The game places every row of the group: they come from this tile and end on their row's own, if it is free."""
         assert (flags, effect) == (15, rb.EFFECT)
+        assert self.rows[group][0][1:] == (x, z), group
         for who, *spot in self.rows[group]:
-            if tuple(spot) in self.taken:
-                continue
-            self.log.append((who, *spot) if spot == [x, z] else ("not at once", who, *spot))
+            if self.UnitGetIndex(*spot) == -1:
+                self.log.append((who, *spot))
+                self.standing.add(tuple(spot))
+
+    def UnitGetIndex(self, x, z):
+        return 0 if (x, z) in self.taken | self.standing else -1
+
+    def DisposGetPosX(self, group, row):
+        return self.rows[group][row][1]
+
+    def DisposGetPosZ(self, group, row):
+        return self.rows[group][row][2]
 
     def UnitExistOnMap(self, pid):
         return int(pid in [x[0] for x in self.log])
 
     def CameraWait(self):
         pass
+
+    def waves(self, spots):
+        """Everybody has left a spot before its next wave."""
+        for spot in spots:
+            if spot[1] == 0:
+                self.standing.clear()
+            self.run("BalPlace", *spot)
 
     def run(self, name, *args):
         sections = self.script.sections
@@ -145,12 +163,37 @@ class TestBalScriptInGame(unittest.TestCase):
         """One at a time, in the seed's order, and each once."""
         away = {"Kai", "Tia", "Nin"}
         m = Machine(rs.read(self.out), self.rows, {self.pids[i] for i in away})
-        for spot in self.wave + self.wave:
-            m.run("BalPlace", *spot)
+        waves = self.wave * 3
+        m.waves(waves)
 
-        expected = [rb.PID_PREFIX + str(k) for k in rb.order(5) if rb.IDENTS[k] not in away]
-        self.assertEqual(m.log, [(expected.pop(0), *spot[2:]) if spot[1] == 0 and expected else self.own(spot) for spot in self.wave + self.wave])
-        self.assertEqual(expected, [])
+        order = [k for k in rb.order(5) if rb.IDENTS[k] not in away]
+        self.assertEqual(sorted(order[-4:]), list(range(len(rb.RECRUITS), rb.PAIR + 1)))
+        expected, together = [], False
+        for spot in waves:
+            if spot[1] == 0 and order:
+                expected.append((rb.PID_PREFIX + str(order[0]), *spot[2:]))
+                together = order.pop(0) == rb.PAIR
+            elif spot[1] == 1 and together:
+                expected.append((rb.PID_PREFIX + str(rb.PAIR + 1), *spot[2:]))
+                together = False
+            else:
+                expected.append(self.own(spot))
+        self.assertEqual(m.log, expected)
+        self.assertEqual(order, [])
+
+    def test_pair(self):
+        """Both or neither: a taken spot of the two, and they come next time."""
+        pair = [rb.PID_PREFIX + str(rb.PAIR + i) for i in (0, 1)]
+        gate, later = [[spot for spot in self.wave if spot[0].endswith(name)] for name in ("_DS0", "_LS0")]
+        joined = {pid for ident, pid in self.pids.items() if ident != "Ish"}
+        for row in (0, 1):
+            m = Machine(rs.read(self.out), self.rows, joined)
+            m.taken.add(gate[row][2:])
+            m.waves(gate)
+            self.assertEqual(m.log, [self.own(spot) for k, spot in enumerate(gate) if k != row])
+            m.log.clear()
+            m.waves(later * 2)
+            self.assertEqual([x[0] for x in m.log], pair + [self.own(spot)[0] for spot in later[2:] + later])
 
     def test_taken(self):
         """A taken spot: again next time."""
@@ -160,8 +203,7 @@ class TestBalScriptInGame(unittest.TestCase):
         m.taken.add(gates[0][2:])
         m.run("BalPlace", *gates[0])
         self.assertEqual(m.log, [])
-        m.run("BalPlace", *first[0])
-        m.run("BalPlace", *first[1])
+        m.waves(first[:2])
         self.assertEqual([x[0] for x in m.log], [rb.PID_PREFIX + str(k) for k in rb.order(5)[:2]])
 
     def test_lords(self):
@@ -171,15 +213,13 @@ class TestBalScriptInGame(unittest.TestCase):
             pid = rb.PID_PREFIX + str(rb.IDENTS.index(ident))
             for hostile, cleared, comes in ((0, 0, True), (1, 1, True), (1, 0, False)):
                 m = Machine(rs.read(self.out), self.rows, variables={"敵対_" + name: hostile, "第%d門クリア" % gate: cleared})   # [hostile], [gate cleared]
-                for spot in gates[:64]:
-                    m.run("BalPlace", *spot)
+                m.waves(gates[:68])
                 self.assertEqual(pid in [x[0] for x in m.log], comes, (ident, hostile, cleared))
 
     def test_all_joined(self):
         m = Machine(rs.read(self.out), self.rows, self.pids.values())
-        for spot in self.wave[:3]:
-            m.run("BalPlace", *spot)
-        self.assertEqual((m.log, m.variables), ([self.own(spot) for spot in self.wave[:3]], {"Bal": 64}))
+        m.waves(self.wave[:3])
+        self.assertEqual((m.log, m.variables), ([self.own(spot) for spot in self.wave[:3]], {"Bal": 68}))
 
     def test_only_these_change(self):
         old, new = rs.read(self.data), rs.read(self.out)
@@ -192,12 +232,14 @@ class TestBalScriptInGame(unittest.TestCase):
         self.assertIsNone(rb.applyScript(self.data[:-1], 5, self.pids))
 
     def test_groups(self):
-        """One row each, on its own spot."""
+        """One row each, on its own spot; the pair's have two."""
         spots = {spot[2:] for spot in self.wave if spot[1] == 0}
         self.assertEqual((len(spots), len(self.wave)), (9, 122))
         for who, x in enumerate(self.fighters):
             for spot in spots:
-                self.assertEqual(self.rows[rb.groupName(who, *spot)], [(x.pid, *spot)])
+                rows = self.rows.get(rb.groupName(who, *spot), [])
+                self.assertEqual(rows[:1], [(x.pid, *spot)] if who <= rb.PAIR else [])
+                self.assertEqual([q[0] for q in rows[1:]], [self.fighters[who + 1].pid] if who == rb.PAIR else [])
         for spot in self.wave:
             self.assertEqual(self.rows[spot[0] + str(spot[1])], [self.own(spot)])
 

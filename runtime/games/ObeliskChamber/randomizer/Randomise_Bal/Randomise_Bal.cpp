@@ -1,4 +1,4 @@
-// >> second records of the recruitable characters ([rand] randomize_bal), made from the finished files after every other part <<
+// >> second records of the recruitable characters and five more ([rand] randomize_bal), made from the finished files after every other part <<
 #include <zstd.h>
 
 #include <sstream>
@@ -32,7 +32,12 @@ constexpr const char* kMasters[][2] = {
     {"JID_\xe8\x81\x96\xe5\xa4\xa9\xe7\xbf\xbc\xe5\x85\xb5", "Lor Cat Ale"},   // JID_聖天翼兵 [Celestial Trooper]
     {"JID_\xe3\x83\x89\xe3\x83\xa9\xe3\x82\xb4\xe3\x83\xb3\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Set Lys"},   // JID_ドラゴンマスター [Bau Lord]
     {"", "Ven"},   // his plan ends below it
+
+    // >> five who can't be recruited; they come after the others, the last two together <<
+    {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Lin"},   // JID_ハイエピタフ [High Savant]
+    {"", "Bjo Lyr Ish Gan"},
 };
+constexpr size_t kRecruits = 64, kPair = 67;
 constexpr const char* kPidPrefix = "PID_SC00_15_Bal_";
 constexpr const char* kGroup = "Bal";
 
@@ -145,7 +150,7 @@ bool matchMap(const std::string& key) { return key == "/gamedata/dispos/sc00_15.
 
 bool isWave(const std::string& name) { return name.size() > 2 && name[name.size() - 2] == 'S' && name.back() >= '0' && name.back() <= '3'; }
 
-// >> groups of one row: the script's command places a whole group <<
+// >> groups of one row, the pair's of two: the script's command places a whole group <<
 void addRows(const NxModFile* file, void*) {
     rowsKnown = false;
     if (fighters.empty()) return;
@@ -176,61 +181,87 @@ void addRows(const NxModFile* file, void*) {
     const uint32_t groups = static_cast<uint32_t>(t.groups.size());
     for (uint32_t g = 0; g < groups; ++g) row = std::max(row, b.u32(t.first + 0x30ull * g + 0x14) >> 16);
 
+    using Spot = std::array<uint8_t, 3>;   // x, z, facing
     struct Row {
-        std::string name;
         uint64_t src;
         const Fighter* who;
-        std::array<uint8_t, 3> place;
+        Spot place;
     };
-    std::vector<Row> rows;
-    std::vector<std::array<uint8_t, 3>> spots;   // x, z, facing
-    for (const GroupTable::Group& g : t.groups)
+    struct Group {
+        std::string name;
+        std::vector<Row> rows;
+    };
+    std::vector<Group> added;
+    struct Gate {
+        Spot first;
+        std::optional<Spot> second;
+    };
+    std::vector<Gate> gates;
+    for (const GroupTable::Group& g : t.groups) {
+        size_t gate = 0;
         for (uint32_t i = 0; isWave(g.name) && g.has_child && i < g.n; ++i) {
             const uint64_t rec = g.child + uint64_t(t.rec_size) * i;
-            const std::array<uint8_t, 3> spot = {b.u8(rec + f_x), b.u8(rec + f_z), b.u8(rec + f_turned)};
-            if (i == 0 && std::none_of(spots.begin(), spots.end(), [&](const auto& s) { return s[0] == spot[0] && s[1] == spot[1]; })) spots.push_back(spot);
-            rows.push_back({g.name + std::to_string(i), rec, nullptr, {}});
+            const Spot spot = {b.u8(rec + f_x), b.u8(rec + f_z), b.u8(rec + f_turned)};
+            if (i == 0) {
+                while (gate < gates.size() && (gates[gate].first[0] != spot[0] || gates[gate].first[1] != spot[1])) ++gate;
+                if (gate == gates.size()) gates.push_back({spot, {}});
+            } else if (i == 1 && !gates[gate].second) {
+                gates[gate].second = spot;
+            }
+            added.push_back({g.name + std::to_string(i), {{rec, nullptr, {}}}});
         }
-    if (!plain || spots.empty()) {
+    }
+    if (!plain || gates.empty() || std::any_of(gates.begin(), gates.end(), [](const Gate& g) { return !g.second; })) {
         damaged("it has no rows to copy");
         return;
     }
-    for (size_t who = 0; who < fighters.size(); ++who)
-        for (const auto& s : spots) rows.push_back({kGroup + std::to_string(who * 1024 + s[0] * 32 + s[1]), plain, &fighters[who], s});
+    for (size_t who = 0; who < fighters.size(); ++who) {
+        if (who == kPair + 1) continue;
+        for (const Gate& g : gates) {
+            added.push_back({kGroup + std::to_string(who * 1024 + g.first[0] * 32 + g.first[1]), {{plain, &fighters[who], g.first}}});
+            if (who == kPair) added.back().rows.push_back({plain, &fighters[who + 1], *g.second});
+        }
+    }
 
-    const uint64_t head = t.first + 0x30ull * groups, grown = 0x30ull * rows.size();
+    const uint64_t head = t.first + 0x30ull * groups, grown = 0x30ull * added.size();
     std::vector<uint8_t> raw;
-    for (const Row& r : rows)
-        for (uint32_t o = 0; o < t.rec_size; ++o) raw.push_back(b.u8(r.src + o));
+    for (const Group& g : added)
+        for (const Row& r : g.rows)
+            for (uint32_t o = 0; o < t.rec_size; ++o) raw.push_back(b.u8(r.src + o));
     Grow e(file->data, file->size);
-    e.set_u32(t.obj + 0x10, b.u32(t.obj + 0x10) + 0x10000u * static_cast<uint32_t>(rows.size()));
+    e.set_u32(t.obj + 0x10, b.u32(t.obj + 0x10) + 0x10000u * static_cast<uint32_t>(added.size()));
     e.insert(b.data_size(), raw);
     e.insert(head, std::vector<uint8_t>(grown, 0));
 
-    for (uint32_t i = 0; i < rows.size(); ++i) {
-        const auto& [name, src, who, place] = rows[i];
-        const uint64_t at = head + 0x30ull * i, rec = b.data_size() + grown + uint64_t(t.rec_size) * i, now = src >= head ? src + grown : src;
+    uint64_t rec = b.data_size() + grown;
+    for (uint32_t i = 0; i < added.size(); ++i) {
+        const auto& [name, rows] = added[i];
+        const uint64_t at = head + 0x30ull * i;
         e.set_ptr(at + 8, name);
-        e.set_u32(at + 0x10, (groups + i) | 1u << 16);
-        e.set_u32(at + 0x14, (row + 1 + 2 * i) << 16);
+        e.set_u32(at + 0x10, (groups + i) | static_cast<uint32_t>(rows.size()) << 16);
+        e.set_u32(at + 0x14, ++row << 16);
         e.set_ptr(at + 0x20, rec);
         e.add_label(at, name);
 
-        std::vector<std::pair<uint64_t, uint64_t>> copies;
-        for (uint32_t o = 0x18; o < t.rec_size; o += 8)
-            if (b.is_ptr(src + o)) copies.push_back({rec + o, now + o});
-        e.copy_ptrs(copies);
-        e.set_ptr(rec + 8, name);
-        e.set_u32(rec + 0x10, b.u32(src + 0x10) & 0xFFFF0000u);
-        e.set_u32(rec + 0x14, (row + 2 + 2 * i) << 16 | (b.u32(src + 0x14) & 0xFFFFu));
-        if (!who) continue;
+        for (uint32_t k = 0; k < rows.size(); ++k, rec += t.rec_size) {
+            const auto& [src, who, place] = rows[k];
+            const uint64_t now = src >= head ? src + grown : src;
+            std::vector<std::pair<uint64_t, uint64_t>> copies;
+            for (uint32_t o = 0x18; o < t.rec_size; o += 8)
+                if (b.is_ptr(src + o)) copies.push_back({rec + o, now + o});
+            e.copy_ptrs(copies);
+            e.set_ptr(rec + 8, name);
+            e.set_u32(rec + 0x10, (b.u32(src + 0x10) & 0xFFFF0000u) | k);
+            e.set_u32(rec + 0x14, ++row << 16 | (b.u32(src + 0x14) & 0xFFFFu));
+            if (!who) continue;
 
-        e.data()[rec + f_x] = place[0], e.data()[rec + f_z] = place[1], e.data()[rec + f_turned] = place[2];
-        e.set_ptr(rec + f_person, who->pid);
-        for (size_t k = 0; k < who->items.size(); ++k) e.set_ptr(rec + f_items[k], who->items[k]);
-        if (who->items.back() == kHealSpell) {
-            e.set_ptr(rec + f_attack, std::string(kHeals[0]));
-            e.set_ptr(rec + f_arg, std::string(kHeals[1]));
+            e.data()[rec + f_x] = place[0], e.data()[rec + f_z] = place[1], e.data()[rec + f_turned] = place[2];
+            e.set_ptr(rec + f_person, who->pid);
+            for (size_t n = 0; n < who->items.size(); ++n) e.set_ptr(rec + f_items[n], who->items[n]);
+            if (who->items.back() == kHealSpell) {
+                e.set_ptr(rec + f_attack, std::string(kHeals[0]));
+                e.set_ptr(rec + f_arg, std::string(kHeals[1]));
+            }
         }
     }
     report(file, "Dispos/SC00_15.bin", e.build());
@@ -243,7 +274,7 @@ enum Op : uint8_t {
     kSubIi = 131, kMulIi = 132, kItoI64 = 147, kPshV8 = 179, kJLowNz = 188
 };
 // >> the new function's variables and arguments <<
-constexpr int kHandle = 4, kOther = 8, kSpare = 12, kName = 16, kNext = 20, kFound = 24, kWide = 28, kFlagSum = 32, kFlag = 36, kEnemy = 40;
+constexpr int kHandle = 4, kOther = 8, kSpare = 12, kName = 16, kNext = 20, kFound = 24, kWide = 28, kFlagSum = 32, kFlag = 36, kAnswer = 40;
 constexpr int kRowArg = -1, kXArg = -2, kZArg = -3;
 constexpr int kNobody = 99;
 // >> the script function's own variables <<
@@ -256,10 +287,10 @@ struct Code {
     Script& script;
     std::vector<ScriptOp> ops;
     std::vector<std::array<int64_t, 3>> blocks;
-    ScriptToken text_;
+    ScriptToken text_, number_;
     int64_t make = 0, destroy = 0, join = 0;
 
-    explicit Code(Script& s) : script(s), text_(textType(s)) {
+    explicit Code(Script& s) : script(s), text_(textType(s)), number_(s.typeOf(Script::kInt)) {
         const ScriptToken wide = s.typeOf(Script::kLong);
         make = used("$beh0"), destroy = used("$beh2"), join = used("opAdd", &wide);
     }
@@ -279,8 +310,8 @@ struct Code {
     }
 
     void op(Op code, std::vector<int64_t> args = {}) { ops.push_back({code, std::move(args)}); }
-    // >> text: of commands with the same name, the one that takes a text <<
-    void call(const char* name, bool text = false) { op(kCallBnd, {number(Script::kImports, name, text ? &text_ : nullptr)}); }
+    // >> first: of commands with the same name, the one whose first argument is of this type <<
+    void call(const char* name, const ScriptToken* first = nullptr) { op(kCallBnd, {number(Script::kImports, name, first)}); }
     void mark(int at, int what) { blocks.push_back({static_cast<int64_t>(ops.size()), at, what}); }
 
     // >> a text in a variable of its own; drop it after use <<
@@ -316,6 +347,13 @@ struct Code {
         op(kCpyRtoV4, {at});
     }
 
+    // >> the unit on a tile, -1 for none <<
+    void unitAt(int x, int z, int at) {
+        op(kPshV4, {z}), op(kPshV4, {x});
+        call("UnitGetIndex", &number_);
+        op(kCpyRtoV4, {at});
+    }
+
     // >> a jump, and where it goes <<
     size_t skip(Op code) {
         op(code, {0});
@@ -324,11 +362,16 @@ struct Code {
     void land(size_t jump) { ops[jump].args[0] = static_cast<int64_t>(ops.size() - jump - 1); }
 };
 
+// >> the recruitable ones, then the others; the pair counts as one <<
 std::vector<size_t> order() {
     uint64_t s = balSeed(g_set.seed, "order");
-    std::vector<size_t> out(fighters.size());
+    std::vector<size_t> out(kPair + 1);
     for (size_t i = 0; i < out.size(); ++i) out[i] = i;
-    for (size_t i = out.size(); i-- > 1;) std::swap(out[i], out[splitmix64(s) % (i + 1)]);
+    const auto mix = [&](size_t first, size_t n) {
+        for (size_t i = n; i-- > 1;) std::swap(out[first + i], out[first + splitmix64(s) % (i + 1)]);
+    };
+    mix(0, kRecruits);
+    mix(kRecruits, out.size() - kRecruits);
     return out;
 }
 
@@ -346,16 +389,16 @@ int64_t placeCode(Script& script) {
         std::vector<size_t> away = {c.skip(kJnz)};
         c.op(kSetV4, {kNext, ++step});
         c.text(x.key, kHandle, kSpare);
-        c.call("UnitIsJoined", true);
+        c.call("UnitIsJoined", &c.text_);
         away.push_back(c.skip(kJLowNz));
 
         for (const Lord& lord : kLords) {
             if (x.ident != lord.ident) continue;
-            c.variable(std::string(kHostile) + lord.name, kEnemy);
-            c.op(kCmpIi, {kEnemy, 1});
+            c.variable(std::string(kHostile) + lord.name, kAnswer);
+            c.op(kCmpIi, {kAnswer, 1});
             const size_t here = c.skip(kJnz);
-            c.variable(kCleared[0] + std::to_string(lord.gate) + kCleared[1], kEnemy);
-            c.op(kCmpIi, {kEnemy, 0});
+            c.variable(kCleared[0] + std::to_string(lord.gate) + kCleared[1], kAnswer);
+            c.op(kCmpIi, {kAnswer, 0});
             away.push_back(c.skip(kJz));
             c.land(here);
         }
@@ -366,15 +409,34 @@ int64_t placeCode(Script& script) {
     for (const size_t jump : done) c.land(jump);
 
     c.op(kSuspend), c.op(kCmpIi, {kFound, kNobody});
-    const size_t theirs = c.skip(kJnz);
-    c.op(kItoI64, {kWide, kRowArg}), c.op(kPshV8, {kWide}), c.op(kPsf, {kName}), c.op(kPshVPtr, {0}), c.op(kCallSys, {c.join});
-    c.mark(kName, 1);
-    const size_t both = c.skip(kJmp);
-    c.land(theirs);
+    const size_t nobody = c.skip(kJz);
     c.op(kMulIi, {kFlagSum, kFound, 1024}), c.op(kMulIi, {kFlag, kXArg, 32});   // as addRows names them
     c.op(kAddI, {kFlagSum, kFlagSum, kFlag}), c.op(kAddI, {kFlagSum, kFlagSum, kZArg});
     c.joined(kGroup, kFlagSum);
-    c.land(both);
+
+    // >> the pair needs both spots, else it waits for the next time <<
+    c.op(kCmpIi, {kFound, static_cast<int64_t>(kPair)});
+    std::vector<size_t> ready = {c.skip(kJnz)};
+    c.unitAt(kXArg, kZArg, kAnswer);
+    c.op(kCmpIi, {kAnswer, -1});
+    const size_t taken = c.skip(kJnz);
+    for (const auto& [command, at] : {std::pair{"DisposGetPosX", kAnswer}, std::pair{"DisposGetPosZ", kFlag}}) {
+        c.op(kPshC4, {1});
+        c.copy(kName, kHandle);
+        c.call(command);
+        c.op(kCpyRtoV4, {at});
+    }
+    c.unitAt(kAnswer, kFlag, kAnswer);
+    c.op(kCmpIi, {kAnswer, -1});
+    ready.push_back(c.skip(kJz));
+    c.land(taken);
+    c.op(kSetV4, {kFound, kNobody}), c.op(kSubIi, {kNext, kNext, 1});
+    c.drop(kName);
+
+    c.land(nobody);
+    c.op(kItoI64, {kWide, kRowArg}), c.op(kPshV8, {kWide}), c.op(kPsf, {kName}), c.op(kPshVPtr, {0}), c.op(kCallSys, {c.join});
+    c.mark(kName, 1);
+    for (const size_t jump : ready) c.land(jump);
 
     c.op(kSuspend);
     c.text(kEffect, kHandle, kSpare, false);
@@ -400,7 +462,7 @@ int64_t placeCode(Script& script) {
     const size_t none = c.skip(kJz);
     c.joined(kPidPrefix, kFound);
     c.copy(kName, kHandle);
-    c.call("UnitExistOnMap", true);
+    c.call("UnitExistOnMap", &c.text_);
     const size_t came = c.skip(kJLowNz);
     c.op(kSubIi, {kNext, kNext, 1});   // the spot was taken: again next time
     c.land(came);
@@ -420,8 +482,7 @@ int64_t placeCode(Script& script) {
         f.objects.push_back({'v', at, ""});
     }
     f.objects.push_back({'v', 2, ""});
-    const ScriptToken number = script.typeOf(Script::kInt);
-    return script.addFunction("BalPlace", f, {c.text_, number, number, number});
+    return script.addFunction("BalPlace", f, {c.text_, c.number_, c.number_, c.number_});
 }
 
 // >> the rows one by one, through BalPlace <<

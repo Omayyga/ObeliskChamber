@@ -1,4 +1,4 @@
-"""Second records of the recruitable characters ([rand] randomize_bal), made from the finished files after every other part.
+"""Second records of the recruitable characters and five more ([rand] randomize_bal), made from the finished files after every other part.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/Randomise_Bal/Randomise_Bal.cpp.
 """
 import re
@@ -35,7 +35,12 @@ MASTERS = {
     "JID_ドラゴンマスター": "Set Lys",   # [Bau Lord]
     None: "Ven",   # his plan ends below it
 }
-IDENTS = " ".join(MASTERS.values()).split()
+# >> five who can't be recruited; they come after the others, the last two together <<
+OTHERS = {"JID_ハイエピタフ": "Lin", None: "Bjo Lyr Ish Gan"}   # [High Savant]
+RECRUITS = " ".join(MASTERS.values()).split()
+IDENTS = RECRUITS + " ".join(OTHERS.values()).split()
+PAIR = IDENTS.index("Ish")
+
 PID_PREFIX = "PID_SC00_15_Bal_"
 GROUP = "Bal"
 BAL_SCRIPT = "Script/bmap/SC00_15.bin"
@@ -82,7 +87,7 @@ def drawFighters(person, seed, jobs, weapons, classes):
     t = b.table(T_PERSON)
     f = {n: t.field(n).off for n in (F_IDENT, F_GENDER, F_AID, rc.F_REUSE)}
     _, base = rc.own_records(b, t, f, IDENTS)
-    own = {ident: key for key, idents in MASTERS.items() for ident in idents.split()}
+    own = {ident: key for key, idents in [*MASTERS.items(), *OTHERS.items()] for ident in idents.split()}
     out = []
     for ident in IDENTS:
         rec = base[ident]
@@ -128,53 +133,67 @@ def groupName(who, x, z):
 
 
 def addRows(data, fighters):
-    """Groups of one row: the script's command places a whole group."""
+    """Groups of one row, the pair's of two: the script's command places a whole group."""
     b = gamedata_bin.GameDataBin(bytes(data))
     t = b.table(T_PLACE)
     f = {n: t.field(n).off for n in (F_PERSON, F_X, F_Z, F_TURNED, F_WHEN, F_ATTACK, F_ATTACK_ARG, F_MOVE, *F_CARRY[:2])}
     rows = list(t.records())
     plain = next(r for r in rows if all(b.string(r + f[n]) == v for n, v in PLAIN_ROW.items()) and not b.string(r + f[F_CARRY[1]]))
-    spots, new = {}, []
+    spots, seconds, new = {}, {}, []
     for name, recs in t.groups:
         for i, r in enumerate(recs if WAVE.fullmatch(name) else ()):
-            x, z, turned = (b.d[H + r + f[n]] for n in (F_X, F_Z, F_TURNED))
+            spot = tuple(b.d[H + r + f[n]] for n in (F_X, F_Z, F_TURNED))
             if i == 0:
-                spots.setdefault((x, z), turned)
-            new.append((name + str(i), r, None, None))
-    new += [(groupName(who, *spot), plain, fighter, (*spot, turned)) for who, fighter in enumerate(fighters) for spot, turned in spots.items()]
+                lead = spots.setdefault(spot[:2], spot)
+            elif i == 1:
+                seconds.setdefault(lead[:2], spot)
+            new.append((name + str(i), [(r, None, None)]))
+    for who, fighter in enumerate(fighters):
+        if fighter.ident == IDENTS[PAIR + 1]:
+            continue
+        for at, spot in spots.items():
+            both = [(plain, fighter, spot)]
+            if fighter.ident == IDENTS[PAIR]:
+                both.append((plain, fighters[who + 1], seconds[at]))
+            new.append((groupName(who, *at), both))
 
     obj = next(o for o, name in b.labels if name == t.name)
     first, groups, size = b.ptr(obj + 0x28), len(t.groups), t.rec_size
-    row = max(b.u32(o + 0x14) >> 16 for o in rows + [first + 0x30 * g for g in range(groups)])
+    number = max(b.u32(o + 0x14) >> 16 for o in rows + [first + 0x30 * g for g in range(groups)])
     head, grown = first + 0x30 * groups, 0x30 * len(new)
-    ptrs = {src: [o for o in range(0x18, size, 8) if src + o in b.ptrs] for src in {src for _, src, _, _ in new}}
+    sources = [src for _, members in new for src, _, _ in members]
+    ptrs = {src: [o for o in range(0x18, size, 8) if src + o in b.ptrs] for src in set(sources)}
 
     e = gamedata_edit.Editor(bytes(data))
     e.u32(obj + 0x10, b.u32(obj + 0x10) + 0x10000 * len(new))
-    e.insert(b.data_size, b"".join(bytes(b.d[H + src:H + src + size]) for _, src, _, _ in new))
+    e.insert(b.data_size, b"".join(bytes(b.d[H + src:H + src + size]) for src in sources))
     e.insert(head, bytes(grown))
-    for i, (name, src, fighter, place) in enumerate(new):
-        at, rec = head + 0x30 * i, b.data_size + grown + size * i
-        now = src + (grown if src >= head else 0)
+    rec = b.data_size + grown
+    for i, (name, members) in enumerate(new):
+        at = head + 0x30 * i
+        number += 1
         e.set_ptr(at + 8, name)
-        e.u32(at + 0x10, (groups + i) | 1 << 16)
-        e.u32(at + 0x14, (row + 1 + 2 * i) << 16)
+        e.u32(at + 0x10, (groups + i) | len(members) << 16)
+        e.u32(at + 0x14, number << 16)
         e.set_ptr(at + 0x20, rec)
         e.add_label(at, name)
 
-        e.copy_ptrs([(rec + o, now + o) for o in ptrs[src]])
-        e.set_ptr(rec + 8, name)
-        e.u32(rec + 0x10, b.u32(src + 0x10) & 0xFFFF0000)
-        e.u32(rec + 0x14, (row + 2 + 2 * i) << 16 | (b.u32(src + 0x14) & 0xFFFF))
-        if fighter is None:
-            continue
-        e.data[rec + f[F_X]], e.data[rec + f[F_Z]], e.data[rec + f[F_TURNED]] = place
-        e.set_ptr(rec + f[F_PERSON], fighter.pid)
-        for field, item in zip(F_CARRY, fighter.items):
-            e.set_ptr(rec + f[field], item)
-        if HEAL_SPELL in fighter.items:
-            e.set_ptr(rec + f[F_ATTACK], HEALS[0])
-            e.set_ptr(rec + f[F_ATTACK_ARG], HEALS[1])
+        for k, (src, fighter, place) in enumerate(members):
+            now = src + (grown if src >= head else 0)
+            number += 1
+            e.copy_ptrs([(rec + o, now + o) for o in ptrs[src]])
+            e.set_ptr(rec + 8, name)
+            e.u32(rec + 0x10, (b.u32(src + 0x10) & 0xFFFF0000) | k)
+            e.u32(rec + 0x14, number << 16 | (b.u32(src + 0x14) & 0xFFFF))
+            if fighter is not None:
+                e.data[rec + f[F_X]], e.data[rec + f[F_Z]], e.data[rec + f[F_TURNED]] = place
+                e.set_ptr(rec + f[F_PERSON], fighter.pid)
+                for field, item in zip(F_CARRY, fighter.items):
+                    e.set_ptr(rec + f[field], item)
+                if HEAL_SPELL in fighter.items:
+                    e.set_ptr(rec + f[F_ATTACK], HEALS[0])
+                    e.set_ptr(rec + f[F_ATTACK_ARG], HEALS[1])
+            rec += size
     return e.build()
 
 
@@ -190,9 +209,9 @@ class _Code:
     def op(self, name, *args):
         self.ops.append((OPS[name], list(args)))
 
-    def call(self, name, text=False):
-        """text: of commands with the same name, the one that takes a text."""
-        found = [i for i, x in enumerate(self.script.sections["imports"]) if x[1][1] == name.encode() and (not text or x[4] == rs.TEXT)]
+    def call(self, name, first=None):
+        """first: of commands with the same name, the one whose first argument is of this type."""
+        found = [i for i, x in enumerate(self.script.sections["imports"]) if x[1][1] == name.encode() and (first is None or x[4] == first)]
         self.op("CALLBND", found[0])
 
     def local(self, text, at):
@@ -243,6 +262,13 @@ class _Code:
         self.call("VariableGet")
         self.op("CpyRtoV4", at)
 
+    def unitAt(self, x, z, at):
+        """The unit on a tile, -1 for none."""
+        self.op("PshV4", z)
+        self.op("PshV4", x)
+        self.call("UnitGetIndex", rs.INT)
+        self.op("CpyRtoV4", at)
+
     def skip(self, name):
         """A jump whose target land() fills in."""
         self.op(name, 0)
@@ -258,16 +284,19 @@ OPS = {"PshV4": 3, "PSF": 4, "CALL": 9, "RET": 10, "JMP": 11, "JZ": 12, "JNZ": 1
        "JLowNZ": 188, "PshVPtr": 48}
 LONG = ("t", (("v", 0x47), ("b", 0)))
 # >> the new function's variables <<
-HANDLE, OTHER, SPARE, NAME, NEXT, FOUND, WIDE, FLAGS, FLAG, HOSTILE = range(4, 44, 4)
+HANDLE, OTHER, SPARE, NAME, NEXT, FOUND, WIDE, FLAGS, FLAG, ANSWER = range(4, 44, 4)
 NOBODY = 99
 ROW_ARG, X_ARG, Z_ARG = -1, -2, -3
 
 
 def order(seed):
-    rng, out = rc.rng_for(seed, "bal|order"), list(range(len(IDENTS)))
-    for i in range(len(out) - 1, 0, -1):
-        k = rng.next() % (i + 1)
-        out[i], out[k] = out[k], out[i]
+    """The recruitable ones, then the others; the pair counts as one."""
+    rng, out = rc.rng_for(seed, "bal|order"), []
+    for part in (list(range(len(RECRUITS))), list(range(len(RECRUITS), PAIR + 1))):
+        for i in range(len(part) - 1, 0, -1):
+            k = rng.next() % (i + 1)
+            part[i], part[k] = part[k], part[i]
+        out += part
     return out
 
 
@@ -287,16 +316,16 @@ def placeCode(script, seed, pids):
         away = [c.skip("JNZ")]
         c.op("SetV4", NEXT, step + 1)
         c.text(pids[ident], HANDLE, SPARE)
-        c.call("UnitIsJoined", True)
+        c.call("UnitIsJoined", rs.TEXT)
         away.append(c.skip("JLowNZ"))
 
         if ident in LORDS:
             name, gate = LORDS[ident]
-            c.number("敵対_" + name, HOSTILE)   # [hostile]
-            c.op("CMPIi", HOSTILE, 1)
+            c.number("敵対_" + name, ANSWER)   # [hostile]
+            c.op("CMPIi", ANSWER, 1)
             here = c.skip("JNZ")
-            c.number("第%d門クリア" % gate, HOSTILE)   # [gate cleared]
-            c.op("CMPIi", HOSTILE, 0)
+            c.number("第%d門クリア" % gate, ANSWER)   # [gate cleared]
+            c.op("CMPIi", ANSWER, 0)
             away.append(c.skip("JZ"))
             c.land(here)
         c.op("SetV4", FOUND, who)
@@ -306,21 +335,40 @@ def placeCode(script, seed, pids):
 
     c.op("SUSPEND")
     c.op("CMPIi", FOUND, NOBODY)
-    theirs = c.skip("JNZ")
+    none = c.skip("JZ")
+    c.op("MULIi", FLAGS, FOUND, 1024)   # as groupName
+    c.op("MULIi", FLAG, X_ARG, 32)
+    c.op("ADDi", FLAGS, FLAGS, FLAG)
+    c.op("ADDi", FLAGS, FLAGS, Z_ARG)
+    c.joined(GROUP, FLAGS)
+
+    # >> the pair needs both spots, else it waits for the next time <<
+    c.op("CMPIi", FOUND, PAIR)
+    ready = [c.skip("JNZ")]
+    c.unitAt(X_ARG, Z_ARG, ANSWER)
+    c.op("CMPIi", ANSWER, -1)
+    taken = c.skip("JNZ")
+    for command, at in (("DisposGetPosX", ANSWER), ("DisposGetPosZ", FLAG)):
+        c.op("PshC4", 1)
+        c.copy(NAME, HANDLE)
+        c.call(command)
+        c.op("CpyRtoV4", at)
+    c.unitAt(ANSWER, FLAG, ANSWER)
+    c.op("CMPIi", ANSWER, -1)
+    ready.append(c.skip("JZ"))
+    c.land(taken)
+    c.op("SetV4", FOUND, NOBODY)
+    c.op("SUBIi", NEXT, NEXT, 1)
+    c.drop(NAME)
+
+    c.land(none)
     c.op("iTOi64", WIDE, ROW_ARG)
     c.op("PshV8", WIDE)
     c.op("PSF", NAME)
     c.op("PshVPtr", 0)
     c.op("CALLSYS", c.join)
     c.blocks.append((len(c.ops), NAME, 1))
-    both = c.skip("JMP")
-    c.land(theirs)
-    c.op("MULIi", FLAGS, FOUND, 1024)   # as groupName
-    c.op("MULIi", FLAG, X_ARG, 32)
-    c.op("ADDi", FLAGS, FLAGS, FLAG)
-    c.op("ADDi", FLAGS, FLAGS, Z_ARG)
-    c.joined(GROUP, FLAGS)
-    c.land(both)
+    c.land(*ready)
 
     c.op("SUSPEND")
     c.text(EFFECT, HANDLE, SPARE, now=False)
@@ -345,7 +393,7 @@ def placeCode(script, seed, pids):
     none = c.skip("JZ")
     c.joined(PID_PREFIX, FOUND)
     c.copy(NAME, HANDLE)
-    c.call("UnitExistOnMap", True)
+    c.call("UnitExistOnMap", rs.TEXT)
     came = c.skip("JLowNZ")
     c.op("SUBIi", NEXT, NEXT, 1)   # the spot was taken: again next time
     c.land(came)
