@@ -38,6 +38,7 @@ constexpr const char* kMasters[][2] = {
     {"", "Bjo Lyr Ish Gan"},
 };
 constexpr size_t kRecruits = 64, kPair = 67;
+constexpr const char* kStrong = "SID_\xe5\xbc\xb7\xe6\x95\xb5";   // SID_強敵 [formidable foe]; the icon by the portrait and more experience, no stats
 constexpr const char* kPidPrefix = "PID_SC00_15_Bal_";
 constexpr const char* kGroup = "Bal";
 
@@ -105,12 +106,12 @@ void addPeople(const NxModFile* file, void*) {
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t f_class = 0, f_profile = 0, f_variant = 0;
+    uint32_t f_class = 0, f_profile = 0, f_variant = 0, f_skills = 0;
     uint64_t src = 0;
     fighters.clear();
     if (!placeTables() || !b.open(file->data, file->size) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
         !find_field(b, t, kFieldProfile, 16, &f_profile) || !find_field(b, t, kFieldVariant, 16, &f_variant) ||
-        !findRecord(b, t, kBaseRecord, &src) || !drawFighters(b, t)) {
+        !find_field(b, t, kFieldForced, 16, &f_skills) || !findRecord(b, t, kBaseRecord, &src) || !drawFighters(b, t)) {
         fighters.clear();
         damaged("what the second records are made from is missing");
         return;
@@ -143,6 +144,12 @@ void addPeople(const NxModFile* file, void*) {
         e.clear_ptr(rec + f_variant);
         std::memset(e.data().data() + rec + f_variant, 0, 8);
     }
+
+    std::vector<std::string> skills = str_array(b, src + f_skills);
+    skills.push_back(kStrong);
+    std::vector<std::pair<uint64_t, std::vector<std::string>>> arrays;
+    for (size_t i = 0; i < fighters.size(); ++i) arrays.push_back({at + uint64_t(t.rec_size) * i + f_skills, skills});
+    write_arrays(e, b.data_size() + uint64_t(t.rec_size) * fighters.size(), arrays);
     report(file, "Person.bin", e.build());
 }
 

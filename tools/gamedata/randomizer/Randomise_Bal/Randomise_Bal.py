@@ -8,8 +8,9 @@ import gamedata_edit
 
 from . import script as rs
 from .. import classes as rc
-from ..common import F_AID, F_CARRY, F_GENDER, F_IDENT, F_NAME, F_PERSON, T_PERSON, T_PLACE, fnv1a64
+from ..common import F_AID, F_CARRY, F_FORCED, F_GENDER, F_IDENT, F_NAME, F_PERSON, T_PERSON, T_PLACE, fnv1a64
 from ..place import BASE_RECORD, WHITE_SPELLS, lineDraw
+from ..spells import _array, write_arrays
 
 # >> the recruitable characters of the pool, by the Master class their level-up plan ends in <<
 MASTERS = {
@@ -41,6 +42,7 @@ RECRUITS = " ".join(MASTERS.values()).split()
 IDENTS = RECRUITS + " ".join(OTHERS.values()).split()
 PAIR = IDENTS.index("Ish")
 
+STRONG = "SID_強敵"   # [formidable foe]; the icon by the portrait and more experience, no stats
 PID_PREFIX = "PID_SC00_15_Bal_"
 GROUP = "Bal"
 BAL_SCRIPT = "Script/bmap/SC00_15.bin"
@@ -105,7 +107,7 @@ def addPeople(person, fighters):
     src = next(r for r in recs if b.key(r) == BASE_RECORD)
     at, last = recs[-1] + t.rec_size, recs[-1]
     count = next(o for o, name in b.labels if name == t.name) + 0x10
-    f = {n: t.field(n).off for n in (F_NAME, F_IDENT, F_AID, F_PROFILE, F_GENDER, rc.F_CLASS, F_VARIANT)}
+    f = {n: t.field(n).off for n in (F_NAME, F_IDENT, F_AID, F_PROFILE, F_GENDER, F_FORCED, rc.F_CLASS, F_VARIANT)}
 
     e = gamedata_edit.Editor(bytes(person))
     e.u32(count, b.u32(count) + 0x10000 * len(fighters))
@@ -125,6 +127,9 @@ def addPeople(person, fighters):
         e.set_ptr(rec + f[rc.F_CLASS], fighter.job)
         e.clear_ptr(rec + f[F_VARIANT])
         e.data[rec + f[F_VARIANT]:rec + f[F_VARIANT] + 8] = bytes(8)
+
+    skills = _array(b, src + f[F_FORCED]) + [STRONG]
+    write_arrays(e, b.data_size + t.rec_size * len(fighters), [(at + t.rec_size * i + f[F_FORCED], skills) for i in range(len(fighters))])
     return e.build()
 
 
