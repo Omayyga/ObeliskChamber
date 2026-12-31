@@ -33,6 +33,7 @@ DARK = ["IID_マーズの闇剣", "IID_闇槍ヴェンデッタ", "IID_赤き闇
 BASE_RECORD = "PID_SC00_15_ホーリーランサー"   # [Sentinel]
 SKILL_RECORD = "PID_SC00_15_セオドラ"   # [Theodora]
 BASE_ROW = "PID_SC00_15_バトルマスター"   # [Battlemaster]
+F_DEATH = "死亡タイプ"   # [death type]
 EXTRA_BAR = "SID_ストック１"   # [Stock 1]; a second HP bar
 BLANK_PROFILE = "PRF_コン・ムー"   # [Kumos]; no birthday, career or gifts
 
@@ -92,7 +93,7 @@ def add_person(data, place):
     for name, text in ((F_NAME, place.look.mpid()), (F_IDENT, place.ident), (F_AID, place.look.aid()), (rc.F_CLASS, PLACE_CLASS),
                        (F_PROFILE, place.profile)):
         e.set_ptr(rec + t.field(name).off, text)
-    for name in ("死亡タイプ", "相対成長"):   # [death type], [relative level]
+    for name in (F_DEATH, "相対成長"):   # [relative level]
         off = t.field(name).off
         e.data[rec + off] = b.d[gamedata_bin.HEADER + skilled + off]
     e.data[rec + t.field(F_GENDER).off] = place.look.gender()

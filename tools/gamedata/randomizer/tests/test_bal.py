@@ -15,7 +15,7 @@ from randomizer.tests.builders import ROMFS, Builder, group_table, table  # noqa
 class TestBal(unittest.TestCase):
     def test_people(self):
         fields = [("名前", "data", 16, 0x20), ("識別子", "string", 8, 0x30), ("アセットフラグ", "data", 16, 0x38), ("兵種", "data", 16, 0x48),   # [name], [identifier], [asset flag], [class]
-                  ("プロフィール", "data", 16, 0x58), ("バリエーション", "data", 16, 0x68), ("性別", "u8", 1, 0x78), ("HP", "u8", 1, 0x79), ("強制スキル", "data[]", 16, 0x80)]   # [profile], [variation], [sex], [forced abilities]
+                  ("プロフィール", "data", 16, 0x58), ("バリエーション", "data", 16, 0x68), ("性別", "u8", 1, 0x78), ("HP", "u8", 1, 0x79), ("強制スキル", "data[]", 16, 0x80), ("死亡タイプ", "u8", 1, 0x7A)]   # [profile], [variation], [sex], [forced abilities], [death type]
 
         def write(at, row):
             _, name, ident, aid, job, profile, variant, sex, hp = row
@@ -37,7 +37,7 @@ class TestBal(unittest.TestCase):
         got = [g.record(g.table("個人"), r) for r in g.table("個人").records()]
         self.assertEqual([r["$key"] for r in got], ["PID_カイ", rpl.BASE_RECORD, "PID_SC00_15_Bal_48", "PID_SC00_15_Bal_42"])
         self.assertEqual(got[2], {"$key": "PID_SC00_15_Bal_48", "名前": "MPID_Kai", "識別子": "Kai", "アセットフラグ": "AID_カイ",
-                                  "兵種": "JID_ドルイド", "プロフィール": "PRF_カイ", "性別": 2, "HP": 0, "強制スキル": [rb.STRONG]})
+                                  "兵種": "JID_ドルイド", "プロフィール": "PRF_カイ", "性別": 2, "HP": 0, "強制スキル": [rb.STRONG], "死亡タイプ": 3})
         self.assertIn("PID_SC00_15_Bal_42", [name for _, name in g.labels])
 
     def test_rows(self):
@@ -94,19 +94,24 @@ class TestBalInGame(unittest.TestCase):
 
     def check(self, seed, classes, person):
         fighters = rb.drawFighters(person, seed, self.jobs, self.weapons, classes)
-        self.assertEqual([x.ident for x in fighters], rb.IDENTS)
+        self.assertEqual([x.ident for x in fighters[:69]], rb.IDENTS)
+        self.assertEqual([(x.ident, x.job) for x in fighters[69:]], [(ident, job) for ident in rb.RECRUITS for job in rb.CLASSES])
+        self.assertEqual([x.pid for x in fighters], [rb.PID_PREFIX + str(i) for i in range(69 + 64 * 20)])
         b = gb.GameDataBin(person)
         sex = gb.HEADER + b.table("個人").field("性別").off   # [person], [sex]
         for x in fighters:
             job = self.jobs.by_key[x.job]
             self.assertEqual(job.tier, rc.MASTER)
-            if classes:
+            if classes and x in fighters[:69]:
                 self.assertTrue(job.sex != rc.FEMALE or b.d[sex + x.rec] == rc.FEMALE, x.job)
             if x.items[0] in rb.ARMS:
                 self.assertTrue(self.weapons.by_key[x.items[0]].usable(job, job.least))
             else:
                 self.assertTrue(job.least[rc.BLACK] if x.items == [rb.BLACK_SPELL] else x.items[1] == rb.HEAL_SPELL and job.least[rc.BLACK + 1], x.job)
         return fighters
+
+    def test_classes(self):
+        self.assertEqual(sorted(rb.CLASSES), sorted(j.key for j in self.jobs.list if j.tier == rc.MASTER and self.jobs.drawable(j.key)))
 
     def test_own_classes(self):
         """MASTERS is what Growth.bin's level-up plans say."""
@@ -126,7 +131,7 @@ class TestBalInGame(unittest.TestCase):
 
     def test_only_theirs_are_new(self):
         fighters = self.check(5, True, self.person)
-        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 69), (self.map, rb.addRows, "配置", 69 * 9 + 122)):   # [person], [placement]
+        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 1349), (self.map, rb.addRows, "配置", 1349 * 9 + 122)):   # [person], [placement]
             out = edit(data, fighters)
             self.assertEqual(ge.Editor(out).build(), out)
             old, new = gb.GameDataBin(data), gb.GameDataBin(out)
@@ -149,6 +154,7 @@ class TestBalInGame(unittest.TestCase):
             self.assertEqual((got["識別子"], got["名前"], got["アセットフラグ"]), (ident, rep.mpid, rep.aid))
             self.assertEqual([got[k] for k in ("所属", "相対成長", "HP")], [plain[k] for k in ("所属", "相対成長", "HP")])   # [affiliation], [relative level]
             self.assertEqual(got["強制スキル"], plain["強制スキル"] + [rb.STRONG])   # [forced abilities]
+            self.assertEqual(got[rpl.F_DEATH], recs[rpl.SKILL_RECORD][rpl.F_DEATH])
 
     def test_looks(self):
         """With the units off too, each has an Underworld look."""

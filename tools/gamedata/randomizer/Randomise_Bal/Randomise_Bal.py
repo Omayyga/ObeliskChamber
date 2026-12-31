@@ -9,7 +9,7 @@ import gamedata_edit
 from . import script as rs
 from .. import classes as rc
 from ..common import F_AID, F_CARRY, F_FORCED, F_GENDER, F_IDENT, F_NAME, F_PERSON, T_PERSON, T_PLACE, fnv1a64
-from ..place import BASE_RECORD, WHITE_SPELLS, lineDraw
+from ..place import BASE_RECORD, F_DEATH, WHITE_SPELLS, lineDraw
 from ..spells import _array, write_arrays
 
 # >> the recruitable characters of the pool, by the Master class their level-up plan ends in <<
@@ -41,16 +41,22 @@ OTHERS = {"JID_ハイエピタフ": "Lin", None: "Bjo Lyr Ish Gan"}   # [High Sa
 RECRUITS = " ".join(MASTERS.values()).split()
 IDENTS = RECRUITS + " ".join(OTHERS.values()).split()
 PAIR = IDENTS.index("Ish")
+# >> behind them, each recruitable one again in every Master class, for the class the player gave them <<
+CLASSES = [key for key in MASTERS if key]
 
 STRONG = "SID_強敵"   # [formidable foe]; the icon by the portrait and more experience, no stats
+NAMED_DEATH = 3   # as the named ones there; a soldier has 0
 PID_PREFIX = "PID_SC00_15_Bal_"
-GROUP = "Bal"
+GROUP, MARK = "Bal", "Bal_"
 BAL_SCRIPT = "Script/bmap/SC00_15.bin"
 WAVE = re.compile(r".+S[0-3]")
 # >> who can have a row of their own in the script, and its number <<
 LORDS = {"Dit": ("ディートリヒ", 2), "Bel": ("ベルトラン", 3), "Tal": ("タリムーン", 4), "Seo": ("セオドラ", 5), "Kai": ("カイ", 6), "Led": ("レダ", 7),   # [Dietrich], [Bertrand], [Tal], [Theodora], [Cai], [Leda]
          "Anh": ("アナトリア", 8), "Sar": ("サラン", 8)}   # [Anatolia], [Sha Lan]
 EFFECT = "Bmap_Summon_Hades_Hit"
+GET_MODE = [("b", ord("f")), ("s", b"GameModeGet"), rs.INT, ("v", 0), ("v", rs.IMPORT_KIND), ("b", 0), ("s", b""), ("s", b"BmapCommon")]
+CLASSIC = [("s", b"Classic"), ("s", b"game::gamemode"), rs.CONST_INT, ("b", 0)]
+DEAD = 5   # game::force::Dead
 FLAG_NAMES = (b"DisposFlag_Focus", b"DisposFlag_Warp", b"DisposFlag_Summon", b"DisposFlag_Covered")
 ROW_X, ROW_Z, ROW = 12, 28, 52   # the script function's own variables
 
@@ -68,9 +74,9 @@ H = gamedata_bin.HEADER
 
 
 class Fighter:
-    def __init__(self, ident, rec, job, items):
+    def __init__(self, ident, rec, job, items, number=None):
         self.ident, self.rec, self.job, self.items = ident, rec, job, items
-        self.pid = PID_PREFIX + str(IDENTS.index(ident))
+        self.pid = PID_PREFIX + str(IDENTS.index(ident) if number is None else number)
 
 
 def drawItems(seed, ident, job, weapons):
@@ -97,6 +103,10 @@ def drawFighters(person, seed, jobs, weapons, classes):
         if key is None:
             key = lineDraw(seed, ident, jobs, b.d[H + rec + f[F_GENDER]] == rc.FEMALE, rc.MASTER).line[rc.MASTER]
         out.append(Fighter(ident, rec, key, drawItems(seed, ident, jobs.by_key[key], weapons)))
+
+    for ident in RECRUITS:
+        for key in CLASSES:
+            out.append(Fighter(ident, base[ident], key, drawItems(seed, ident, jobs.by_key[key], weapons), len(out)))
     return out
 
 
@@ -107,7 +117,7 @@ def addPeople(person, fighters):
     src = next(r for r in recs if b.key(r) == BASE_RECORD)
     at, last = recs[-1] + t.rec_size, recs[-1]
     count = next(o for o, name in b.labels if name == t.name) + 0x10
-    f = {n: t.field(n).off for n in (F_NAME, F_IDENT, F_AID, F_PROFILE, F_GENDER, F_FORCED, rc.F_CLASS, F_VARIANT)}
+    f = {n: t.field(n).off for n in (F_NAME, F_IDENT, F_AID, F_PROFILE, F_GENDER, F_FORCED, F_DEATH, rc.F_CLASS, F_VARIANT)}
 
     e = gamedata_edit.Editor(bytes(person))
     e.u32(count, b.u32(count) + 0x10000 * len(fighters))
@@ -124,6 +134,7 @@ def addPeople(person, fighters):
             if fighter.rec + f[name] in b.ptrs:
                 e.copy_ptr(rec + f[name], fighter.rec + f[name])
         e.data[rec + f[F_GENDER]] = b.d[H + fighter.rec + f[F_GENDER]]
+        e.data[rec + f[F_DEATH]] = NAMED_DEATH
         e.set_ptr(rec + f[rc.F_CLASS], fighter.job)
         e.clear_ptr(rec + f[F_VARIANT])
         e.data[rec + f[F_VARIANT]:rec + f[F_VARIANT] + 8] = bytes(8)
@@ -209,6 +220,7 @@ class _Code:
         self.script, self.ops, self.blocks = script, [], []
         names = [u[1][1] for u in script.sections["used"]]
         self.make, self.destroy = names.index(b"$beh0"), names.index(b"$beh2")
+        self.equal = names.index(b"opEquals")
         self.join = next(i for i, u in enumerate(script.sections["used"]) if u[1][1] == b"opAdd" and u[4] == LONG)
 
     def op(self, name, *args):
@@ -218,6 +230,17 @@ class _Code:
         """first: of commands with the same name, the one whose first argument is of this type."""
         found = [i for i, x in enumerate(self.script.sections["imports"]) if x[1][1] == name.encode() and (first is None or x[4] == first)]
         self.op("CALLBND", found[0])
+
+    def answer(self, name, first=None):
+        self.call(name, first)
+        self.op("CpyRtoV4", ANSWER)
+
+    def equals(self, text, at):
+        """A jump if the variable's text is this one."""
+        self.op("PGA", 2 * self.script.addItem("constants", [("s", text.encode())]))
+        self.op("PSF", at)
+        self.op("CALLSYS", self.equal)
+        return self.skip("JLowNZ")
 
     def local(self, text, at):
         """A text in a variable of its own; destroy it after use."""
@@ -284,13 +307,13 @@ class _Code:
             self.ops[x][1][0] = len(self.ops) - x - 1
 
 
-OPS = {"PshV4": 3, "PSF": 4, "CALL": 9, "RET": 10, "JMP": 11, "JZ": 12, "JNZ": 13, "ADDi": 115, "SUBIi": 131, "MULIi": 132, "PshC4": 2, "CMPIi": 54, "CALLSYS": 61, "CALLBND": 62, "SUSPEND": 63,
-       "ALLOC": 64, "FREE": 65, "GETOBJ": 68, "SetV4": 77, "CpyRtoV4": 85, "CpyGtoV4": 87, "PGA": 98, "VAR": 100, "iTOi64": 147, "PshV8": 179,
+OPS = {"PshV4": 3, "PSF": 4, "CALL": 9, "RET": 10, "JMP": 11, "JZ": 12, "JNZ": 13, "ADDi": 115, "ADDIi": 130, "SUBIi": 131, "MULIi": 132, "PshC4": 2, "CMPi": 53, "CMPIi": 54, "CALLSYS": 61, "CALLBND": 62, "SUSPEND": 63,
+       "ALLOC": 64, "FREE": 65, "GETOBJ": 68, "SetV4": 77, "CpyVtoV4": 80, "CpyRtoV4": 85, "CpyGtoV4": 87, "PGA": 98, "VAR": 100, "iTOi64": 147, "PshV8": 179,
        "JLowNZ": 188, "PshVPtr": 48}
 LONG = ("t", (("v", 0x47), ("b", 0)))
 # >> the new function's variables <<
-HANDLE, OTHER, SPARE, NAME, NEXT, FOUND, WIDE, FLAGS, FLAG, ANSWER = range(4, 44, 4)
-NOBODY = 99
+HANDLE, OTHER, SPARE, NAME, NEXT, FOUND, WIDE, FLAGS, FLAG, ANSWER, LOST, JOB = range(4, 52, 4)
+NOBODY = 9999
 ROW_ARG, X_ARG, Z_ARG = -1, -2, -3
 
 
@@ -310,10 +333,57 @@ def placeCode(script, seed, pids):
     c = _Code(script)
     c.op("SUSPEND")
     c.op("SetV4", FOUND, NOBODY)
+    c.op("SetV4", LOST, NOBODY)
     c.op("CMPIi", ROW_ARG, 0)
-    later = c.skip("JNZ")
+    done = [c.skip("JNZ")]
     c.number(GROUP, NEXT)
-    done = []
+
+    # >> 1. on Classic: who is gone for good <<
+    script.addItem("imports", GET_MODE)
+    c.answer("GameModeGet")
+    c.op("CpyGtoV4", FLAG, 2 * script.addItem("engineGlobals", CLASSIC) + 1)
+    c.op("CMPi", ANSWER, FLAG)
+    nobody, theirs = [c.skip("JNZ")], []
+    for who in order(seed)[:len(RECRUITS)]:
+        pid = pids[IDENTS[who]]
+        c.op("SUSPEND")
+        c.number(MARK + str(who), ANSWER)
+        c.op("CMPIi", ANSWER, 0)
+        away = [c.skip("JNZ")]
+        c.text(pid, HANDLE, SPARE)
+        c.answer("UnitGetForce", rs.TEXT)
+        c.op("CMPIi", ANSWER, DEAD)
+        away.append(c.skip("JNZ"))
+
+        c.text(pid, HANDLE, SPARE, now=False)
+        c.op("PSF", JOB)
+        c.op("GETOBJ", 1)
+        c.call("UnitGetJID", rs.TEXT)
+        c.blocks.append((len(c.ops), JOB, 1))
+        c.op("SetV4", LOST, who)
+        theirs.append(c.skip("JMP"))
+        c.land(*away)
+    nobody.append(c.skip("JMP"))
+
+    # >> 2. in the Master class they had, else in the seed's <<
+    c.land(*theirs)
+    c.op("CpyVtoV4", FOUND, LOST)
+    known = []
+    for k, key in enumerate(CLASSES):
+        c.op("SUSPEND")
+        same = [c.equals(key + end, JOB) for end in ("", rc.DISMOUNT_SUFFIX)]
+        other = c.skip("JMP")
+        c.land(*same)
+        c.op("MULIi", FOUND, LOST, len(CLASSES))
+        c.op("ADDIi", FOUND, FOUND, len(IDENTS) + k)
+        known.append(c.skip("JMP"))
+        c.land(other)
+    c.land(*known)
+    c.drop(JOB)
+    done.append(c.skip("JMP"))
+
+    # >> 3. else the next one of the order <<
+    c.land(*nobody)
     for step, who in enumerate(order(seed)):
         ident = IDENTS[who]
         c.op("SUSPEND")
@@ -336,8 +406,9 @@ def placeCode(script, seed, pids):
         c.op("SetV4", FOUND, who)
         done.append(c.skip("JMP"))
         c.land(*away)
-    c.land(later, *done)
+    c.land(*done)
 
+    # >> 4. the group's name <<
     c.op("SUSPEND")
     c.op("CMPIi", FOUND, NOBODY)
     none = c.skip("JZ")
@@ -375,6 +446,7 @@ def placeCode(script, seed, pids):
     c.blocks.append((len(c.ops), NAME, 1))
     c.land(*ready)
 
+    # >> 5. onto the map <<
     c.op("SUSPEND")
     c.text(EFFECT, HANDLE, SPARE, now=False)
     for i, flag in enumerate(FLAG_NAMES):
@@ -392,18 +464,29 @@ def placeCode(script, seed, pids):
     c.op("SUSPEND")
     c.drop(NAME)
 
+    # >> 6. if the spot was taken: again next time <<
     c.op("CMPIi", ROW_ARG, 0)
     end = c.skip("JNZ")
     c.op("CMPIi", FOUND, NOBODY)
-    none = c.skip("JZ")
+    kept = [c.skip("JZ")]
     c.joined(PID_PREFIX, FOUND)
     c.copy(NAME, HANDLE)
-    c.call("UnitExistOnMap", rs.TEXT)
-    came = c.skip("JLowNZ")
-    c.op("SUBIi", NEXT, NEXT, 1)   # the spot was taken: again next time
-    c.land(came)
+    c.answer("UnitExistOnMap", rs.TEXT)
     c.drop(NAME)
-    c.land(none)
+    c.op("CMPIi", ANSWER, 0)
+    came = c.skip("JNZ")
+    c.op("CMPIi", LOST, NOBODY)
+    kept.append(c.skip("JNZ"))
+    c.op("SUBIi", NEXT, NEXT, 1)
+    c.land(came)
+    c.op("CMPIi", LOST, NOBODY)
+    kept.append(c.skip("JZ"))
+    c.joined(MARK, LOST)
+    c.op("PshC4", 1)
+    c.copy(NAME, HANDLE)
+    c.call("VariableSet")
+    c.drop(NAME)
+    c.land(*kept)
     c.op("SUSPEND")
     c.op("PshV4", NEXT)
     c.text(GROUP, HANDLE, SPARE)
@@ -411,8 +494,8 @@ def placeCode(script, seed, pids):
     c.land(end)
     c.op("FREE", 0, 0)
     c.op("RET", 0)
-    objects = [("v", 4)] + [x for at in (HANDLE, OTHER, SPARE, NAME) for x in (*rs.STRING, ("v", at))] + [("v", 2)]
-    return script.addFunction("BalPlace", c.ops, 40, objects, c.blocks, (rs.TEXT, rs.INT, rs.INT, rs.INT))
+    objects = [("v", 5)] + [x for at in (HANDLE, OTHER, SPARE, NAME, JOB) for x in (*rs.STRING, ("v", at))] + [("v", 2)]
+    return script.addFunction("BalPlace", c.ops, 48, objects, c.blocks, (rs.TEXT, rs.INT, rs.INT, rs.INT))
 
 
 def applyScript(data, seed, pids):
@@ -441,10 +524,11 @@ def applyScript(data, seed, pids):
     script.insertOps(f.name, place + 1, c.ops)
 
     c = _Code(script)
-    c.op("SUSPEND")
-    c.op("PshC4", 0)
-    c.text(GROUP, 12, 8)
-    c.call("VariableEntry")
+    for name in [GROUP] + [MARK + str(who) for who in range(len(RECRUITS))]:
+        c.op("SUSPEND")
+        c.op("PshC4", 0)
+        c.text(name, 12, 8)
+        c.call("VariableEntry")
     end = len(entry.ops) - 2
     script.insertOps(entry.name, end, c.ops)
     entry.blocks += [(end + at, offset, what) for at, offset, what in c.blocks]

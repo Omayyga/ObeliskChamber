@@ -21,7 +21,6 @@ constexpr const char* kGroup = "Enemy";
 constexpr const char* kHolds = "AI_AC_AttackRange";
 constexpr const char* kUsesArts[] = {"AI_AT_ArtsAttack", "1"};
 
-constexpr const char* kFieldDeath = "\xe6\xad\xbb\xe4\xba\xa1\xe3\x82\xbf\xe3\x82\xa4\xe3\x83\x97";   // 死亡タイプ [death type]
 constexpr const char* kFieldRelative = "\xe7\x9b\xb8\xe5\xaf\xbe\xe6\x88\x90\xe9\x95\xb7";   // 相対成長 [relative level]
 
 constexpr const char* kSolelSet = "AB_003MA_W2";

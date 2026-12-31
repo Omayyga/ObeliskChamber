@@ -91,7 +91,6 @@ constexpr uint8_t kPlanClasses = 0;   // a class plan's rows: the class at each 
 
 constexpr const char* kCommoner = "JID_\xe7\x84\xa1\xe8\x81\xb7";   // JID_無職 [Commoner]
 constexpr const char* kElephant = "JID_\xe6\x88\xa6\xe8\xb1\xa1\xe5\x85\xb5";   // JID_戦象兵 [Elephant Rider]
-constexpr const char* kDismountSuffix = "\xe4\xb8\x8b\xe9\xa6\xac";   // 下馬 [dismounted]
 
 constexpr const char* kFieldLower = "\xe4\xb8\x8b\xe7\xb4\x9a\xe8\x81\xb7";   // 下級職 [lower class]
 constexpr const char* kFieldUpper = "\xe4\xb8\x8a\xe7\xb4\x9a\xe8\x81\xb7";   // 上級職 [higher class]

@@ -37,10 +37,14 @@ constexpr const char* kMasters[][2] = {
     {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Lin"},   // JID_ハイエピタフ [High Savant]
     {"", "Bjo Lyr Ish Gan"},
 };
-constexpr size_t kRecruits = 64, kPair = 67;
+constexpr size_t kIdents = 69, kRecruits = 64, kPair = 67;
+constexpr size_t kClasses = 20;   // the first lines of kMasters
 constexpr const char* kStrong = "SID_\xe5\xbc\xb7\xe6\x95\xb5";   // SID_強敵 [formidable foe]; the icon by the portrait and more experience, no stats
+constexpr uint8_t kNamedDeath = 3;   // as the named ones there; a soldier has 0
 constexpr const char* kPidPrefix = "PID_SC00_15_Bal_";
 constexpr const char* kGroup = "Bal";
+constexpr const char* kMark = "Bal_";
+constexpr int kDead = 5;   // game::force::Dead
 
 // >> who can have a row of their own in the script, and its number <<
 struct Lord {
@@ -94,6 +98,16 @@ bool drawFighters(const Bin& b, const PersonTable& t) {
             fighters.push_back(std::move(x));
         }
     }
+    if (fighters.size() != kIdents) return false;
+
+    // >> behind them, each recruitable one again in every Master class, for the class the player gave them <<
+    for (size_t who = 0; who < kRecruits; ++who)
+        for (size_t k = 0; k < kClasses; ++k) {
+            Fighter x = fighters[who];
+            x.pid = kPidPrefix + std::to_string(fighters.size()), x.job = kMasters[k][0], x.items.clear();
+            if (!balKit(g_set.seed, x.ident, false, &x.job, &x.items)) return false;
+            fighters.push_back(std::move(x));
+        }
     return true;
 }
 
@@ -106,12 +120,13 @@ void addPeople(const NxModFile* file, void*) {
     Bin b;
     PersonTable t;
     std::string why;
-    uint32_t f_class = 0, f_profile = 0, f_variant = 0, f_skills = 0;
+    uint32_t f_class = 0, f_profile = 0, f_variant = 0, f_skills = 0, f_death = 0;
     uint64_t src = 0;
     fighters.clear();
     if (!placeTables() || !b.open(file->data, file->size) || !find_person(b, &t, &why) || !find_field(b, t, kTableJob, 16, &f_class) ||
         !find_field(b, t, kFieldProfile, 16, &f_profile) || !find_field(b, t, kFieldVariant, 16, &f_variant) ||
-        !find_field(b, t, kFieldForced, 16, &f_skills) || !findRecord(b, t, kBaseRecord, &src) || !drawFighters(b, t)) {
+        !find_field(b, t, kFieldForced, 16, &f_skills) || !find_field(b, t, kFieldDeath, 1, &f_death) ||
+        !findRecord(b, t, kBaseRecord, &src) || !drawFighters(b, t)) {
         fighters.clear();
         damaged("what the second records are made from is missing");
         return;
@@ -140,6 +155,7 @@ void addPeople(const NxModFile* file, void*) {
         for (const uint32_t off : {t.f_name, t.f_ident, t.f_aid, f_profile})
             if (b.is_ptr(x.rec + off)) e.copy_ptr(rec + off, x.rec + off);
         e.data()[rec + t.f_gender] = b.u8(x.rec + t.f_gender);
+        e.data()[rec + f_death] = kNamedDeath;
         e.set_ptr(rec + f_class, x.job);
         e.clear_ptr(rec + f_variant);
         std::memset(e.data().data() + rec + f_variant, 0, 8);
@@ -276,14 +292,14 @@ void addRows(const NxModFile* file, void*) {
 }
 
 enum Op : uint8_t {
-    kPshC4 = 2, kPshV4 = 3, kPsf = 4, kCall = 9, kRet = 10, kJmp = 11, kJz = 12, kJnz = 13, kPshVPtr = 48, kCmpIi = 54, kCallSys = 61, kCallBnd = 62,
-    kSuspend = 63, kAlloc = 64, kFree = 65, kGetObj = 68, kSetV4 = 77, kCpyRtoV4 = 85, kCpyGtoV4 = 87, kPga = 98, kVar = 100, kAddI = 115,
-    kSubIi = 131, kMulIi = 132, kItoI64 = 147, kPshV8 = 179, kJLowNz = 188
+    kPshC4 = 2, kPshV4 = 3, kPsf = 4, kCall = 9, kRet = 10, kJmp = 11, kJz = 12, kJnz = 13, kPshVPtr = 48, kCmpI = 53, kCmpIi = 54, kCallSys = 61, kCallBnd = 62,
+    kSuspend = 63, kAlloc = 64, kFree = 65, kGetObj = 68, kSetV4 = 77, kCpyVtoV4 = 80, kCpyRtoV4 = 85, kCpyGtoV4 = 87, kPga = 98, kVar = 100, kAddI = 115,
+    kAddIi = 130, kSubIi = 131, kMulIi = 132, kItoI64 = 147, kPshV8 = 179, kJLowNz = 188
 };
 // >> the new function's variables and arguments <<
-constexpr int kHandle = 4, kOther = 8, kSpare = 12, kName = 16, kNext = 20, kFound = 24, kWide = 28, kFlagSum = 32, kFlag = 36, kAnswer = 40;
+constexpr int kHandle = 4, kOther = 8, kSpare = 12, kName = 16, kNext = 20, kFound = 24, kWide = 28, kFlagSum = 32, kFlag = 36, kAnswer = 40, kLost = 44, kJob = 48;
 constexpr int kRowArg = -1, kXArg = -2, kZArg = -3;
-constexpr int kNobody = 99;
+constexpr int kNobody = 9999;
 // >> the script function's own variables <<
 constexpr int kWaveX = 12, kWaveZ = 28, kWaveRow = 52;
 
@@ -295,11 +311,11 @@ struct Code {
     std::vector<ScriptOp> ops;
     std::vector<std::array<int64_t, 3>> blocks;
     ScriptToken text_, number_;
-    int64_t make = 0, destroy = 0, join = 0;
+    int64_t make = 0, destroy = 0, join = 0, equal = 0;
 
     explicit Code(Script& s) : script(s), text_(textType(s)), number_(s.typeOf(Script::kInt)) {
         const ScriptToken wide = s.typeOf(Script::kLong);
-        make = used("$beh0"), destroy = used("$beh2"), join = used("opAdd", &wide);
+        make = used("$beh0"), destroy = used("$beh2"), join = used("opAdd", &wide), equal = used("opEquals");
     }
     static ScriptToken textType(Script& s) {
         ScriptTokens t = {{'v', 5, ""}};
@@ -319,6 +335,7 @@ struct Code {
     void op(Op code, std::vector<int64_t> args = {}) { ops.push_back({code, std::move(args)}); }
     // >> first: of commands with the same name, the one whose first argument is of this type <<
     void call(const char* name, const ScriptToken* first = nullptr) { op(kCallBnd, {number(Script::kImports, name, first)}); }
+    void answer(const char* name, const ScriptToken* first = nullptr) { call(name, first), op(kCpyRtoV4, {kAnswer}); }
     void mark(int at, int what) { blocks.push_back({static_cast<int64_t>(ops.size()), at, what}); }
 
     // >> a text in a variable of its own; drop it after use <<
@@ -366,6 +383,11 @@ struct Code {
         op(code, {0});
         return ops.size() - 1;
     }
+    // >> a jump if the variable's text is this one <<
+    size_t equals(const std::string& text, int at) {
+        op(kPga, {2 * script.addItem(Script::kConstants, {{'s', 0, text}})}), op(kPsf, {at}), op(kCallSys, {equal});
+        return skip(kJLowNz);
+    }
     void land(size_t jump) { ops[jump].args[0] = static_cast<int64_t>(ops.size() - jump - 1); }
 };
 
@@ -385,12 +407,62 @@ std::vector<size_t> order() {
 // >> BalPlace(group, row, x, z): one row <<
 int64_t placeCode(Script& script) {
     Code c(script);
-    c.op(kSuspend), c.op(kSetV4, {kFound, kNobody}), c.op(kCmpIi, {kRowArg, 0});
+    const std::vector<size_t> all = order();
+    const auto landAll = [&](const std::vector<size_t>& jumps) {
+        for (const size_t jump : jumps) c.land(jump);
+    };
+    c.op(kSuspend), c.op(kSetV4, {kFound, kNobody}), c.op(kSetV4, {kLost, kNobody}), c.op(kCmpIi, {kRowArg, 0});
     std::vector<size_t> done = {c.skip(kJnz)};
     c.variable(kGroup, kNext);
 
+    // >> 1. on Classic: who is gone for good <<
+    script.addItem(Script::kImports, {{'b', 'f', ""}, {'s', 0, "GameModeGet"}, c.number_, {'v', 0, ""}, {'v', 5, ""}, {'b', 0, ""}, {'s', 0, ""}, {'s', 0, "BmapCommon"}});
+    const ScriptToken constant = script.typeOf(Script::kInt, Script::kReadOnly);
+    c.answer("GameModeGet");
+    c.op(kCpyGtoV4, {kFlag, 2 * script.addItem(Script::kEngineGlobals, {{'s', 0, "Classic"}, {'s', 0, "game::gamemode"}, constant, {'b', 0, ""}}) + 1});
+    c.op(kCmpI, {kAnswer, kFlag});
+    std::vector<size_t> nobody = {c.skip(kJnz)}, theirs, known;
+    for (size_t i = 0; i < kRecruits; ++i) {
+        const std::string& key = fighters[all[i]].key;
+        c.op(kSuspend);
+        c.variable(kMark + std::to_string(all[i]), kAnswer);
+        c.op(kCmpIi, {kAnswer, 0});
+        std::vector<size_t> away = {c.skip(kJnz)};
+        c.text(key, kHandle, kSpare);
+        c.answer("UnitGetForce", &c.text_);
+        c.op(kCmpIi, {kAnswer, kDead});
+        away.push_back(c.skip(kJnz));
+
+        c.text(key, kHandle, kSpare, false);
+        c.op(kPsf, {kJob}), c.op(kGetObj, {1});
+        c.call("UnitGetJID", &c.text_);
+        c.mark(kJob, 1);
+        c.op(kSetV4, {kLost, static_cast<int64_t>(all[i])});
+        theirs.push_back(c.skip(kJmp));
+        landAll(away);
+    }
+    nobody.push_back(c.skip(kJmp));
+
+    // >> 2. in the Master class they had, else in the seed's <<
+    landAll(theirs);
+    c.op(kCpyVtoV4, {kFound, kLost});
+    for (size_t k = 0; k < kClasses; ++k) {
+        const std::string job = kMasters[k][0];
+        c.op(kSuspend);
+        const size_t same = c.equals(job, kJob), twin = c.equals(job + kDismountSuffix, kJob), other = c.skip(kJmp);
+        c.land(same), c.land(twin);
+        c.op(kMulIi, {kFound, kLost, static_cast<int64_t>(kClasses)}), c.op(kAddIi, {kFound, kFound, static_cast<int64_t>(kIdents + k)});
+        known.push_back(c.skip(kJmp));
+        c.land(other);
+    }
+    landAll(known);
+    c.drop(kJob);
+    done.push_back(c.skip(kJmp));
+
+    // >> 3. else the next one of the order <<
+    landAll(nobody);
     int64_t step = 0;
-    for (const size_t who : order()) {
+    for (const size_t who : all) {
         const Fighter& x = fighters[who];
         c.op(kSuspend), c.op(kCmpIi, {kNext, step});
         std::vector<size_t> away = {c.skip(kJnz)};
@@ -411,12 +483,13 @@ int64_t placeCode(Script& script) {
         }
         c.op(kSetV4, {kFound, static_cast<int64_t>(who)});
         done.push_back(c.skip(kJmp));
-        for (const size_t jump : away) c.land(jump);
+        landAll(away);
     }
-    for (const size_t jump : done) c.land(jump);
+    landAll(done);
 
+    // >> 4. the group's name <<
     c.op(kSuspend), c.op(kCmpIi, {kFound, kNobody});
-    const size_t nobody = c.skip(kJz);
+    const size_t none = c.skip(kJz);
     c.op(kMulIi, {kFlagSum, kFound, 1024}), c.op(kMulIi, {kFlag, kXArg, 32});   // as addRows names them
     c.op(kAddI, {kFlagSum, kFlagSum, kFlag}), c.op(kAddI, {kFlagSum, kFlagSum, kZArg});
     c.joined(kGroup, kFlagSum);
@@ -440,11 +513,12 @@ int64_t placeCode(Script& script) {
     c.op(kSetV4, {kFound, kNobody}), c.op(kSubIi, {kNext, kNext, 1});
     c.drop(kName);
 
-    c.land(nobody);
+    c.land(none);
     c.op(kItoI64, {kWide, kRowArg}), c.op(kPshV8, {kWide}), c.op(kPsf, {kName}), c.op(kPshVPtr, {0}), c.op(kCallSys, {c.join});
     c.mark(kName, 1);
-    for (const size_t jump : ready) c.land(jump);
+    landAll(ready);
 
+    // >> 5. onto the map <<
     c.op(kSuspend);
     c.text(kEffect, kHandle, kSpare, false);
     for (size_t i = 0; i < std::size(kFlags); ++i) {
@@ -463,18 +537,29 @@ int64_t placeCode(Script& script) {
     c.op(kSuspend);
     c.drop(kName);
 
+    // >> 6. if the spot was taken: again next time <<
     c.op(kCmpIi, {kRowArg, 0});
     const size_t end = c.skip(kJnz);
     c.op(kCmpIi, {kFound, kNobody});
-    const size_t none = c.skip(kJz);
+    std::vector<size_t> kept = {c.skip(kJz)};
     c.joined(kPidPrefix, kFound);
     c.copy(kName, kHandle);
-    c.call("UnitExistOnMap", &c.text_);
-    const size_t came = c.skip(kJLowNz);
-    c.op(kSubIi, {kNext, kNext, 1});   // the spot was taken: again next time
-    c.land(came);
+    c.answer("UnitExistOnMap", &c.text_);
     c.drop(kName);
-    c.land(none);
+    c.op(kCmpIi, {kAnswer, 0});
+    const size_t came = c.skip(kJnz);
+    c.op(kCmpIi, {kLost, kNobody});
+    kept.push_back(c.skip(kJnz));
+    c.op(kSubIi, {kNext, kNext, 1});
+    c.land(came);
+    c.op(kCmpIi, {kLost, kNobody});
+    kept.push_back(c.skip(kJz));
+    c.joined(kMark, kLost);
+    c.op(kPshC4, {1});
+    c.copy(kName, kHandle);
+    c.call("VariableSet");
+    c.drop(kName);
+    landAll(kept);
     c.op(kSuspend), c.op(kPshV4, {kNext});
     c.text(kGroup, kHandle, kSpare);
     c.call("VariableSet");
@@ -482,9 +567,9 @@ int64_t placeCode(Script& script) {
     c.op(kFree, {0, 0}), c.op(kRet, {0});
 
     ScriptFunction f;
-    f.ops = c.ops, f.blocks = c.blocks, f.space = 40, f.locals = true;
-    f.objects = {{'v', 4, ""}};
-    for (const int at : {kHandle, kOther, kSpare, kName}) {
+    f.ops = c.ops, f.blocks = c.blocks, f.space = 48, f.locals = true;
+    f.objects = {{'v', 5, ""}};
+    for (const int at : {kHandle, kOther, kSpare, kName, kJob}) {
         f.objects.insert(f.objects.end(), kString.begin(), kString.end());
         f.objects.push_back({'v', at, ""});
     }
@@ -525,9 +610,13 @@ std::vector<uint8_t> applyScript(const std::vector<uint8_t>& d) {
     script.insertOps(kWaves, place + 1, c.ops);
 
     Code entry(script);
-    entry.op(kSuspend), entry.op(kPshC4, {0});
-    entry.text(kGroup, 12, 8);
-    entry.call("VariableEntry");
+    std::vector<std::string> variables = {kGroup};
+    for (size_t who = 0; who < kRecruits; ++who) variables.push_back(kMark + std::to_string(who));
+    for (const std::string& name : variables) {
+        entry.op(kSuspend), entry.op(kPshC4, {0});
+        entry.text(name, 12, 8);
+        entry.call("VariableEntry");
+    }
     ScriptFunction& f = *script.function(kEntries);
     const size_t end = f.ops.size() - 2;
     script.insertOps(kEntries, end, entry.ops);

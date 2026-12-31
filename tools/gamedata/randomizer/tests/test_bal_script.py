@@ -15,8 +15,9 @@ NAMES = {code: name for name, code in rb.OPS.items()}
 class Machine:
     """Runs one function; the game's commands are the methods below."""
 
-    def __init__(self, script, rows, joined=(), variables=()):
-        """rows: {group: [(who, x, z)]}."""
+    def __init__(self, script, rows, joined=(), variables=(), lost=(), classic=True):
+        """rows: {group: [(who, x, z)]}; lost: {who: their class}."""
+        self.lost, self.classic = dict(lost), classic
         self.script, self.rows, self.joined, self.variables, self.log, self.taken = script, rows, set(joined), dict(variables), [], set()
         self.standing = set()
 
@@ -30,7 +31,16 @@ class Machine:
         self.variables.setdefault(name, value)
 
     def UnitIsJoined(self, pid):
-        return int(pid in self.joined)
+        return int(pid in self.joined or pid in self.lost)
+
+    def GameModeGet(self):
+        return 0 if self.classic else 1
+
+    def UnitGetForce(self, pid):
+        return rb.DEAD if pid in self.lost else 0 if pid in self.joined else -1
+
+    def UnitGetJID(self, pid):
+        return self.lost[pid]
 
     def DisposSingle(self, group, x, z, flags, effect):
         """The game places every row of the group: they come from this tile and end on their row's own, if it is free."""
@@ -87,16 +97,21 @@ class Machine:
                 local[a[0]] = a[1]
             elif op == "iTOi64":
                 local[a[0]] = local[a[1]]
-            elif op in ("MULIi", "SUBIi"):
-                local[a[0]] = local[a[1]] * a[2] if op == "MULIi" else local[a[1]] - a[2]
+            elif op in ("MULIi", "ADDIi", "SUBIi"):
+                local[a[0]] = {"MULIi": local[a[1]] * a[2], "ADDIi": local[a[1]] + a[2], "SUBIi": local[a[1]] - a[2]}[op]
+            elif op == "CpyVtoV4":
+                local[a[0]] = local[a[1]]
             elif op == "ADDi":
                 local[a[0]] = local[a[1]] + local[a[2]]
             elif op == "CpyGtoV4":
-                local[a[0]] = 1 << rb.FLAG_NAMES.index(sections["engineGlobals"][a[1] // 2][0][1])
+                name = sections["engineGlobals"][a[1] // 2][0][1]
+                local[a[0]] = 0 if name == b"Classic" else 1 << rb.FLAG_NAMES.index(name)
             elif op == "CpyRtoV4":
                 local[a[0]] = register
             elif op == "CMPIi":
                 last = local[a[0]] - a[1]
+            elif op == "CMPi":
+                last = local[a[0]] - local[a[1]]
             elif op in ("JMP", "JZ", "JNZ", "JLowNZ"):
                 at += a[0] if {"JMP": True, "JZ": last == 0, "JNZ": last != 0, "JLowNZ": register != 0}[op] else 0
             elif op == "ALLOC":
@@ -110,10 +125,18 @@ class Machine:
             elif op == "FREE":
                 local[a[0]] = None
             elif op == "CALLSYS":
-                self.system(sections["used"][a[0]][1][1], stack, local)
+                name = sections["used"][a[0]][1][1]
+                if name == b"opEquals":
+                    register = int(local[stack.pop()[1]] == stack.pop())
+                else:
+                    self.system(name, stack, local)
             elif op == "CALLBND":
                 item = sections["imports"][a[0]]
+                target = stack.pop() if item[2] == rs.TEXT else None   # a text it returns goes there
                 register = getattr(self, item[1][1].decode())(*[stack.pop() for _ in range(item[3][1])])
+                if target:
+                    assert local.get(target[1]) is None
+                    local[target[1]] = register
             else:
                 assert op == "SUSPEND", op
         raise AssertionError("it never ends")
@@ -206,6 +229,41 @@ class TestBalScriptInGame(unittest.TestCase):
         m.waves(first[:2])
         self.assertEqual([x[0] for x in m.log], [rb.PID_PREFIX + str(k) for k in rb.order(5)[:2]])
 
+    def number(self, ident, job):
+        return rb.PID_PREFIX + str(len(rb.IDENTS) + rb.IDENTS.index(ident) * len(rb.CLASSES) + rb.CLASSES.index(job))
+
+    def test_lost(self):
+        """On Classic they come before the others, each once."""
+        gates = [spot for spot in self.wave if spot[1] == 0][::4]
+        away = [rb.IDENTS[k] for k in rb.order(5)[:3]]
+        jobs = ["JID_ドルイド", "JID_ザ・ブレイド", "JID_グレートナイト" + rc.DISMOUNT_SUFFIX]   # [Druid], [The Blade], [Great Knight]
+        lost = {self.pids[i]: job for i, job in zip(away, jobs)}
+        theirs = [self.number(away[0], jobs[0]), rb.PID_PREFIX + str(rb.IDENTS.index(away[1])), self.number(away[2], "JID_グレートナイト")]
+        rest = [rb.PID_PREFIX + str(k) for k in rb.order(5)[3:]]
+        for classic, expected in ((True, theirs + rest), (False, rest)):
+            m = Machine(rs.read(self.out), self.rows, lost=lost, classic=classic)
+            m.waves(gates)
+            self.assertEqual([x[0] for x in m.log], expected[:len(gates)])
+
+    def test_lost_later(self):
+        """At the next gate, or the one after if their spot is taken."""
+        gates = [spot for spot in self.wave if spot[1] == 0][::4]
+        m = Machine(rs.read(self.out), self.rows, self.pids.values())
+        m.waves(gates[:1])
+        m.lost[self.pids["Kai"]] = "JID_ワイズマン"   # [Wiseman]
+        m.taken.add(gates[1][2:])
+        m.waves(gates[1:4])
+        self.assertEqual([x[0] for x in m.log], [self.own(gates[0])[0], self.number("Kai", "JID_ワイズマン"), self.own(gates[3])[0]])
+        self.assertEqual(m.variables["Bal"], 68)
+
+    def test_every_class(self):
+        script, gate = rs.read(self.out), self.wave[0]
+        for ident in rb.RECRUITS[::7]:
+            for job in rb.CLASSES:
+                m = Machine(script, self.rows, lost={self.pids[ident]: job})
+                m.waves([gate])
+                self.assertEqual(m.log, [(self.number(ident, job), *gate[2:])])
+
     def test_lords(self):
         """Never beside a row of their own."""
         gates = [spot for spot in self.wave * 2 if spot[1] == 0]
@@ -236,9 +294,10 @@ class TestBalScriptInGame(unittest.TestCase):
         spots = {spot[2:] for spot in self.wave if spot[1] == 0}
         self.assertEqual((len(spots), len(self.wave)), (9, 122))
         for who, x in enumerate(self.fighters):
+            paired = who in (rb.PAIR, rb.PAIR + 1)
             for spot in spots:
                 rows = self.rows.get(rb.groupName(who, *spot), [])
-                self.assertEqual(rows[:1], [(x.pid, *spot)] if who <= rb.PAIR else [])
+                self.assertEqual(rows[:1], [] if paired and who != rb.PAIR else [(x.pid, *spot)])
                 self.assertEqual([q[0] for q in rows[1:]], [self.fighters[who + 1].pid] if who == rb.PAIR else [])
         for spot in self.wave:
             self.assertEqual(self.rows[spot[0] + str(spot[1])], [self.own(spot)])
