@@ -1,4 +1,4 @@
-// >> second records of the recruitable characters and five more ([rand] randomize_bal), made from the finished files after every other part <<
+// >> second records of the recruitable characters and five more, made from the finished files after every other part <<
 #include <zstd.h>
 
 #include <sstream>
@@ -9,19 +9,19 @@
 namespace nxrt::games::ObeliskChamber::randomizer {
 
 namespace {
-// >> the recruitable characters of the pool, by the Master class their level-up plan ends in <<
+// >> the recruitable characters of the pool; master class chosen based on seed <<
 constexpr const char* kMasters[][2] = {
     {"JID_\xe3\x82\xbd\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Max Dit Lou Naz Guj Gra"},   // JID_ソードマスター [Swordmaster]
     {"JID_\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc\xe3\x82\xa2\xe3\x83\xbc\xe3\x83\x81", "Pet Lil Ini Asw"},   // JID_マスターアーチ [Bow Adept]
     {"JID_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc", "Hur Esm Seo Kra"},   // JID_ホーリーランサー [Sentinel]
-    {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Bon Sci Cle"},   // JID_ハイエピタフ [High Savant]
+    {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Bon Sci"},   // JID_ハイエピタフ [High Savant]
     {"JID_\xe3\x83\x9c\xe3\x82\xa6\xe3\x83\x8a\xe3\x82\xa4\xe3\x83\x88", "Hal"},   // JID_ボウナイト [Bow Knight]
     {"JID_\xe3\x82\xb7\xe3\x83\xa3\xe3\x83\x89\xe3\x83\xbc\xe3\x82\xb7\xe3\x83\xbc\xe3\x82\xab\xe3\x83\xbc", "Die Urs Led Pep Nuz Kir"},   // JID_シャドーシーカー [Shadow Seeker]
     {"JID_\xe3\x83\x88\xe3\x83\xaa\xe3\x83\x83\xe3\x82\xaf\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Tal"},   // JID_トリックスター [Trickster]
     {"JID_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Bel Mic Sim Dai Zac Maj Tah"},   // JID_バトルマスター [Battlemaster]
     {"JID_\xe3\x83\x95\xe3\x82\xa9\xe3\x83\xbc\xe3\x83\x88\xe3\x83\xac\xe3\x82\xb9", "Gol Jas"},   // JID_フォートレス [Castle Knight]
     {"JID_\xe3\x83\x90\xe3\x83\x88\xe3\x83\xab\xe3\x83\xa2\xe3\x83\xb3\xe3\x82\xaf", "Moo Tro Noc"},   // JID_バトルモンク [War Monk]
-    {"JID_\xe3\x83\x89\xe3\x83\xab\xe3\x82\xa4\xe3\x83\x89", "Dan Fab Anh Kou Mys"},   // JID_ドルイド [Druid]
+    {"JID_\xe3\x83\x89\xe3\x83\xab\xe3\x82\xa4\xe3\x83\x89", "Dan Fab Anh Kou"},   // JID_ドルイド [Druid]
     {"JID_\xe3\x83\xaf\xe3\x82\xa4\xe3\x82\xba\xe3\x83\x9e\xe3\x83\xb3", "Tia Orh Oly Sar Sop"},   // JID_ワイズマン [Wiseman]
     {"JID_\xe8\xa6\x9a\xe8\x80\x85", "Yan"},   // JID_覚者 [Awakened]
     {"JID_\xe3\x82\xaa\xe3\x83\xaa\xe3\x83\x8f\xe3\x83\xab\xe3\x83\x87\xe3\x82\xa3\xe3\x82\xa2", "Kai Gat Iio Hri"},   // JID_オリハルディア [Orichaldia]
@@ -33,11 +33,11 @@ constexpr const char* kMasters[][2] = {
     {"JID_\xe3\x83\x89\xe3\x83\xa9\xe3\x82\xb4\xe3\x83\xb3\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Set Lys"},   // JID_ドラゴンマスター [Bau Lord]
     {"", "Ven"},   // his plan ends below it
 
-    // >> five who can't be recruited; they come after the others, the last two together <<
+    // >> story minibosses (plus iliana/yanjin)<<
     {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Lin"},   // JID_ハイエピタフ [High Savant]
     {"", "Bjo Lyr Ish Gan"},
 };
-constexpr size_t kIdents = 69, kRecruits = 64, kPair = 67;
+constexpr size_t kIdents = 67, kRecruits = 62, kPair = 65;
 constexpr size_t kClasses = 20;   // the first lines of kMasters
 constexpr const char* kStrong = "SID_\xe5\xbc\xb7\xe6\x95\xb5";   // SID_強敵 [formidable foe]; the icon by the portrait and more experience, no stats
 constexpr uint8_t kNamedDeath = 3;   // as the named ones there; a soldier has 0
@@ -296,7 +296,6 @@ enum Op : uint8_t {
     kSuspend = 63, kAlloc = 64, kFree = 65, kGetObj = 68, kSetV4 = 77, kCpyVtoV4 = 80, kCpyRtoV4 = 85, kCpyGtoV4 = 87, kPga = 98, kVar = 100, kAddI = 115,
     kAddIi = 130, kSubIi = 131, kMulIi = 132, kItoI64 = 147, kPshV8 = 179, kJLowNz = 188
 };
-// >> the new function's variables and arguments <<
 constexpr int kHandle = 4, kOther = 8, kSpare = 12, kName = 16, kNext = 20, kFound = 24, kWide = 28, kFlagSum = 32, kFlag = 36, kAnswer = 40, kLost = 44, kJob = 48;
 constexpr int kRowArg = -1, kXArg = -2, kZArg = -3;
 constexpr int kNobody = 9999;
@@ -305,7 +304,6 @@ constexpr int kWaveX = 12, kWaveZ = 28, kWaveRow = 52;
 
 const ScriptTokens kString = {{'b', 'o', ""}, {'s', 0, "string"}, {'s', 0, ""}};
 
-// >> instructions for a new function; the numbers in the calls are the script's own <<
 struct Code {
     Script& script;
     std::vector<ScriptOp> ops;
@@ -415,7 +413,7 @@ int64_t placeCode(Script& script) {
     std::vector<size_t> done = {c.skip(kJnz)};
     c.variable(kGroup, kNext);
 
-    // >> 1. on Classic: who is gone for good <<
+    // >> 1. Classic <<
     script.addItem(Script::kImports, {{'b', 'f', ""}, {'s', 0, "GameModeGet"}, c.number_, {'v', 0, ""}, {'v', 5, ""}, {'b', 0, ""}, {'s', 0, ""}, {'s', 0, "BmapCommon"}});
     const ScriptToken constant = script.typeOf(Script::kInt, Script::kReadOnly);
     c.answer("GameModeGet");

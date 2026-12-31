@@ -22,7 +22,7 @@ on() { [ "${s[$1]:-off}" != off ]; }
 
 o="$ROOT/$n"; rm -rf "$o"; mkdir -p "$o/py" "$o/cc"
 echo "$line" > "$o/setting"
-args=(--seed "${s[seed]}" --eshmel "${s[eshmel]:-off}" -o "$o/py/Person.bin" --o-growth "$o/py/Growth.bin" --o-item "$o/py/Item.bin" --o-dispos "$o/py/dispos" --o-skill "$o/py/Skill.bin")
+args=(--seed "${s[seed]}" --eshmel "${s[eshmel]:-off}" -o "$o/py/Person.bin" --o-growth "$o/py/Growth.bin" --o-item "$o/py/Item.bin" --o-dispos "$o/py/dispos" --o-skill "$o/py/Skill.bin" --o-scripts "$o/py/scripts")
 [ -n "${s[force]}" ] && args+=(--force "${s[force]}")
 if on units; then
   args+=(--o-assets "$o/py/AssetTable.bin" --o-animset "$o/py/AnimSet.bin" --o-motions "$o/py/motions" --o-profile "$o/py/Profile.bin" --o-msg "$o/py/msg" --o-rigs "$o/py/rigs" --o-kasumi "$o/py/kasumi" --o-voices "$o/py/voices" --o-models "$o/py/models" --show SC00_05 -v)
@@ -51,9 +51,7 @@ on duels && args+=(--duels --o-msg "$o/py/msg")
 on subquests && args+=(--subquests --o-subquest "$o/py/Subquest.bin")
 on enemydrops && args+=(--drops)
 on crates && args+=(--crates)
-on bal && args+=(--bal)
 on searches && args+=(--searches --o-gmap "$o/py/Gmap.bin")
-{ on gifts || on mapchests || on arts || on bal; } && args+=(--o-scripts "$o/py/scripts")
 
 python3 -I "$HERE/../../randomize_units.py" "$R" "${args[@]}" 2>&1 | sed "s#$o#OUT#g" > "$o/py.log"
 py=${PIPESTATUS[0]}

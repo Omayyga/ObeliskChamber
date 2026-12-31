@@ -1,4 +1,4 @@
-"""Second records of the recruitable characters and five more ([rand] randomize_bal), made from the finished files after every other part.
+"""Second records of the recruitable characters and five more, made from the finished files after every other part.
 Runtime twin: runtime/games/ObeliskChamber/randomizer/Randomise_Bal/Randomise_Bal.cpp.
 """
 import re
@@ -12,19 +12,19 @@ from ..common import F_AID, F_CARRY, F_FORCED, F_GENDER, F_IDENT, F_NAME, F_PERS
 from ..place import BASE_RECORD, F_DEATH, WHITE_SPELLS, lineDraw
 from ..spells import _array, write_arrays
 
-# >> the recruitable characters of the pool, by the Master class their level-up plan ends in <<
+# >> the recruitable characters of the pool; master class chosen based on seed <<
 MASTERS = {
     "JID_ソードマスター": "Max Dit Lou Naz Guj Gra",   # [Swordmaster]
     "JID_マスターアーチ": "Pet Lil Ini Asw",   # [Bow Adept]
     "JID_ホーリーランサー": "Hur Esm Seo Kra",   # [Sentinel]
-    "JID_ハイエピタフ": "Bon Sci Cle",   # [High Savant]
+    "JID_ハイエピタフ": "Bon Sci",   # [High Savant]
     "JID_ボウナイト": "Hal",   # [Bow Knight]
     "JID_シャドーシーカー": "Die Urs Led Pep Nuz Kir",   # [Shadow Seeker]
     "JID_トリックスター": "Tal",   # [Trickster]
     "JID_バトルマスター": "Bel Mic Sim Dai Zac Maj Tah",   # [Battlemaster]
     "JID_フォートレス": "Gol Jas",   # [Castle Knight]
     "JID_バトルモンク": "Moo Tro Noc",   # [War Monk]
-    "JID_ドルイド": "Dan Fab Anh Kou Mys",   # [Druid]
+    "JID_ドルイド": "Dan Fab Anh Kou",   # [Druid]
     "JID_ワイズマン": "Tia Orh Oly Sar Sop",   # [Wiseman]
     "JID_覚者": "Yan",   # [Awakened]
     "JID_オリハルディア": "Kai Gat Iio Hri",   # [Orichaldia]
@@ -36,7 +36,7 @@ MASTERS = {
     "JID_ドラゴンマスター": "Set Lys",   # [Bau Lord]
     None: "Ven",   # his plan ends below it
 }
-# >> five who can't be recruited; they come after the others, the last two together <<
+# >> story minibosses (plus iliana/yanjin)<<
 OTHERS = {"JID_ハイエピタフ": "Lin", None: "Bjo Lyr Ish Gan"}   # [High Savant]
 RECRUITS = " ".join(MASTERS.values()).split()
 IDENTS = RECRUITS + " ".join(OTHERS.values()).split()
@@ -214,7 +214,6 @@ def addRows(data, fighters):
 
 
 class _Code:
-    """Instructions for a new function; the numbers in the calls are the script's own."""
 
     def __init__(self, script):
         self.script, self.ops, self.blocks = script, [], []
@@ -311,7 +310,7 @@ OPS = {"PshV4": 3, "PSF": 4, "CALL": 9, "RET": 10, "JMP": 11, "JZ": 12, "JNZ": 1
        "ALLOC": 64, "FREE": 65, "GETOBJ": 68, "SetV4": 77, "CpyVtoV4": 80, "CpyRtoV4": 85, "CpyGtoV4": 87, "PGA": 98, "VAR": 100, "iTOi64": 147, "PshV8": 179,
        "JLowNZ": 188, "PshVPtr": 48}
 LONG = ("t", (("v", 0x47), ("b", 0)))
-# >> the new function's variables <<
+
 HANDLE, OTHER, SPARE, NAME, NEXT, FOUND, WIDE, FLAGS, FLAG, ANSWER, LOST, JOB = range(4, 52, 4)
 NOBODY = 9999
 ROW_ARG, X_ARG, Z_ARG = -1, -2, -3
@@ -338,7 +337,7 @@ def placeCode(script, seed, pids):
     done = [c.skip("JNZ")]
     c.number(GROUP, NEXT)
 
-    # >> 1. on Classic: who is gone for good <<
+    # >> 1. Classic <<
     script.addItem("imports", GET_MODE)
     c.answer("GameModeGet")
     c.op("CpyGtoV4", FLAG, 2 * script.addItem("engineGlobals", CLASSIC) + 1)

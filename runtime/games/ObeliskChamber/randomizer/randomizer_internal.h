@@ -195,7 +195,6 @@ struct Settings {
     bool drops = false;   // randomize_enemydrops
     bool crates = false;
     bool searches = false;
-    bool bal = false;
 };
 
 // >> modes of randomize_stats and randomize_growths <<

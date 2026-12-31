@@ -88,9 +88,9 @@ KASUMI_EYE_VALUES = (("EyeGradationBottomColor", (0x3f42a993, 0x3f3bc6a8, 0x3ee5
                      ("BlackEyeEmissionIntensity", (0x40c00000,)))   # 6.0; the plain head has 1.0
 
 
-def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, cutscene_faces=CUTSCENE_FACES, kasumi=(), generals=None, others=True, undead=None):
+def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, cutscene_faces=CUTSCENE_FACES, kasumi=(), generals=None, others=True):
     """The looks and portraits. Returns (bytes, what changed); steps 3, 4 and 8 need swaps (units.asset_swaps).
-    others: off with the units, when only my eshmel is new: step 5 alone; undead: steps 2 and 7 too.
+    others: off with the units: steps 2, 5 and 7 alone.
 
     1. Those with only an Underworld look get a living one: an untinted portrait, no keyword on the plain look.
     2. Those in forms get an Underworld look: a tinted copy of their portrait.
@@ -116,11 +116,8 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
         word, arr = b.u32(rec + f_cond), b.ptr(rec + f_cond + 8)
         return [] if arr is None else [strings(arr + (word >> 16) * i) for i in range(word & 0xFFFF)]
 
-    undead = others if undead is None else undead
     if not others:
         looks, cutscene_faces = [], []
-    if not undead:
-        forms = []
     entries = list(assets.records())
     conds = {rec: alts(rec) for rec in entries}
     fids = {}
@@ -278,7 +275,7 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
         if aid not in part3 and any(b.string(r + f_look) == l3 and len(alt) == 2 and alt[0] == aid for r in entries for alt in conds[r]):
             part3[aid] = l3
 
-    for aid, l3 in part3.items() if undead else ():
+    for aid, l3 in part3.items():
         u = underworld_look(aid)
         src = fids.get("FID_" + l3)
         uw = face_source(u) if u else None
@@ -307,7 +304,7 @@ def apply_assets(data, looks=LIVING_LOOKS, forms=UNDERWORLD_FORMS, swaps=None, c
             changes.append("look entry %d: not in Part 3" % i)
 
     # >> an Underworld look without the keyword gets it: Sha Lan's <<
-    for r in entries if undead and template is not None else ():
+    for r in entries if template is not None else ():
         if b.string(r + f_look) and not strings(r + f_kw) and any(
                 len(alt) == 2 and alt[0].startswith("AID_") and alt[1] == UNDERWORLD for alt in conds[r]):
             e.u32(r + f_kw, (e.u32(r + f_kw) & 0xFFFF0000) | 1)

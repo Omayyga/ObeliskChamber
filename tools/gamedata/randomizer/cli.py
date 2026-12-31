@@ -506,10 +506,9 @@ def assets_main(a, files, person, mapping, looks):
 
 
 def kasumi_assets_main(a, files, looks):
-    """Units off: only Kasumi's look, and with --bal the Underworld looks."""
-    assets, changes = apply_assets(files.vanilla("AssetTable.bin"), kasumi=looks, others=False, undead=a.bal)
-    if a.bal:
-        print(part3_line(changes))
+    """Units off: only Kasumi's look and the Underworld ones."""
+    assets, changes = apply_assets(files.vanilla("AssetTable.bin"), kasumi=looks, others=False)
+    print(part3_line(changes))
     print(assets_line(changes, assets))
     assets, outfits = apply_outfits(assets, [], [])
     print(outfit_line(outfits, assets))
@@ -690,7 +689,7 @@ def main(argv=None):
                                                                    "Full Rand.)")
     ap.add_argument("--spell-uses", action="store_true", help="as [rand] randomize_spell_uses = on")
     ap.add_argument("--o-item", help="with --diadems, --spells, --spell-uses, --shops or --crates: write the edited Item.bin here")
-    ap.add_argument("--o-dispos", help="with --spells, --classes, --duels or --drops: write each edited Dispos/*.bin here")
+    ap.add_argument("--o-dispos", help="write each edited Dispos/*.bin here")
 
     ap.add_argument("--classes", action="store_true", help="as [rand] randomize_classes = on")
     ap.add_argument("--o-job", help="with --classes: write the edited Job.bin here")
@@ -714,13 +713,12 @@ def main(argv=None):
     ap.add_argument("--drops", action="store_true", help="as [rand] randomize_enemydrops = on")
     ap.add_argument("--crates", action="store_true", help="as [rand] randomize_crates = on (writes --o-item)")
     ap.add_argument("--searches", action="store_true", help="as [rand] randomize_searches = on")
-    ap.add_argument("--bal", action="store_true", help="as [rand] randomize_bal = on")
     ap.add_argument("--o-gmap", help="with --searches: write the edited Gmap.bin here")
     ap.add_argument("--o-subquest", help="with --subquests: write the edited Subquest.bin here")
 
     ap.add_argument("--gifts", action="store_true", help="as [rand] randomize_gifts = on")
     ap.add_argument("--mapchests", action="store_true", help="as [rand] randomize_mapchests = on")
-    ap.add_argument("--o-scripts", help="with --gifts, --mapchests, --arts or --bal: write each edited script here, as "
+    ap.add_argument("--o-scripts", help="write each edited script here, as "
                                         "<bmap|hub>/<name>.bin, decompressed")
     ap.add_argument("--o-gifts", help="with --gifts: write the edited Facility.bin, Reward.bin and SideStory.bin here")
     ap.add_argument("-v", action="store_true", help="list every record changed")
@@ -749,8 +747,7 @@ def run(a):
     place_map_main(a, files, crowd)
     edited = parts_main(a, files, edited, look, mapping, [place.ident for place in crowd])
 
-    if a.bal:
-        edited = balMain(a, files, edited)
+    edited = balMain(a, files, edited)
 
     if a.no_units:
         kasumi_assets_main(a, files, looks)

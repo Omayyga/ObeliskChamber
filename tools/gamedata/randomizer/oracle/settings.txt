@@ -129,10 +129,10 @@ seed=9 force=Ksm=Ksm eshmel=hood units=on
 seed=9 force=Ksm=Ksm eshmel=on units=on
 seed=11 eshmel=on units=on spells=full classes=on duels=on enemydrops=on
 seed=10 force=Ksm=Kon eshmel=on units=on duels=on enemydrops=on
-# >> bal: alone, with their own classes, with rolled ones, with everything on <<
-seed=21 bal=on
-seed=22 units=on bal=on
-seed=23 classes=on bal=on
-seed=24 spells=full personal=random arts=full enemydrops=on bal=on
-seed=25 eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on crates=on searches=on bal=on
-seed=26 force=Kai=Ksm eshmel=hood units=on bal=on
+# >> the second records: units off, their own classes, rolled ones, everything on <<
+seed=21 searches=on
+seed=22 units=on
+seed=23 classes=on
+seed=24 spells=full personal=random arts=full enemydrops=on
+seed=25 eshmel=on units=on diadems=on spells=full spell_uses=on classes=on stats=class growths=class personal=random personal_fit=class chests=on shops=on boxdrops=on gifts=on mapchests=on townitems=on arts=full duels=on subquests=on enemydrops=on crates=on searches=on
+seed=26 force=Kai=Ksm eshmel=hood units=on

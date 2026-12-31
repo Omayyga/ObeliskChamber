@@ -35,10 +35,10 @@ class TestBal(unittest.TestCase):
         self.assertEqual(ge.Editor(out).build(), out)
         g = gb.GameDataBin(out)
         got = [g.record(g.table("個人"), r) for r in g.table("個人").records()]
-        self.assertEqual([r["$key"] for r in got], ["PID_カイ", rpl.BASE_RECORD, "PID_SC00_15_Bal_48", "PID_SC00_15_Bal_42"])
-        self.assertEqual(got[2], {"$key": "PID_SC00_15_Bal_48", "名前": "MPID_Kai", "識別子": "Kai", "アセットフラグ": "AID_カイ",
+        self.assertEqual([r["$key"] for r in got], ["PID_カイ", rpl.BASE_RECORD, "PID_SC00_15_Bal_46", "PID_SC00_15_Bal_40"])
+        self.assertEqual(got[2], {"$key": "PID_SC00_15_Bal_46", "名前": "MPID_Kai", "識別子": "Kai", "アセットフラグ": "AID_カイ",
                                   "兵種": "JID_ドルイド", "プロフィール": "PRF_カイ", "性別": 2, "HP": 0, "強制スキル": [rb.STRONG], "死亡タイプ": 3})
-        self.assertIn("PID_SC00_15_Bal_42", [name for _, name in g.labels])
+        self.assertIn("PID_SC00_15_Bal_40", [name for _, name in g.labels])
 
     def test_rows(self):
         names = (rb.F_PERSON, *rb.F_CARRY[:2])
@@ -65,8 +65,8 @@ class TestBal(unittest.TestCase):
         before, after = gb.GameDataBin(data).dump()["配置"], gb.GameDataBin(out).dump()["配置"]
         shown = (rb.F_PERSON, *rb.F_CARRY[:2], rb.F_ATTACK, rb.F_ATTACK_ARG, rb.F_MOVE, rb.F_X, rb.F_Z, rb.F_TURNED)
         x, z, turned = 1, 2, 4
-        for who, row in enumerate((("PID_SC00_15_Bal_48", "IID_銀の剣", None, "AI_AT_Attack", None, "AI_MV_Hero"),
-                                   ("PID_SC00_15_Bal_42", "IID_オーラ", "IID_リカバー", "AI_AT_HealToAttack", "1", "AI_MV_Hero"))):   # [Recover]
+        for who, row in enumerate((("PID_SC00_15_Bal_46", "IID_銀の剣", None, "AI_AT_Attack", None, "AI_MV_Hero"),
+                                   ("PID_SC00_15_Bal_40", "IID_オーラ", "IID_リカバー", "AI_AT_HealToAttack", "1", "AI_MV_Hero"))):   # [Recover]
             self.assertEqual([tuple(r.get(n) for n in shown) for r in after.pop(rb.groupName(who, x, z))], [(*row, x, z, turned)])
         copies = {"BS30": before["BS3"][0], "BS31": before["BS3"][1], "BS20": before["BS2"][0]}
         self.assertEqual(after, {**before, **{name: [{**row, "$key": name}] for name, row in copies.items()}})
@@ -94,15 +94,15 @@ class TestBalInGame(unittest.TestCase):
 
     def check(self, seed, classes, person):
         fighters = rb.drawFighters(person, seed, self.jobs, self.weapons, classes)
-        self.assertEqual([x.ident for x in fighters[:69]], rb.IDENTS)
-        self.assertEqual([(x.ident, x.job) for x in fighters[69:]], [(ident, job) for ident in rb.RECRUITS for job in rb.CLASSES])
-        self.assertEqual([x.pid for x in fighters], [rb.PID_PREFIX + str(i) for i in range(69 + 64 * 20)])
+        self.assertEqual([x.ident for x in fighters[:67]], rb.IDENTS)
+        self.assertEqual([(x.ident, x.job) for x in fighters[67:]], [(ident, job) for ident in rb.RECRUITS for job in rb.CLASSES])
+        self.assertEqual([x.pid for x in fighters], [rb.PID_PREFIX + str(i) for i in range(67 + 62 * 20)])
         b = gb.GameDataBin(person)
         sex = gb.HEADER + b.table("個人").field("性別").off   # [person], [sex]
         for x in fighters:
             job = self.jobs.by_key[x.job]
             self.assertEqual(job.tier, rc.MASTER)
-            if classes and x in fighters[:69]:
+            if classes and x in fighters[:67]:
                 self.assertTrue(job.sex != rc.FEMALE or b.d[sex + x.rec] == rc.FEMALE, x.job)
             if x.items[0] in rb.ARMS:
                 self.assertTrue(self.weapons.by_key[x.items[0]].usable(job, job.least))
@@ -131,7 +131,7 @@ class TestBalInGame(unittest.TestCase):
 
     def test_only_theirs_are_new(self):
         fighters = self.check(5, True, self.person)
-        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 1349), (self.map, rb.addRows, "配置", 1349 * 9 + 122)):   # [person], [placement]
+        for data, edit, name, count in ((self.person, rb.addPeople, "個人", 1307), (self.map, rb.addRows, "配置", 1307 * 9 + 122)):   # [person], [placement]
             out = edit(data, fighters)
             self.assertEqual(ge.Editor(out).build(), out)
             old, new = gb.GameDataBin(data), gb.GameDataBin(out)
@@ -158,7 +158,7 @@ class TestBalInGame(unittest.TestCase):
 
     def test_looks(self):
         """With the units off too, each has an Underworld look."""
-        b = gb.GameDataBin(ra.apply_assets(self.load("AssetTable.bin"), others=False, undead=True)[0])
+        b = gb.GameDataBin(ra.apply_assets(self.load("AssetTable.bin"), others=False)[0])
         t = b.table("アセットテーブル")   # [asset table]
         at = t.field("条件").off
         looks = set()

@@ -48,7 +48,7 @@ const std::map<std::string, std::vector<std::string>> kSettings = {
     {"personal", {"off", "shuffle", "random"}}, {"personal_fit", {"random", "class"}},
     {"chests", {"off", "on"}}, {"shops", {"off", "on"}}, {"boxdrops", {"off", "on"}}, {"gifts", {"off", "on"}}, {"mapchests", {"off", "on"}},
     {"townitems", {"off", "on"}}, {"arts", {"off", "shuffle", "full"}}, {"duels", {"off", "on"}}, {"subquests", {"off", "on"}},
-    {"enemydrops", {"off", "on"}}, {"crates", {"off", "on"}}, {"searches", {"off", "on"}}, {"bal", {"off", "on"}},
+    {"enemydrops", {"off", "on"}}, {"crates", {"off", "on"}}, {"searches", {"off", "on"}},
 };
 
 // >> a misspelt setting must fail, not run as something else <<

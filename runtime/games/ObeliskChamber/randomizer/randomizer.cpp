@@ -509,7 +509,6 @@ void randomizer_install() {
     g_set.drops = config_get_bool("rand", "randomize_enemydrops", false);
     g_set.crates = config_get_bool("rand", "randomize_crates", false);
     g_set.searches = config_get_bool("rand", "randomize_searches", false);
-    g_set.bal = config_get_bool("rand", "randomize_bal", false);
 
     const bool items = g_set.chests || g_set.shops || g_set.boxdrops || g_set.townitems || g_set.subquests || g_set.crates;
     const bool gifts = g_set.gifts || g_set.mapchests;
@@ -521,7 +520,7 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: randomize_eshmel = \"%s\" is not off, on or hood: off", eshmel.c_str());
 
     if (!g_set.on && !g_set.eshmel && !g_set.diadems && !g_set.spells && !g_set.spell_uses && !g_set.classes && !stats && !g_set.personal &&
-        !items && !gifts && !g_set.arts && !g_set.duels && !g_set.drops && !g_set.searches && !g_set.bal)
+        !items && !gifts && !g_set.arts && !g_set.duels && !g_set.drops && !g_set.searches)
         return;
 
     const std::string seed = trim(config_get_str("rand", "randomize_seed", "0"));
@@ -602,8 +601,7 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to edit the subquest rewards");
 
     // >> the spells, and the weapons other parts read; before Person.bin in path order <<
-    if ((g_set.spells || g_set.spell_uses || g_set.classes || g_set.gifts || g_set.duels || g_set.drops || g_set.bal || placeDraws()) &&
-        !add_edit(&match_item, &edit_item, some({{placeDraws(), "the second Eshmel"}, {g_set.bal, "bal"}, {g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
+    if (!add_edit(&match_item, &edit_item, some({{placeDraws(), "the second Eshmel"}, {true, "bal"}, {g_set.spells != 0, "spells"}, {g_set.spell_uses, "spell cast limits"}, {g_set.classes, "classes"}, {g_set.gifts, "gifts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Item.bin");
 
     // >> Item.bin goes on: shops, crates, then the unbound copies <<
@@ -620,8 +618,7 @@ void randomizer_install() {
         NXLOG_W(kTag, "randomizer: too late to add the lords' own weapons' unbound copies");
 
     // >> the classes, and what other parts read of Job.bin <<
-    if ((g_set.classes || g_set.stats || g_set.growths || g_set.personal || g_set.gifts || g_set.arts || g_set.duels || g_set.drops || g_set.bal || placeDraws()) &&
-        !add_edit(&match_job, &edit_job, some({{placeDraws(), "the second Eshmel"}, {g_set.bal, "bal"}, {g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
+    if (!add_edit(&match_job, &edit_job, some({{placeDraws(), "the second Eshmel"}, {true, "bal"}, {g_set.classes, "classes"}, {stats, "stats"}, {g_set.personal != 0, "personal skills"}, {g_set.gifts, "gifts"}, {g_set.arts != 0, "combat arts"}, {g_set.duels, "duels"}, {g_set.drops, "enemy drops"}})))
         NXLOG_W(kTag, "randomizer: too late to edit Job.bin: classes are not randomized");
 
     // >> read before its edits <<
@@ -656,13 +653,13 @@ void randomizer_install() {
                                (g_set.chests ? ", chests" : "") + (g_set.shops ? ", shops" : "") + (g_set.boxdrops ? ", box drops" : "") + (g_set.townitems ? ", town pickups" : "") + (g_set.subquests ? ", subquests" : "") + (g_set.crates ? ", crates" : "") + (g_set.searches ? ", searches" : "") +
                                (g_set.gifts ? ", gifts" : "") + (g_set.mapchests ? ", map chests" : "") +
                                (g_set.arts ? ", combat arts (" + art_mode_name(g_set.arts) + ")" : "") + (g_set.duels ? ", duels" : "") +
-                               (g_set.drops ? ", enemy drops" : "") + (g_set.bal ? ", bal" : "");
+                               (g_set.drops ? ", enemy drops" : "");
 
     if (!g_set.on) {
         const bool ok = (!g_set.diadems && !g_set.spells && !g_set.classes && !stats && !g_set.personal && !g_set.gifts && !g_set.arts &&
                          !g_set.duels) ||
                         add_edit(&match_person, &edit_person, person);
-        if (g_set.bal && !addBal()) NXLOG_W(kTag, "randomizer: too late to add bal");
+        if (!addBal()) NXLOG_W(kTag, "randomizer: too late to add bal");
         NXLOG_I(kTag, "randomizer: units off, seed %" PRIu64 "%s%s", g_set.seed, extras.c_str(),
                 ok ? " (the GameData files are edited as they load)" : ": too late to edit the files, applies at the next start");
         msg_names_install();
@@ -688,7 +685,7 @@ void randomizer_install() {
 
     const bool ok = add_edit(&match_person, &edit_person, person) &&
                     add_edit(&match_assets, &edit_assets, {"units"}, true);
-    if (g_set.bal && !addBal()) NXLOG_W(kTag, "randomizer: too late to add bal");
+    if (!addBal()) NXLOG_W(kTag, "randomizer: too late to add bal");
     NXLOG_I(kTag, "randomizer: on, seed %" PRIu64 "%s%s%s%s%s", g_set.seed, g_set.force.empty() ? "" : ", forced ", g_set.force.c_str(),
             g_set.eshmel == 2 ? ", second Eshmel (hood)" : g_set.eshmel ? ", second Eshmel" : "", extras.c_str(),
             ok ? " (GameData/Person.bin and AssetTable.bin are edited as they load)" : ": too late to edit the files, applies at the next start");
