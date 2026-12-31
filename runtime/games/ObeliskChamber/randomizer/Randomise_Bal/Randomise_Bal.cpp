@@ -11,7 +11,7 @@ namespace nxrt::games::ObeliskChamber::randomizer {
 namespace {
 // >> the recruitable characters of the pool; master class chosen based on seed <<
 constexpr const char* kMasters[][2] = {
-    {"JID_\xe3\x82\xbd\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Max Dit Lou Naz Guj Gra"},   // JID_ソードマスター [Swordmaster]
+    {"JID_\xe3\x82\xbd\xe3\x83\xbc\xe3\x83\x89\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc", "Max Dit Lou Naz Guj"},   // JID_ソードマスター [Swordmaster]
     {"JID_\xe3\x83\x9e\xe3\x82\xb9\xe3\x82\xbf\xe3\x83\xbc\xe3\x82\xa2\xe3\x83\xbc\xe3\x83\x81", "Pet Lil Ini Asw"},   // JID_マスターアーチ [Bow Adept]
     {"JID_\xe3\x83\x9b\xe3\x83\xbc\xe3\x83\xaa\xe3\x83\xbc\xe3\x83\xa9\xe3\x83\xb3\xe3\x82\xb5\xe3\x83\xbc", "Hur Esm Seo Kra"},   // JID_ホーリーランサー [Sentinel]
     {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Bon Sci"},   // JID_ハイエピタフ [High Savant]
@@ -37,7 +37,7 @@ constexpr const char* kMasters[][2] = {
     {"JID_\xe3\x83\x8f\xe3\x82\xa4\xe3\x82\xa8\xe3\x83\x94\xe3\x82\xbf\xe3\x83\x95", "Lin"},   // JID_ハイエピタフ [High Savant]
     {"", "Bjo Lyr Ish Gan"},
 };
-constexpr size_t kIdents = 67, kRecruits = 62, kPair = 65;
+constexpr size_t kIdents = 66, kRecruits = 61, kPair = 64;
 constexpr size_t kClasses = 20;   // the first lines of kMasters
 constexpr const char* kStrong = "SID_\xe5\xbc\xb7\xe6\x95\xb5";   // SID_強敵 [formidable foe]; the icon by the portrait and more experience, no stats
 constexpr uint8_t kNamedDeath = 3;   // as the named ones there; a soldier has 0

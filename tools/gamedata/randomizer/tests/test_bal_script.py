@@ -254,7 +254,7 @@ class TestBalScriptInGame(unittest.TestCase):
         m.taken.add(gates[1][2:])
         m.waves(gates[1:4])
         self.assertEqual([x[0] for x in m.log], [self.own(gates[0])[0], self.number("Kai", "JID_ワイズマン"), self.own(gates[3])[0]])
-        self.assertEqual(m.variables["Bal"], 66)
+        self.assertEqual(m.variables["Bal"], 65)
 
     def test_every_class(self):
         script, gate = rs.read(self.out), self.wave[0]
@@ -271,13 +271,13 @@ class TestBalScriptInGame(unittest.TestCase):
             pid = rb.PID_PREFIX + str(rb.IDENTS.index(ident))
             for hostile, cleared, comes in ((0, 0, True), (1, 1, True), (1, 0, False)):
                 m = Machine(rs.read(self.out), self.rows, variables={"敵対_" + name: hostile, "第%d門クリア" % gate: cleared})   # [hostile], [gate cleared]
-                m.waves(gates[:66])
+                m.waves(gates[:65])
                 self.assertEqual(pid in [x[0] for x in m.log], comes, (ident, hostile, cleared))
 
     def test_all_joined(self):
         m = Machine(rs.read(self.out), self.rows, self.pids.values())
         m.waves(self.wave[:3])
-        self.assertEqual((m.log, m.variables), ([self.own(spot) for spot in self.wave[:3]], {"Bal": 66}))
+        self.assertEqual((m.log, m.variables), ([self.own(spot) for spot in self.wave[:3]], {"Bal": 65}))
 
     def test_only_these_change(self):
         old, new = rs.read(self.data), rs.read(self.out)

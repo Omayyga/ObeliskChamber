@@ -14,7 +14,7 @@ from ..spells import _array, write_arrays
 
 # >> the recruitable characters of the pool; master class chosen based on seed <<
 MASTERS = {
-    "JID_ソードマスター": "Max Dit Lou Naz Guj Gra",   # [Swordmaster]
+    "JID_ソードマスター": "Max Dit Lou Naz Guj",   # [Swordmaster]
     "JID_マスターアーチ": "Pet Lil Ini Asw",   # [Bow Adept]
     "JID_ホーリーランサー": "Hur Esm Seo Kra",   # [Sentinel]
     "JID_ハイエピタフ": "Bon Sci",   # [High Savant]
